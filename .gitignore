@@ -7,3 +7,6 @@ spikes/results/discarded/
 __pycache__/
 # screenshots capture the owner's desktop; keep local
 docs/design/phase-2-shots/
+# S-D screenshots: keep only the hero shots in git
+spikes/results/glass/*.png
+!spikes/results/glass/hero-*.png

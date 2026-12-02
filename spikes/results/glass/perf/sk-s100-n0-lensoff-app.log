@@ -1,0 +1,16 @@
+APPEARANCE transparency=true high-contrast=false
+RESULT lens-compositor present=false timestamps=false
+RESULT setup-ok 1920x1080 scene Video
+---- summary: renderer skia, scene Video, theme liquid-dark, 1920x1080, scale 1, ran 47.0s
+rows total 2975  after warm-up 2469  new-frame rows 2321  extra redraws 148
+frames 496..2816: shown 2321 of 2321 (100.00% shown, 0 dropped = 0.00%)  decode mismatches 0
+ui busy (before..after)      median   0.566  p95   0.773  p99   0.983  max   1.482  (ms)
+  upload+submit (before..up) median   0.441  p95   0.593  p99   0.734  max   1.204  (ms)
+    write_texture x4 only    median   0.347  p95   0.479  p99   0.564  max   0.930  (ms)
+latency (arrive..after)      median   0.786  p95   1.263  p99   2.286  max   3.788  (ms)
+  wake (arrive..before)      median   0.208  p95   0.498  p99   1.665  max   3.232  (ms)
+after-render interval        median  16.678  p95  17.146  p99  18.066  max  19.877  (ms)
+lens compositor: false (gpu timestamps false)
+LENSGPU no samples
+memory at start: private 52.7 MB, working set 54.6 MB; at exit: private 318.5 MB, working set 40.8 MB
+wrote <repo>\spikes\results\glass\perf\sk-s100-n0-lensoff-frames.csv

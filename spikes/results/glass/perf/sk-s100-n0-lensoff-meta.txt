@@ -1,0 +1,9 @@
+exe=<repo>\spikes\slint-glass\target\skia\release\slint-glass.exe
+args=--scene video --size 1920x1080 --count 0 --lens off --hero off --theme liquid-dark --seconds 47 --warmup 8 --out <repo>\spikes\results\glass\perf\sk-s100-n0-lensoff-frames.csv
+scale=
+env=
+compile_start=0
+compile_mid=0
+compile_end=5
+compile_overlap=yes
+exit=

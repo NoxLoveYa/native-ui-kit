@@ -1,0 +1,341 @@
+G1,femtovg-wgpu,s100 liquid-dark R1,"top:run=3 share=0.82 total=27.7! right:run=3 share=0.78 total=31.2! bottom:run=4 share=0.87 total=31.3! left:run=3 share=0.79 total=28.2! pass=0/4",FAIL
+G1,femtovg-wgpu,s100 liquid-dark R2,"top:run=4 share=0.87 total=22.8! right:run=3 share=0.57 total=19.3 bottom:run=4 share=0.58 total=19.9 left:run=4 share=0.83 total=23.3! pass=2/4",FAIL
+G1,femtovg-wgpu,s100 liquid-dark R3,"top:run=6 share=0.36 total=21.8 right:run=4 share=0.52 total=18.9 bottom:run=4 share=0.53 total=21.2 left:run=6 share=0.45 total=19.9 pass=4/4",PASS
+G1,femtovg-wgpu,s100 liquid-dark R4,"top:run=3 share=0.97 total=70.3! right:run=3 share=0.95 total=76.4! bottom:run=2 share=1.00 total=76.4! left:run=3 share=0.96 total=74.0! pass=0/4",FAIL
+G1,femtovg-wgpu,s100 liquid-dark R1w3,"top:run=3 share=0.52 total=50.1! right:run=3 share=0.54 total=55.5! bottom:run=4 share=0.52 total=56.1! left:run=3 share=0.54 total=53.1! pass=0/4",FAIL
+G2,femtovg-wgpu,s100 liquid-dark,"peak=30.4@315deg (want 12..50 within 20deg of 315) back=13.2 (4..peak) at+90=0.0 at-90=0.0 (<=3)",PASS
+G2,femtovg-wgpu,s100 liquid-dark angle=45,"peak=30.3@45deg at315=0.0",PASS
+G2,femtovg-wgpu,s100 liquid-dark intensity0,"max |bin delta| with intensity 0 and angle 100 = 0.00 LSB (<=2)",PASS
+G3a,femtovg-wgpu,s100 liquid-dark,"variance blur=0.99 tint-only=693.86 drop=99.9% (>=80) rim-profile-max-diff=0.00 LSB (<=2)",PASS
+G5,femtovg-wgpu,s100 liquid-dark regular panel:pop-white#0,"ratio=9.34 (expected-colour ratio 9.34) core=(238,241,245) surround=(59,63,70) core-vs-text-colour=0",PASS
+G5,femtovg-wgpu,s100 liquid-dark regular panel:pop-white#1,"ratio=5.78 (expected-colour ratio 5.78) core=(184,192,204) surround=(58,63,70) core-vs-text-colour=0",PASS
+G5,femtovg-wgpu,s100 liquid-dark regular panel:pop-black#0,"ratio=15.41 (expected-colour ratio 15.41) core=(238,241,245) surround=(22,26,32) core-vs-text-colour=0",PASS
+G5,femtovg-wgpu,s100 liquid-dark regular panel:pop-black#1,"ratio=9.52 (expected-colour ratio 9.52) core=(184,192,204) surround=(22,26,32) core-vs-text-colour=0",PASS
+G5,femtovg-wgpu,s100 liquid-dark regular panel:pop-grey#0,"ratio=12.23 (expected-colour ratio 12.23) core=(238,241,245) surround=(40,45,52) core-vs-text-colour=0",PASS
+G5,femtovg-wgpu,s100 liquid-dark regular panel:pop-grey#1,"ratio=7.66 (expected-colour ratio 7.66) core=(184,192,204) surround=(39,44,51) core-vs-text-colour=0",PASS
+G5-blend,femtovg-wgpu,s100 liquid-dark regular panel:pop-white,"measured=(71,76,82) expected=(70,75,82) maxdiff=1.3 LSB implied-alpha=0.777 nominal=0.780",PASS
+G5-blend,femtovg-wgpu,s100 liquid-dark regular panel:pop-black,"measured=(16,21,27) expected=(14,19,26) maxdiff=2.3 LSB implied-alpha=-0.000 nominal=0.780",PASS
+G5-blend,femtovg-wgpu,s100 liquid-dark regular panel:pop-grey,"measured=(43,48,55) expected=(42,47,54) maxdiff=1.2 LSB implied-alpha=0.771 nominal=0.780",PASS
+G5,femtovg-wgpu,s100 liquid-dark thick panel:pop-white#0,"ratio=11.38 (expected-colour ratio 11.38) core=(238,241,245) surround=(45,50,58) core-vs-text-colour=0",PASS
+G5,femtovg-wgpu,s100 liquid-dark thick panel:pop-white#1,"ratio=7.03 (expected-colour ratio 7.03) core=(184,192,204) surround=(45,50,58) core-vs-text-colour=0",PASS
+G5,femtovg-wgpu,s100 liquid-dark thick panel:pop-black#0,"ratio=15.40 (expected-colour ratio 15.40) core=(238,241,245) surround=(22,26,33) core-vs-text-colour=0",PASS
+G5,femtovg-wgpu,s100 liquid-dark thick panel:pop-black#1,"ratio=9.51 (expected-colour ratio 9.51) core=(184,192,204) surround=(22,26,33) core-vs-text-colour=0",PASS
+G5,femtovg-wgpu,s100 liquid-dark thick panel:pop-grey#0,"ratio=13.42 (expected-colour ratio 13.42) core=(238,241,245) surround=(33,38,46) core-vs-text-colour=0",PASS
+G5,femtovg-wgpu,s100 liquid-dark thick panel:pop-grey#1,"ratio=8.29 (expected-colour ratio 8.29) core=(184,192,204) surround=(33,38,46) core-vs-text-colour=0",PASS
+G5-blend,femtovg-wgpu,s100 liquid-dark thick panel:pop-white,"measured=(54,59,67) expected=(53,58,66) maxdiff=0.9 LSB implied-alpha=0.848 nominal=0.851",PASS
+G5-blend,femtovg-wgpu,s100 liquid-dark thick panel:pop-black,"measured=(17,22,29) expected=(15,20,28) maxdiff=1.7 LSB implied-alpha=-0.000 nominal=0.851",PASS
+G5-blend,femtovg-wgpu,s100 liquid-dark thick panel:pop-grey,"measured=(35,40,48) expected=(34,39,47) maxdiff=0.8 LSB implied-alpha=0.846 nominal=0.851",PASS
+G5,femtovg-wgpu,s100 liquid-dark dialog probe#0,"ratio=14.74",PASS
+G5,femtovg-wgpu,s100 liquid-dark dialog probe#1,"ratio=9.10",PASS
+G5,femtovg-wgpu,s100 liquid-dark menu-over-stripes probe#0,"ratio=11.56",PASS
+G5-min,femtovg-wgpu,s100 liquid-dark,"min-ratio=5.78 (>=4.5)",PASS
+G1,femtovg-wgpu,s100 liquid-light R3,"top:run=5 share=0.45 total=16.3 right:run=5 share=0.50 total=16.4 bottom:run=3 share=0.58 total=12.4 left:run=5 share=0.62 total=16.4! pass=3/4",FAIL
+G2,femtovg-wgpu,s100 liquid-light,"peak=17.3@315deg (want 12..50 within 20deg of 315) back=5.4 (4..peak) at+90=0.0 at-90=0.0 (<=3)",PASS
+G2,femtovg-wgpu,s100 liquid-light angle=45,"peak=17.3@45deg at315=0.0",PASS
+G2,femtovg-wgpu,s100 liquid-light intensity0,"max |bin delta| with intensity 0 and angle 100 = 0.00 LSB (<=2)",PASS
+G3a,femtovg-wgpu,s100 liquid-light,"variance blur=0.99 tint-only=967.47 drop=99.9% (>=80) rim-profile-max-diff=0.00 LSB (<=2)",PASS
+G5,femtovg-wgpu,s100 liquid-light regular panel:pop-white#0,"ratio=15.76 (expected-colour ratio 15.76) core=(20,23,28) surround=(239,240,243) core-vs-text-colour=0",PASS
+G5,femtovg-wgpu,s100 liquid-light regular panel:pop-white#1,"ratio=6.91 (expected-colour ratio 6.91) core=(74,82,96) surround=(239,240,243) core-vs-text-colour=0",PASS
+G5,femtovg-wgpu,s100 liquid-light regular panel:pop-black#0,"ratio=10.41 (expected-colour ratio 10.41) core=(20,23,28) surround=(196,197,200) core-vs-text-colour=0",PASS
+G5,femtovg-wgpu,s100 liquid-light regular panel:pop-black#1,"ratio=4.56 (expected-colour ratio 4.56) core=(74,82,96) surround=(196,197,200) core-vs-text-colour=0",PASS
+G5,femtovg-wgpu,s100 liquid-light regular panel:pop-grey#0,"ratio=12.97 (expected-colour ratio 12.97) core=(20,23,28) surround=(218,219,222) core-vs-text-colour=0",PASS
+G5,femtovg-wgpu,s100 liquid-light regular panel:pop-grey#1,"ratio=5.68 (expected-colour ratio 5.68) core=(74,82,96) surround=(218,219,221) core-vs-text-colour=0",PASS
+G5-blend,femtovg-wgpu,s100 liquid-light regular panel:pop-white,"measured=(246,247,250) expected=(248,249,252) maxdiff=2.4 LSB implied-alpha=-0.000 nominal=0.800",PASS
+G5-blend,femtovg-wgpu,s100 liquid-light regular panel:pop-black,"measured=(196,197,200) expected=(197,198,201) maxdiff=1.4 LSB implied-alpha=0.796 nominal=0.800",PASS
+G5-blend,femtovg-wgpu,s100 liquid-light regular panel:pop-grey,"measured=(222,222,225) expected=(222,224,226) maxdiff=2.0 LSB implied-alpha=0.790 nominal=0.800",PASS
+G5,femtovg-wgpu,s100 liquid-light thick panel:pop-white#0,"ratio=16.01 (expected-colour ratio 16.01) core=(20,23,28) surround=(240,242,244) core-vs-text-colour=0",PASS
+G5,femtovg-wgpu,s100 liquid-light thick panel:pop-white#1,"ratio=7.02 (expected-colour ratio 7.02) core=(74,82,96) surround=(240,242,244) core-vs-text-colour=0",PASS
+G5,femtovg-wgpu,s100 liquid-light thick panel:pop-black#0,"ratio=12.69 (expected-colour ratio 12.69) core=(20,23,28) surround=(215,217,219) core-vs-text-colour=0",PASS
+G5,femtovg-wgpu,s100 liquid-light thick panel:pop-black#1,"ratio=5.56 (expected-colour ratio 5.56) core=(74,82,96) surround=(215,217,219) core-vs-text-colour=0",PASS
+G5,femtovg-wgpu,s100 liquid-light thick panel:pop-grey#0,"ratio=14.22 (expected-colour ratio 14.22) core=(20,23,28) surround=(227,229,231) core-vs-text-colour=0",PASS
+G5,femtovg-wgpu,s100 liquid-light thick panel:pop-grey#1,"ratio=6.23 (expected-colour ratio 6.23) core=(74,82,96) surround=(227,229,231) core-vs-text-colour=0",PASS
+G5-blend,femtovg-wgpu,s100 liquid-light thick panel:pop-white,"measured=(245,247,249) expected=(247,249,251) maxdiff=2.5 LSB implied-alpha=-0.000 nominal=0.878",PASS
+G5-blend,femtovg-wgpu,s100 liquid-light thick panel:pop-black,"measured=(215,217,219) expected=(216,218,220) maxdiff=1.5 LSB implied-alpha=0.874 nominal=0.878",PASS
+G5-blend,femtovg-wgpu,s100 liquid-light thick panel:pop-grey,"measured=(230,232,234) expected=(232,233,236) maxdiff=2.0 LSB implied-alpha=0.864 nominal=0.878",PASS
+G5,femtovg-wgpu,s100 liquid-light dialog probe#0,"ratio=13.58",PASS
+G5,femtovg-wgpu,s100 liquid-light dialog probe#1,"ratio=5.95",PASS
+G5,femtovg-wgpu,s100 liquid-light menu-over-stripes probe#0,"ratio=13.09",PASS
+G5-min,femtovg-wgpu,s100 liquid-light,"min-ratio=4.56 (>=4.5)",PASS
+G1,femtovg-wgpu,s150 liquid-dark R1,"top:run=4 share=0.74 total=50.1! right:run=4 share=0.74 total=55.1! bottom:run=3 share=0.77 total=55.1! left:run=4 share=0.75 total=53.5! pass=0/4",FAIL
+G1,femtovg-wgpu,s150 liquid-dark R2,"top:run=2 share=1.00 total=28.9! right:run=3 share=0.94 total=34.2! bottom:run=2 share=1.00 total=33.2! left:run=2 share=1.00 total=30.9! pass=0/4",FAIL
+G1,femtovg-wgpu,s150 liquid-dark R3,"top:run=5 share=0.29 total=19.2 right:run=5 share=0.30 total=21.4 bottom:run=6 share=0.36 total=21.9 left:run=6 share=0.29 total=20.9 pass=4/4",PASS
+G1,femtovg-wgpu,s150 liquid-dark R4,"top:run=4 share=0.50 total=70.3! right:run=4 share=0.49 total=76.4! bottom:run=3 share=0.51 total=76.4! left:run=4 share=0.49 total=74.4! pass=0/4",FAIL
+G1,femtovg-wgpu,s150 liquid-dark R1w3,"top:run=4 share=0.50 total=50.1! right:run=4 share=0.51 total=55.1! bottom:run=4 share=0.47 total=54.1! left:run=4 share=0.52 total=53.5! pass=0/4",FAIL
+G2,femtovg-wgpu,s150 liquid-dark,"peak=30.7@315deg (want 12..50 within 20deg of 315) back=13.3 (4..peak) at+90=0.0 at-90=0.0 (<=3)",PASS
+G2,femtovg-wgpu,s150 liquid-dark angle=45,"peak=30.7@45deg at315=0.0",PASS
+G2,femtovg-wgpu,s150 liquid-dark intensity0,"max |bin delta| with intensity 0 and angle 100 = 0.00 LSB (<=2)",PASS
+G3a,femtovg-wgpu,s150 liquid-dark,"variance blur=0.74 tint-only=460.97 drop=99.8% (>=80) rim-profile-max-diff=0.00 LSB (<=2)",PASS
+G5,femtovg-wgpu,s150 liquid-dark regular panel:pop-white#0,"ratio=9.36 (expected-colour ratio 9.36) core=(238,241,245) surround=(58,63,70) core-vs-text-colour=0",PASS
+G5,femtovg-wgpu,s150 liquid-dark regular panel:pop-white#1,"ratio=5.79 (expected-colour ratio 5.79) core=(184,192,204) surround=(58,63,69) core-vs-text-colour=0",PASS
+G5,femtovg-wgpu,s150 liquid-dark regular panel:pop-black#0,"ratio=15.30 (expected-colour ratio 15.30) core=(238,241,245) surround=(22,27,32) core-vs-text-colour=0",PASS
+G5,femtovg-wgpu,s150 liquid-dark regular panel:pop-black#1,"ratio=9.52 (expected-colour ratio 9.52) core=(184,192,204) surround=(22,26,32) core-vs-text-colour=0",PASS
+G5,femtovg-wgpu,s150 liquid-dark regular panel:pop-grey#0,"ratio=12.40 (expected-colour ratio 12.40) core=(238,241,245) surround=(39,44,51) core-vs-text-colour=0",PASS
+G5,femtovg-wgpu,s150 liquid-dark regular panel:pop-grey#1,"ratio=7.66 (expected-colour ratio 7.66) core=(184,192,204) surround=(39,44,51) core-vs-text-colour=0",PASS
+G5-blend,femtovg-wgpu,s150 liquid-dark regular panel:pop-white,"measured=(71,76,82) expected=(70,75,82) maxdiff=1.3 LSB implied-alpha=0.777 nominal=0.780",PASS
+G5-blend,femtovg-wgpu,s150 liquid-dark regular panel:pop-black,"measured=(16,21,27) expected=(14,19,26) maxdiff=2.3 LSB implied-alpha=-0.000 nominal=0.780",PASS
+G5-blend,femtovg-wgpu,s150 liquid-dark regular panel:pop-grey,"measured=(43,48,55) expected=(42,47,54) maxdiff=1.2 LSB implied-alpha=0.771 nominal=0.780",PASS
+G5,femtovg-wgpu,s150 liquid-dark thick panel:pop-white#0,"ratio=11.38 (expected-colour ratio 11.38) core=(238,241,245) surround=(45,50,58) core-vs-text-colour=0",PASS
+G5,femtovg-wgpu,s150 liquid-dark thick panel:pop-white#1,"ratio=7.11 (expected-colour ratio 7.11) core=(184,192,204) surround=(45,49,57) core-vs-text-colour=0",PASS
+G5,femtovg-wgpu,s150 liquid-dark thick panel:pop-black#0,"ratio=15.40 (expected-colour ratio 15.40) core=(238,241,245) surround=(22,26,33) core-vs-text-colour=0",PASS
+G5,femtovg-wgpu,s150 liquid-dark thick panel:pop-black#1,"ratio=9.51 (expected-colour ratio 9.51) core=(184,192,204) surround=(22,26,33) core-vs-text-colour=0",PASS
+G5,femtovg-wgpu,s150 liquid-dark thick panel:pop-grey#0,"ratio=13.56 (expected-colour ratio 13.56) core=(238,241,245) surround=(33,37,45) core-vs-text-colour=0",PASS
+G5,femtovg-wgpu,s150 liquid-dark thick panel:pop-grey#1,"ratio=8.37 (expected-colour ratio 8.37) core=(184,192,204) surround=(33,37,45) core-vs-text-colour=0",PASS
+G5-blend,femtovg-wgpu,s150 liquid-dark thick panel:pop-white,"measured=(54,59,67) expected=(53,58,66) maxdiff=0.9 LSB implied-alpha=0.848 nominal=0.851",PASS
+G5-blend,femtovg-wgpu,s150 liquid-dark thick panel:pop-black,"measured=(17,22,29) expected=(15,20,28) maxdiff=1.7 LSB implied-alpha=-0.000 nominal=0.851",PASS
+G5-blend,femtovg-wgpu,s150 liquid-dark thick panel:pop-grey,"measured=(35,40,48) expected=(34,39,47) maxdiff=0.8 LSB implied-alpha=0.846 nominal=0.851",PASS
+G5,femtovg-wgpu,s150 liquid-dark dialog probe#0,"ratio=14.74",PASS
+G5,femtovg-wgpu,s150 liquid-dark dialog probe#1,"ratio=9.12",PASS
+G5,femtovg-wgpu,s150 liquid-dark menu-over-stripes probe#0,"ratio=11.57",PASS
+G5-min,femtovg-wgpu,s150 liquid-dark,"min-ratio=5.79 (>=4.5)",PASS
+G1,femtovg-wgpu,s150 liquid-light R3,"top:run=4 share=0.52 total=13.4 right:run=7 share=0.33 total=18.0 bottom:run=4 share=0.42 total=14.1 left:run=7 share=0.35 total=17.0 pass=4/4",PASS
+G2,femtovg-wgpu,s150 liquid-light,"peak=18.0@315deg (want 12..50 within 20deg of 315) back=5.6 (4..peak) at+90=0.0 at-90=0.0 (<=3)",PASS
+G2,femtovg-wgpu,s150 liquid-light angle=45,"peak=17.9@45deg at315=0.0",PASS
+G2,femtovg-wgpu,s150 liquid-light intensity0,"max |bin delta| with intensity 0 and angle 100 = 0.00 LSB (<=2)",PASS
+G3a,femtovg-wgpu,s150 liquid-light,"variance blur=0.61 tint-only=642.95 drop=99.9% (>=80) rim-profile-max-diff=0.00 LSB (<=2)",PASS
+G5,femtovg-wgpu,s150 liquid-light regular panel:pop-white#0,"ratio=15.76 (expected-colour ratio 15.76) core=(20,23,28) surround=(239,240,243) core-vs-text-colour=0",PASS
+G5,femtovg-wgpu,s150 liquid-light regular panel:pop-white#1,"ratio=6.91 (expected-colour ratio 6.91) core=(74,82,96) surround=(239,240,243) core-vs-text-colour=0",PASS
+G5,femtovg-wgpu,s150 liquid-light regular panel:pop-black#0,"ratio=10.41 (expected-colour ratio 10.41) core=(20,23,28) surround=(196,197,200) core-vs-text-colour=0",PASS
+G5,femtovg-wgpu,s150 liquid-light regular panel:pop-black#1,"ratio=4.56 (expected-colour ratio 4.56) core=(74,82,96) surround=(196,197,200) core-vs-text-colour=0",PASS
+G5,femtovg-wgpu,s150 liquid-light regular panel:pop-grey#0,"ratio=12.97 (expected-colour ratio 12.97) core=(20,23,28) surround=(218,219,222) core-vs-text-colour=0",PASS
+G5,femtovg-wgpu,s150 liquid-light regular panel:pop-grey#1,"ratio=5.69 (expected-colour ratio 5.69) core=(74,82,96) surround=(218,219,222) core-vs-text-colour=0",PASS
+G5-blend,femtovg-wgpu,s150 liquid-light regular panel:pop-white,"measured=(246,247,250) expected=(248,249,252) maxdiff=2.4 LSB implied-alpha=-0.000 nominal=0.800",PASS
+G5-blend,femtovg-wgpu,s150 liquid-light regular panel:pop-black,"measured=(196,197,200) expected=(197,198,201) maxdiff=1.4 LSB implied-alpha=0.796 nominal=0.800",PASS
+G5-blend,femtovg-wgpu,s150 liquid-light regular panel:pop-grey,"measured=(222,222,225) expected=(222,224,226) maxdiff=2.0 LSB implied-alpha=0.790 nominal=0.800",PASS
+G5,femtovg-wgpu,s150 liquid-light thick panel:pop-white#0,"ratio=16.01 (expected-colour ratio 16.01) core=(20,23,28) surround=(240,242,244) core-vs-text-colour=0",PASS
+G5,femtovg-wgpu,s150 liquid-light thick panel:pop-white#1,"ratio=7.02 (expected-colour ratio 7.02) core=(74,82,96) surround=(240,242,244) core-vs-text-colour=0",PASS
+G5,femtovg-wgpu,s150 liquid-light thick panel:pop-black#0,"ratio=12.69 (expected-colour ratio 12.69) core=(20,23,28) surround=(215,217,219) core-vs-text-colour=0",PASS
+G5,femtovg-wgpu,s150 liquid-light thick panel:pop-black#1,"ratio=5.56 (expected-colour ratio 5.56) core=(74,82,96) surround=(215,217,219) core-vs-text-colour=0",PASS
+G5,femtovg-wgpu,s150 liquid-light thick panel:pop-grey#0,"ratio=14.22 (expected-colour ratio 14.22) core=(20,23,28) surround=(227,229,231) core-vs-text-colour=0",PASS
+G5,femtovg-wgpu,s150 liquid-light thick panel:pop-grey#1,"ratio=6.23 (expected-colour ratio 6.23) core=(74,82,96) surround=(227,229,231) core-vs-text-colour=0",PASS
+G5-blend,femtovg-wgpu,s150 liquid-light thick panel:pop-white,"measured=(245,247,249) expected=(247,249,251) maxdiff=2.5 LSB implied-alpha=-0.000 nominal=0.878",PASS
+G5-blend,femtovg-wgpu,s150 liquid-light thick panel:pop-black,"measured=(215,217,219) expected=(216,218,220) maxdiff=1.5 LSB implied-alpha=0.874 nominal=0.878",PASS
+G5-blend,femtovg-wgpu,s150 liquid-light thick panel:pop-grey,"measured=(230,232,234) expected=(232,233,236) maxdiff=2.0 LSB implied-alpha=0.864 nominal=0.878",PASS
+G5,femtovg-wgpu,s150 liquid-light dialog probe#0,"ratio=13.58",PASS
+G5,femtovg-wgpu,s150 liquid-light dialog probe#1,"ratio=6.01",PASS
+G5,femtovg-wgpu,s150 liquid-light menu-over-stripes probe#0,"ratio=13.09",PASS
+G5-min,femtovg-wgpu,s150 liquid-light,"min-ratio=4.56 (>=4.5)",PASS
+G1,skia,s100 liquid-dark R1,"top:run=3 share=0.92 total=35.4! right:run=3 share=0.90 total=39.9! bottom:run=2 share=1.00 total=38.2! left:run=3 share=0.95 total=36.9! pass=0/4",FAIL
+G1,skia,s100 liquid-dark R2,"top:run=4 share=0.87 total=31.1! right:run=3 share=0.88 total=33.9! bottom:run=2 share=1.00 total=32.2! left:run=4 share=0.91 total=31.9! pass=0/4",FAIL
+G1,skia,s100 liquid-dark R3,"top:run=6 share=0.38 total=20.8 right:run=4 share=0.52 total=18.9 bottom:run=4 share=0.50 total=20.2 left:run=6 share=0.40 total=19.9 pass=4/4",PASS
+G1,skia,s100 liquid-dark R4,"top:run=3 share=0.96 total=70.3! right:run=3 share=0.95 total=76.4! bottom:run=2 share=1.00 total=75.4! left:run=3 share=0.97 total=74.0! pass=0/4",FAIL
+G1,skia,s100 liquid-dark R1w3,"top:run=3 share=0.54 total=50.4! right:run=3 share=0.54 total=55.5! bottom:run=4 share=0.51 total=55.1! left:run=3 share=0.53 total=53.1! pass=0/4",FAIL
+G2,skia,s100 liquid-dark,"peak=30.3@315deg (want 12..50 within 20deg of 315) back=13.2 (4..peak) at+90=0.0 at-90=0.0 (<=3)",PASS
+G2,skia,s100 liquid-dark angle=45,"peak=30.3@45deg at315=0.0",PASS
+G2,skia,s100 liquid-dark intensity0,"max |bin delta| with intensity 0 and angle 100 = 0.00 LSB (<=2)",PASS
+G3a,skia,s100 liquid-dark,"variance blur=0.92 tint-only=692.46 drop=99.9% (>=80) rim-profile-max-diff=0.00 LSB (<=2)",PASS
+G5,skia,s100 liquid-dark regular panel:pop-white#0,"ratio=1.00 (expected-colour ratio 10.40) core=(54,56,57) surround=(54,56,57) core-vs-text-colour=188",FAIL
+G5,skia,s100 liquid-dark regular panel:pop-white#1,"ratio=1.00 (expected-colour ratio 6.43) core=(54,56,57) surround=(54,56,57) core-vs-text-colour=147",FAIL
+G5,skia,s100 liquid-dark regular panel:pop-black#0,"ratio=15.41 (expected-colour ratio 15.41) core=(238,241,245) surround=(22,26,32) core-vs-text-colour=0",PASS
+G5,skia,s100 liquid-dark regular panel:pop-black#1,"ratio=9.52 (expected-colour ratio 9.52) core=(184,192,204) surround=(22,26,32) core-vs-text-colour=0",PASS
+G5,skia,s100 liquid-dark regular panel:pop-grey#0,"ratio=12.40 (expected-colour ratio 12.40) core=(238,241,245) surround=(39,44,51) core-vs-text-colour=0",PASS
+G5,skia,s100 liquid-dark regular panel:pop-grey#1,"ratio=7.66 (expected-colour ratio 7.66) core=(184,192,204) surround=(39,44,51) core-vs-text-colour=0",PASS
+G5-blend,skia,s100 liquid-dark regular panel:pop-white,"measured=(59,63,68) expected=(70,75,82) maxdiff=13.8 LSB implied-alpha=0.834 nominal=0.780",FAIL
+G5-blend,skia,s100 liquid-dark regular panel:pop-black,"measured=(16,21,27) expected=(14,19,26) maxdiff=2.3 LSB implied-alpha=-0.000 nominal=0.780",PASS
+G5-blend,skia,s100 liquid-dark regular panel:pop-grey,"measured=(43,48,55) expected=(42,47,54) maxdiff=1.2 LSB implied-alpha=0.771 nominal=0.780",PASS
+G5,skia,s100 liquid-dark thick panel:pop-white#0,"ratio=11.51 (expected-colour ratio 11.51) core=(238,241,245) surround=(45,49,57) core-vs-text-colour=0",PASS
+G5,skia,s100 liquid-dark thick panel:pop-white#1,"ratio=7.13 (expected-colour ratio 7.13) core=(184,192,204) surround=(44,49,57) core-vs-text-colour=0",PASS
+G5,skia,s100 liquid-dark thick panel:pop-black#0,"ratio=15.43 (expected-colour ratio 15.43) core=(238,241,245) surround=(21,26,33) core-vs-text-colour=0",PASS
+G5,skia,s100 liquid-dark thick panel:pop-black#1,"ratio=9.53 (expected-colour ratio 9.53) core=(184,192,204) surround=(21,26,33) core-vs-text-colour=0",PASS
+G5,skia,s100 liquid-dark thick panel:pop-grey#0,"ratio=13.59 (expected-colour ratio 13.59) core=(238,241,245) surround=(32,37,45) core-vs-text-colour=0",PASS
+G5,skia,s100 liquid-dark thick panel:pop-grey#1,"ratio=8.39 (expected-colour ratio 8.39) core=(184,192,204) surround=(32,37,45) core-vs-text-colour=0",PASS
+G5-blend,skia,s100 liquid-dark thick panel:pop-white,"measured=(54,59,67) expected=(53,58,66) maxdiff=0.9 LSB implied-alpha=0.848 nominal=0.851",PASS
+G5-blend,skia,s100 liquid-dark thick panel:pop-black,"measured=(17,22,29) expected=(15,20,28) maxdiff=1.7 LSB implied-alpha=-0.000 nominal=0.851",PASS
+G5-blend,skia,s100 liquid-dark thick panel:pop-grey,"measured=(35,40,48) expected=(34,39,47) maxdiff=0.8 LSB implied-alpha=0.846 nominal=0.851",PASS
+G5,skia,s100 liquid-dark dialog probe#0,"ratio=1.69",FAIL
+G5,skia,s100 liquid-dark dialog probe#1,"ratio=1.69",FAIL
+G5,skia,s100 liquid-dark menu-over-stripes probe#0,"ratio=11.57",PASS
+G5-min,skia,s100 liquid-dark,"min-ratio=1.69 (>=4.5)",FAIL
+G1,skia,s100 liquid-light R3,"top:run=5 share=0.48 total=18.0 right:run=5 share=0.52 total=17.0 bottom:run=3 share=0.57 total=13.7 left:run=5 share=0.59 total=18.0 pass=4/4",PASS
+G2,skia,s100 liquid-light,"peak=17.4@315deg (want 12..50 within 20deg of 315) back=5.5 (4..peak) at+90=0.0 at-90=0.0 (<=3)",PASS
+G2,skia,s100 liquid-light angle=45,"peak=17.3@45deg at315=0.0",PASS
+G2,skia,s100 liquid-light intensity0,"max |bin delta| with intensity 0 and angle 100 = 0.00 LSB (<=2)",PASS
+G3a,skia,s100 liquid-light,"variance blur=0.78 tint-only=967.78 drop=99.9% (>=80) rim-profile-max-diff=0.00 LSB (<=2)",PASS
+G5,skia,s100 liquid-light regular panel:pop-white#0,"ratio=15.76 (expected-colour ratio 15.76) core=(20,23,28) surround=(239,240,243) core-vs-text-colour=0",PASS
+G5,skia,s100 liquid-light regular panel:pop-white#1,"ratio=6.91 (expected-colour ratio 6.91) core=(74,82,96) surround=(239,240,243) core-vs-text-colour=0",PASS
+G5,skia,s100 liquid-light regular panel:pop-black#0,"ratio=10.41 (expected-colour ratio 10.41) core=(20,23,28) surround=(196,197,200) core-vs-text-colour=0",PASS
+G5,skia,s100 liquid-light regular panel:pop-black#1,"ratio=4.56 (expected-colour ratio 4.56) core=(74,82,96) surround=(196,197,200) core-vs-text-colour=0",PASS
+G5,skia,s100 liquid-light regular panel:pop-grey#0,"ratio=12.97 (expected-colour ratio 12.97) core=(20,23,28) surround=(218,219,222) core-vs-text-colour=0",PASS
+G5,skia,s100 liquid-light regular panel:pop-grey#1,"ratio=5.68 (expected-colour ratio 5.68) core=(74,82,96) surround=(218,219,221) core-vs-text-colour=0",PASS
+G5-blend,skia,s100 liquid-light regular panel:pop-white,"measured=(246,247,250) expected=(248,249,252) maxdiff=2.4 LSB implied-alpha=-0.000 nominal=0.800",PASS
+G5-blend,skia,s100 liquid-light regular panel:pop-black,"measured=(196,197,200) expected=(197,198,201) maxdiff=1.4 LSB implied-alpha=0.796 nominal=0.800",PASS
+G5-blend,skia,s100 liquid-light regular panel:pop-grey,"measured=(222,222,225) expected=(222,224,226) maxdiff=2.0 LSB implied-alpha=0.790 nominal=0.800",PASS
+G5,skia,s100 liquid-light thick panel:pop-white#0,"ratio=16.01 (expected-colour ratio 16.01) core=(20,23,28) surround=(240,242,244) core-vs-text-colour=0",PASS
+G5,skia,s100 liquid-light thick panel:pop-white#1,"ratio=7.02 (expected-colour ratio 7.02) core=(74,82,96) surround=(240,242,244) core-vs-text-colour=0",PASS
+G5,skia,s100 liquid-light thick panel:pop-black#0,"ratio=12.69 (expected-colour ratio 12.69) core=(20,23,28) surround=(215,217,219) core-vs-text-colour=0",PASS
+G5,skia,s100 liquid-light thick panel:pop-black#1,"ratio=5.56 (expected-colour ratio 5.56) core=(74,82,96) surround=(215,217,219) core-vs-text-colour=0",PASS
+G5,skia,s100 liquid-light thick panel:pop-grey#0,"ratio=14.22 (expected-colour ratio 14.22) core=(20,23,28) surround=(227,229,231) core-vs-text-colour=0",PASS
+G5,skia,s100 liquid-light thick panel:pop-grey#1,"ratio=6.23 (expected-colour ratio 6.23) core=(74,82,96) surround=(227,229,231) core-vs-text-colour=0",PASS
+G5-blend,skia,s100 liquid-light thick panel:pop-white,"measured=(245,247,249) expected=(247,249,251) maxdiff=2.5 LSB implied-alpha=-0.000 nominal=0.878",PASS
+G5-blend,skia,s100 liquid-light thick panel:pop-black,"measured=(215,217,219) expected=(216,218,220) maxdiff=1.5 LSB implied-alpha=0.874 nominal=0.878",PASS
+G5-blend,skia,s100 liquid-light thick panel:pop-grey,"measured=(230,232,234) expected=(232,233,236) maxdiff=2.0 LSB implied-alpha=0.864 nominal=0.878",PASS
+G5,skia,s100 liquid-light dialog probe#0,"ratio=13.58",PASS
+G5,skia,s100 liquid-light dialog probe#1,"ratio=5.95",PASS
+G5,skia,s100 liquid-light menu-over-stripes probe#0,"ratio=13.09",PASS
+G5-min,skia,s100 liquid-light,"min-ratio=4.56 (>=4.5)",PASS
+G1,skia,s150 liquid-dark R1,"top:run=4 share=0.73 total=43.1! right:run=4 share=0.70 total=47.5! bottom:run=3 share=0.73 total=47.5! left:run=4 share=0.71 total=45.5! pass=0/4",FAIL
+G1,skia,s150 liquid-dark R2,"top:run=6 share=0.47 total=31.8 right:run=4 share=0.48 total=33.2 bottom:run=3 share=0.53 total=33.9 left:run=5 share=0.46 total=32.9 pass=4/4",PASS
+G1,skia,s150 liquid-dark R3,"top:run=6 share=0.30 total=21.2 right:run=6 share=0.29 total=22.3 bottom:run=6 share=0.37 total=23.9 left:run=6 share=0.27 total=21.9 pass=4/4",PASS
+G1,skia,s150 liquid-dark R4,"top:run=4 share=0.51 total=70.3! right:run=4 share=0.49 total=76.4! bottom:run=3 share=0.52 total=77.0! left:run=4 share=0.49 total=74.4! pass=0/4",FAIL
+G1,skia,s150 liquid-dark R1w3,"top:run=4 share=0.52 total=50.1! right:run=4 share=0.51 total=55.1! bottom:run=4 share=0.46 total=55.1! left:run=4 share=0.52 total=53.5! pass=0/4",FAIL
+G2,skia,s150 liquid-dark,"peak=34.5@315deg (want 12..50 within 20deg of 315) back=14.8 (4..peak) at+90=0.0 at-90=0.0 (<=3)",PASS
+G2,skia,s150 liquid-dark angle=45,"peak=34.5@45deg at315=0.0",PASS
+G2,skia,s150 liquid-dark intensity0,"max |bin delta| with intensity 0 and angle 100 = 0.00 LSB (<=2)",PASS
+G3a,skia,s150 liquid-dark,"variance blur=0.84 tint-only=461.08 drop=99.8% (>=80) rim-profile-max-diff=0.00 LSB (<=2)",PASS
+G5,skia,s150 liquid-dark regular panel:pop-white#0,"ratio=9.36 (expected-colour ratio 9.36) core=(238,241,245) surround=(58,63,70) core-vs-text-colour=0",PASS
+G5,skia,s150 liquid-dark regular panel:pop-white#1,"ratio=5.79 (expected-colour ratio 5.79) core=(184,192,204) surround=(58,63,69) core-vs-text-colour=0",PASS
+G5,skia,s150 liquid-dark regular panel:pop-black#0,"ratio=15.41 (expected-colour ratio 15.41) core=(238,241,245) surround=(22,26,32) core-vs-text-colour=0",PASS
+G5,skia,s150 liquid-dark regular panel:pop-black#1,"ratio=9.52 (expected-colour ratio 9.52) core=(184,192,204) surround=(22,26,32) core-vs-text-colour=0",PASS
+G5,skia,s150 liquid-dark regular panel:pop-grey#0,"ratio=12.40 (expected-colour ratio 12.40) core=(238,241,245) surround=(39,44,51) core-vs-text-colour=0",PASS
+G5,skia,s150 liquid-dark regular panel:pop-grey#1,"ratio=7.66 (expected-colour ratio 7.66) core=(184,192,204) surround=(39,44,51) core-vs-text-colour=0",PASS
+G5-blend,skia,s150 liquid-dark regular panel:pop-white,"measured=(71,76,82) expected=(70,75,82) maxdiff=1.3 LSB implied-alpha=0.777 nominal=0.780",PASS
+G5-blend,skia,s150 liquid-dark regular panel:pop-black,"measured=(16,21,27) expected=(14,19,26) maxdiff=2.3 LSB implied-alpha=-0.000 nominal=0.780",PASS
+G5-blend,skia,s150 liquid-dark regular panel:pop-grey,"measured=(43,48,55) expected=(42,47,54) maxdiff=1.2 LSB implied-alpha=0.771 nominal=0.780",PASS
+G5,skia,s150 liquid-dark thick panel:pop-white#0,"ratio=11.38 (expected-colour ratio 11.38) core=(238,241,245) surround=(45,50,58) core-vs-text-colour=0",PASS
+G5,skia,s150 liquid-dark thick panel:pop-white#1,"ratio=7.13 (expected-colour ratio 7.13) core=(184,192,204) surround=(44,49,57) core-vs-text-colour=0",PASS
+G5,skia,s150 liquid-dark thick panel:pop-black#0,"ratio=15.40 (expected-colour ratio 15.40) core=(238,241,245) surround=(22,26,33) core-vs-text-colour=0",PASS
+G5,skia,s150 liquid-dark thick panel:pop-black#1,"ratio=9.51 (expected-colour ratio 9.51) core=(184,192,204) surround=(22,26,33) core-vs-text-colour=0",PASS
+G5,skia,s150 liquid-dark thick panel:pop-grey#0,"ratio=13.56 (expected-colour ratio 13.56) core=(238,241,245) surround=(33,37,45) core-vs-text-colour=0",PASS
+G5,skia,s150 liquid-dark thick panel:pop-grey#1,"ratio=8.37 (expected-colour ratio 8.37) core=(184,192,204) surround=(33,37,45) core-vs-text-colour=0",PASS
+G5-blend,skia,s150 liquid-dark thick panel:pop-white,"measured=(54,59,67) expected=(53,58,66) maxdiff=0.9 LSB implied-alpha=0.848 nominal=0.851",PASS
+G5-blend,skia,s150 liquid-dark thick panel:pop-black,"measured=(17,22,29) expected=(15,20,28) maxdiff=1.7 LSB implied-alpha=-0.000 nominal=0.851",PASS
+G5-blend,skia,s150 liquid-dark thick panel:pop-grey,"measured=(35,40,48) expected=(34,39,47) maxdiff=0.8 LSB implied-alpha=0.846 nominal=0.851",PASS
+G5,skia,s150 liquid-dark dialog probe#0,"ratio=14.77",PASS
+G5,skia,s150 liquid-dark dialog probe#1,"ratio=9.12",PASS
+G5,skia,s150 liquid-dark menu-over-stripes probe#0,"ratio=11.69",PASS
+G5-min,skia,s150 liquid-dark,"min-ratio=5.79 (>=4.5)",PASS
+G1,skia,s150 liquid-light R3,"top:run=4 share=0.46 total=13.4 right:run=7 share=0.33 total=18.0 bottom:run=4 share=0.37 total=13.1 left:run=8 share=0.33 total=18.0 pass=4/4",PASS
+G2,skia,s150 liquid-light,"peak=19.8@315deg (want 12..50 within 20deg of 315) back=6.1 (4..peak) at+90=0.0 at-90=0.0 (<=3)",PASS
+G2,skia,s150 liquid-light angle=45,"peak=19.8@45deg at315=0.0",PASS
+G2,skia,s150 liquid-light intensity0,"max |bin delta| with intensity 0 and angle 100 = 0.00 LSB (<=2)",PASS
+G3a,skia,s150 liquid-light,"variance blur=0.82 tint-only=643.54 drop=99.9% (>=80) rim-profile-max-diff=0.00 LSB (<=2)",PASS
+G5,skia,s150 liquid-light regular panel:pop-white#0,"ratio=15.76 (expected-colour ratio 15.76) core=(20,23,28) surround=(239,240,243) core-vs-text-colour=0",PASS
+G5,skia,s150 liquid-light regular panel:pop-white#1,"ratio=6.91 (expected-colour ratio 6.91) core=(74,82,96) surround=(239,240,243) core-vs-text-colour=0",PASS
+G5,skia,s150 liquid-light regular panel:pop-black#0,"ratio=10.41 (expected-colour ratio 10.41) core=(20,23,28) surround=(196,197,200) core-vs-text-colour=0",PASS
+G5,skia,s150 liquid-light regular panel:pop-black#1,"ratio=4.56 (expected-colour ratio 4.56) core=(74,82,96) surround=(196,197,200) core-vs-text-colour=0",PASS
+G5,skia,s150 liquid-light regular panel:pop-grey#0,"ratio=12.97 (expected-colour ratio 12.97) core=(20,23,28) surround=(218,219,222) core-vs-text-colour=0",PASS
+G5,skia,s150 liquid-light regular panel:pop-grey#1,"ratio=5.69 (expected-colour ratio 5.69) core=(74,82,96) surround=(218,219,222) core-vs-text-colour=0",PASS
+G5-blend,skia,s150 liquid-light regular panel:pop-white,"measured=(246,247,250) expected=(248,249,252) maxdiff=2.4 LSB implied-alpha=-0.000 nominal=0.800",PASS
+G5-blend,skia,s150 liquid-light regular panel:pop-black,"measured=(196,197,200) expected=(197,198,201) maxdiff=1.4 LSB implied-alpha=0.796 nominal=0.800",PASS
+G5-blend,skia,s150 liquid-light regular panel:pop-grey,"measured=(222,222,225) expected=(222,224,226) maxdiff=2.0 LSB implied-alpha=0.790 nominal=0.800",PASS
+G5,skia,s150 liquid-light thick panel:pop-white#0,"ratio=16.01 (expected-colour ratio 16.01) core=(20,23,28) surround=(240,242,244) core-vs-text-colour=0",PASS
+G5,skia,s150 liquid-light thick panel:pop-white#1,"ratio=7.02 (expected-colour ratio 7.02) core=(74,82,96) surround=(240,242,244) core-vs-text-colour=0",PASS
+G5,skia,s150 liquid-light thick panel:pop-black#0,"ratio=12.69 (expected-colour ratio 12.69) core=(20,23,28) surround=(215,217,219) core-vs-text-colour=0",PASS
+G5,skia,s150 liquid-light thick panel:pop-black#1,"ratio=5.56 (expected-colour ratio 5.56) core=(74,82,96) surround=(215,217,219) core-vs-text-colour=0",PASS
+G5,skia,s150 liquid-light thick panel:pop-grey#0,"ratio=14.22 (expected-colour ratio 14.22) core=(20,23,28) surround=(227,229,231) core-vs-text-colour=0",PASS
+G5,skia,s150 liquid-light thick panel:pop-grey#1,"ratio=6.23 (expected-colour ratio 6.23) core=(74,82,96) surround=(227,229,231) core-vs-text-colour=0",PASS
+G5-blend,skia,s150 liquid-light thick panel:pop-white,"measured=(245,247,249) expected=(247,249,251) maxdiff=2.5 LSB implied-alpha=-0.000 nominal=0.878",PASS
+G5-blend,skia,s150 liquid-light thick panel:pop-black,"measured=(215,217,219) expected=(216,218,220) maxdiff=1.5 LSB implied-alpha=0.874 nominal=0.878",PASS
+G5-blend,skia,s150 liquid-light thick panel:pop-grey,"measured=(230,232,234) expected=(232,233,236) maxdiff=2.0 LSB implied-alpha=0.864 nominal=0.878",PASS
+G5,skia,s150 liquid-light dialog probe#0,"ratio=13.70",PASS
+G5,skia,s150 liquid-light dialog probe#1,"ratio=6.01",PASS
+G5,skia,s150 liquid-light menu-over-stripes probe#0,"ratio=13.09",PASS
+G5-min,skia,s150 liquid-light,"min-ratio=4.56 (>=4.5)",PASS
+G1c,femtovg-wgpu,lens liquid-dark as-designed-1.5px,"top:run=4 share=0.76 total=22.4 right:run=2 share=1.00 total=22.0 bottom:run=2 share=1.00 total=28.0 left:run=2 share=1.00 total=27.6 pass=0/4",FAIL
+G2c,femtovg-wgpu,lens liquid-dark as-designed-1.5px,"peak=9.7@315deg (12..50) back=4.3 at+90=0.1 at-90=0.1 intensity0-max-delta=0.00",FAIL
+G1c,femtovg-wgpu,lens liquid-dark min-band-3px,"top:run=4 share=0.39 total=28.3 right:run=4 share=0.39 total=28.4 bottom:run=4 share=0.54 total=31.4 left:run=5 share=0.52 total=31.0 pass=4/4",PASS
+G2c,femtovg-wgpu,lens liquid-dark min-band-3px,"peak=16.3@315deg (12..50) back=7.1 at+90=0.2 at-90=0.2 intensity0-max-delta=0.00",PASS
+G3b-i,femtovg-wgpu,lens liquid-dark,"blur-stage edge@288 pos=Some(287.5) interior edge@384 width=Some(8.0) clean width=Some(0.7999878)",PASS
+G3b-ii,femtovg-wgpu,lens liquid-dark,"edge near the rim: refraction0 at Some(287.5), refraction0.55 at Some(290.6709), shift=3.17 px (>=3)",PASS
+G3b-iii,femtovg-wgpu,lens liquid-dark,"10-90% width: flat interior Some(8.0) / Some(8.0), bevel zone Some(4.789154) (bevel <= flat/1.3)",PASS
+G4,femtovg-wgpu,lens liquid-dark,"fringe 0.3: max R-B edge diff in the bevel zone 0.63 px (>=1; by edge depth 2px:0.63 4px:0.50 6px:0.34 8px:0.16 10px:0.07), at centre 0.00 px (<0.5); fringe 0: max 0.00 px (<0.5)",FAIL
+G4-tune,femtovg-wgpu,lens liquid-dark,"fringe 0.6: max R-B edge diff in the bevel zone 1.58 px",INFO
+G1c,femtovg-wgpu,lens liquid-light as-designed-1.5px,"top:run=2 share=1.00 total=19.3 right:run=3 share=0.89 total=18.4 bottom:run=3 share=0.86 total=14.3 left:run=3 share=0.80 total=15.3 pass=0/4",FAIL
+G2c,femtovg-wgpu,lens liquid-light as-designed-1.5px,"peak=17.3@315deg (12..50) back=5.5 at+90=0.1 at-90=0.1 intensity0-max-delta=0.00",PASS
+G1c,femtovg-wgpu,lens liquid-light min-band-3px,"top:run=3 share=0.53 total=19.0 right:run=5 share=0.47 total=21.9 bottom:run=4 share=0.67 total=16.9 left:run=4 share=0.64 total=17.3 pass=2/4",FAIL
+G2c,femtovg-wgpu,lens liquid-light min-band-3px,"peak=29.5@315deg (12..50) back=9.3 at+90=0.2 at-90=0.2 intensity0-max-delta=0.00",PASS
+G3b-i,femtovg-wgpu,lens liquid-light,"blur-stage edge@288 pos=Some(287.5) interior edge@384 width=Some(8.0) clean width=Some(0.7999878)",PASS
+G3b-ii,femtovg-wgpu,lens liquid-light,"edge near the rim: refraction0 at Some(287.5), refraction0.55 at Some(290.6584), shift=3.16 px (>=3)",PASS
+G3b-iii,femtovg-wgpu,lens liquid-light,"10-90% width: flat interior Some(8.0) / Some(8.0), bevel zone Some(4.803528) (bevel <= flat/1.3)",PASS
+G4,femtovg-wgpu,lens liquid-light,"fringe 0.3: max R-B edge diff in the bevel zone 0.51 px (>=1; by edge depth 2px:0.51 4px:0.40 6px:0.29 8px:0.13 10px:0.05), at centre 0.00 px (<0.5); fringe 0: max 0.00 px (<0.5)",FAIL
+G4-tune,femtovg-wgpu,lens liquid-light,"fringe 0.6: max R-B edge diff in the bevel zone 1.58 px",INFO
+G1c,skia,lens liquid-dark as-designed-1.5px,"top:run=4 share=0.76 total=22.4 right:run=2 share=1.00 total=22.0 bottom:run=2 share=1.00 total=28.0 left:run=2 share=1.00 total=27.6 pass=0/4",FAIL
+G2c,skia,lens liquid-dark as-designed-1.5px,"peak=9.7@315deg (12..50) back=4.3 at+90=0.1 at-90=0.1 intensity0-max-delta=0.00",FAIL
+G1c,skia,lens liquid-dark min-band-3px,"top:run=4 share=0.39 total=28.3 right:run=4 share=0.39 total=28.4 bottom:run=4 share=0.54 total=31.4 left:run=5 share=0.52 total=31.0 pass=4/4",PASS
+G2c,skia,lens liquid-dark min-band-3px,"peak=16.3@315deg (12..50) back=7.1 at+90=0.2 at-90=0.2 intensity0-max-delta=0.00",PASS
+G3b-i,skia,lens liquid-dark,"blur-stage edge@288 pos=Some(287.5) interior edge@384 width=Some(8.0) clean width=Some(0.7999878)",PASS
+G3b-ii,skia,lens liquid-dark,"edge near the rim: refraction0 at Some(287.5), refraction0.55 at Some(290.6709), shift=3.17 px (>=3)",PASS
+G3b-iii,skia,lens liquid-dark,"10-90% width: flat interior Some(8.0) / Some(8.0), bevel zone Some(4.789154) (bevel <= flat/1.3)",PASS
+G4,skia,lens liquid-dark,"fringe 0.3: max R-B edge diff in the bevel zone 0.63 px (>=1; by edge depth 2px:0.63 4px:0.50 6px:0.34 8px:0.16 10px:0.07), at centre 0.00 px (<0.5); fringe 0: max 0.00 px (<0.5)",FAIL
+G4-tune,skia,lens liquid-dark,"fringe 0.6: max R-B edge diff in the bevel zone 1.58 px",INFO
+G1c,skia,lens liquid-light as-designed-1.5px,"top:run=2 share=1.00 total=19.3 right:run=3 share=0.89 total=18.4 bottom:run=3 share=0.86 total=14.3 left:run=3 share=0.80 total=15.3 pass=0/4",FAIL
+G2c,skia,lens liquid-light as-designed-1.5px,"peak=17.3@315deg (12..50) back=5.5 at+90=0.1 at-90=0.1 intensity0-max-delta=0.00",PASS
+G1c,skia,lens liquid-light min-band-3px,"top:run=3 share=0.53 total=19.0 right:run=5 share=0.47 total=21.9 bottom:run=4 share=0.67 total=16.9 left:run=4 share=0.64 total=17.3 pass=2/4",FAIL
+G2c,skia,lens liquid-light min-band-3px,"peak=29.5@315deg (12..50) back=9.3 at+90=0.2 at-90=0.2 intensity0-max-delta=0.00",PASS
+G3b-i,skia,lens liquid-light,"blur-stage edge@288 pos=Some(287.5) interior edge@384 width=Some(8.0) clean width=Some(0.7999878)",PASS
+G3b-ii,skia,lens liquid-light,"edge near the rim: refraction0 at Some(287.5), refraction0.55 at Some(290.6584), shift=3.16 px (>=3)",PASS
+G3b-iii,skia,lens liquid-light,"10-90% width: flat interior Some(8.0) / Some(8.0), bevel zone Some(4.803528) (bevel <= flat/1.3)",PASS
+G4,skia,lens liquid-light,"fringe 0.3: max R-B edge diff in the bevel zone 0.51 px (>=1; by edge depth 2px:0.51 4px:0.40 6px:0.29 8px:0.13 10px:0.05), at centre 0.00 px (<0.5); fringe 0: max 0.00 px (<0.5)",FAIL
+G4-tune,skia,lens liquid-light,"fringe 0.6: max R-B edge diff in the bevel zone 1.58 px",INFO
+G13,femtovg-wgpu,theme-switch,"n=19 median=7.60 p95=9.07 max=9.30 ms (<=100)",PASS
+G13,femtovg-wgpu,token-edit-reload,"n=10 median=5.56 p95=9.41 max=9.41 ms (<=100; includes reading and parsing the JSON file)",PASS
+G13,skia,theme-switch,"n=19 median=2.69 p95=3.64 max=189.00 ms (<=100)",FAIL
+G13,skia,token-edit-reload,"n=10 median=1.70 p95=4.93 max=4.93 ms (<=100; includes reading and parsing the JSON file)",PASS
+MICA,femtovg-wgpu,panel,"MICA backdrop Ok(()) dark Ok(()) extend Ok(()) gap-strip mean=(32,32,32) transparent-left-area px(20,10)=(21,26,34) -> not the window background: a backdrop shows through",PASS
+MICA,skia,panel,"MICA backdrop Ok(()) dark Ok(()) extend Ok(()) gap-strip mean=(32,32,32) transparent-left-area px(20,10)=(21,26,34) -> not the window background: a backdrop shows through",PASS
+G7-variance,femtovg-wgpu,reduced liquid-dark,"stripes-popover laplacian-variance=76.508 surround=(24,28,36) (solid => ~0)",FAIL
+G7-G5,femtovg-wgpu,reduced liquid-dark panel:pop-white#0,"ratio=13.25 (expected-colour ratio 13.25) core=(238,241,245) surround=(34,39,47) core-vs-text-colour=0",PASS
+G7-G5,femtovg-wgpu,reduced liquid-dark panel:pop-white#1,"ratio=8.18 (expected-colour ratio 8.18) core=(184,192,204) surround=(34,39,47) core-vs-text-colour=0",PASS
+G7-G5,femtovg-wgpu,reduced liquid-dark panel:pop-black#0,"ratio=15.23 (expected-colour ratio 15.23) core=(238,241,245) surround=(23,27,35) core-vs-text-colour=0",PASS
+G7-G5,femtovg-wgpu,reduced liquid-dark panel:pop-black#1,"ratio=9.40 (expected-colour ratio 9.40) core=(184,192,204) surround=(23,27,35) core-vs-text-colour=0",PASS
+G7-G5,femtovg-wgpu,reduced liquid-dark panel:pop-grey#0,"ratio=14.27 (expected-colour ratio 14.27) core=(238,241,245) surround=(28,33,41) core-vs-text-colour=0",PASS
+G7-G5,femtovg-wgpu,reduced liquid-dark panel:pop-grey#1,"ratio=8.81 (expected-colour ratio 8.81) core=(184,192,204) surround=(28,33,41) core-vs-text-colour=0",PASS
+G7-G5-min,femtovg-wgpu,reduced liquid-dark,"min-ratio=8.18 (>=4.5)",PASS
+G7-border,femtovg-wgpu,reduced liquid-dark,"top-normal luma (inward -4..7): 119 118 116 75 69 55 46 43 40 39 39 39",INFO
+G7-variance,femtovg-wgpu,reduced liquid-light,"stripes-popover laplacian-variance=143.656 surround=(228,230,232) (solid => ~0)",FAIL
+G7-G5,femtovg-wgpu,reduced liquid-light panel:pop-white#0,"ratio=16.58 (expected-colour ratio 16.58) core=(20,23,28) surround=(244,246,248) core-vs-text-colour=0",PASS
+G7-G5,femtovg-wgpu,reduced liquid-light panel:pop-white#1,"ratio=7.27 (expected-colour ratio 7.27) core=(74,82,96) surround=(244,246,248) core-vs-text-colour=0",PASS
+G7-G5,femtovg-wgpu,reduced liquid-light panel:pop-black#0,"ratio=14.22 (expected-colour ratio 14.22) core=(20,23,28) surround=(227,229,231) core-vs-text-colour=0",PASS
+G7-G5,femtovg-wgpu,reduced liquid-light panel:pop-black#1,"ratio=6.23 (expected-colour ratio 6.23) core=(74,82,96) surround=(227,229,231) core-vs-text-colour=0",PASS
+G7-G5,femtovg-wgpu,reduced liquid-light panel:pop-grey#0,"ratio=15.30 (expected-colour ratio 15.30) core=(20,23,28) surround=(235,237,239) core-vs-text-colour=0",PASS
+G7-G5,femtovg-wgpu,reduced liquid-light panel:pop-grey#1,"ratio=6.71 (expected-colour ratio 6.71) core=(74,82,96) surround=(235,237,239) core-vs-text-colour=0",PASS
+G7-G5-min,femtovg-wgpu,reduced liquid-light,"min-ratio=6.23 (>=4.5)",PASS
+G7-border,femtovg-wgpu,reduced liquid-light,"top-normal luma (inward -4..7): 124 124 123 108 225 231 235 237 238 239 239 239",INFO
+G7-variance,femtovg-wgpu,transparency-off liquid-dark,"stripes-popover laplacian-variance=0.000 surround=(22,27,34) (solid => ~0)",PASS
+G7-G5,femtovg-wgpu,transparency-off liquid-dark panel:pop-white#0,"ratio=15.27 (expected-colour ratio 15.27) core=(238,241,245) surround=(22,27,34) core-vs-text-colour=0",PASS
+G7-G5,femtovg-wgpu,transparency-off liquid-dark panel:pop-white#1,"ratio=9.43 (expected-colour ratio 9.43) core=(184,192,204) surround=(22,27,34) core-vs-text-colour=0",PASS
+G7-G5,femtovg-wgpu,transparency-off liquid-dark panel:pop-black#0,"ratio=15.27 (expected-colour ratio 15.27) core=(238,241,245) surround=(22,27,34) core-vs-text-colour=0",PASS
+G7-G5,femtovg-wgpu,transparency-off liquid-dark panel:pop-black#1,"ratio=9.43 (expected-colour ratio 9.43) core=(184,192,204) surround=(22,27,34) core-vs-text-colour=0",PASS
+G7-G5,femtovg-wgpu,transparency-off liquid-dark panel:pop-grey#0,"ratio=15.27 (expected-colour ratio 15.27) core=(238,241,245) surround=(22,27,34) core-vs-text-colour=0",PASS
+G7-G5,femtovg-wgpu,transparency-off liquid-dark panel:pop-grey#1,"ratio=9.43 (expected-colour ratio 9.43) core=(184,192,204) surround=(22,27,34) core-vs-text-colour=0",PASS
+G7-G5-min,femtovg-wgpu,transparency-off liquid-dark,"min-ratio=9.43 (>=4.5)",PASS
+G7-border,femtovg-wgpu,transparency-off liquid-dark,"top-normal luma (inward -4..7): 118 117 116 114 46 32 27 26 26 26 26 26",INFO
+G7-variance,femtovg-wgpu,high-contrast liquid-dark,"stripes-popover laplacian-variance=0.000 surround=(255,255,255) (solid => ~0)",PASS
+G7-G5,femtovg-wgpu,high-contrast liquid-dark panel:pop-white#0,"ratio=21.00 (expected-colour ratio 1.13) core=(0,0,0) surround=(255,255,255) core-vs-text-colour=245",PASS
+G7-G5,femtovg-wgpu,high-contrast liquid-dark panel:pop-white#1,"ratio=21.00 (expected-colour ratio 1.83) core=(0,0,0) surround=(255,255,255) core-vs-text-colour=204",PASS
+G7-G5,femtovg-wgpu,high-contrast liquid-dark panel:pop-black#0,"ratio=21.00 (expected-colour ratio 1.13) core=(0,0,0) surround=(255,255,255) core-vs-text-colour=245",PASS
+G7-G5,femtovg-wgpu,high-contrast liquid-dark panel:pop-black#1,"ratio=21.00 (expected-colour ratio 1.83) core=(0,0,0) surround=(255,255,255) core-vs-text-colour=204",PASS
+G7-G5,femtovg-wgpu,high-contrast liquid-dark panel:pop-grey#0,"ratio=21.00 (expected-colour ratio 1.13) core=(0,0,0) surround=(255,255,255) core-vs-text-colour=245",PASS
+G7-G5,femtovg-wgpu,high-contrast liquid-dark panel:pop-grey#1,"ratio=21.00 (expected-colour ratio 1.83) core=(0,0,0) surround=(255,255,255) core-vs-text-colour=204",PASS
+G7-G5-min,femtovg-wgpu,high-contrast liquid-dark,"min-ratio=21.00 (>=4.5)",PASS
+G7-border,femtovg-wgpu,high-contrast liquid-dark,"top-normal luma (inward -4..7): 128 128 128 128 0 0 255 255 255 255 255 255",INFO
+G7-variance,skia,reduced liquid-dark,"stripes-popover laplacian-variance=76.268 surround=(24,28,36) (solid => ~0)",FAIL
+G7-G5,skia,reduced liquid-dark panel:pop-white#0,"ratio=13.25 (expected-colour ratio 13.25) core=(238,241,245) surround=(34,39,47) core-vs-text-colour=0",PASS
+G7-G5,skia,reduced liquid-dark panel:pop-white#1,"ratio=8.18 (expected-colour ratio 8.18) core=(184,192,204) surround=(34,39,47) core-vs-text-colour=0",PASS
+G7-G5,skia,reduced liquid-dark panel:pop-black#0,"ratio=15.23 (expected-colour ratio 15.23) core=(238,241,245) surround=(23,27,35) core-vs-text-colour=0",PASS
+G7-G5,skia,reduced liquid-dark panel:pop-black#1,"ratio=9.40 (expected-colour ratio 9.40) core=(184,192,204) surround=(23,27,35) core-vs-text-colour=0",PASS
+G7-G5,skia,reduced liquid-dark panel:pop-grey#0,"ratio=14.27 (expected-colour ratio 14.27) core=(238,241,245) surround=(28,33,41) core-vs-text-colour=0",PASS
+G7-G5,skia,reduced liquid-dark panel:pop-grey#1,"ratio=8.81 (expected-colour ratio 8.81) core=(184,192,204) surround=(28,33,41) core-vs-text-colour=0",PASS
+G7-G5-min,skia,reduced liquid-dark,"min-ratio=8.18 (>=4.5)",PASS
+G7-border,skia,reduced liquid-dark,"top-normal luma (inward -4..7): 119 117 116 75 67 55 46 43 39 39 39 39",INFO
+G7-variance,software,software-build liquid-dark,"stripes-popover laplacian-variance=67.592 surround=(21,27,35) (solid => ~0)",FAIL
+G7-G5,software,software-build liquid-dark panel:pop-white#0,"ratio=13.28 (expected-colour ratio 13.28) core=(238,241,245) surround=(33,39,47) core-vs-text-colour=0",PASS
+G7-G5,software,software-build liquid-dark panel:pop-white#1,"ratio=8.20 (expected-colour ratio 8.20) core=(184,192,204) surround=(33,39,47) core-vs-text-colour=0",PASS
+G7-G5,software,software-build liquid-dark panel:pop-black#0,"ratio=15.28 (expected-colour ratio 15.28) core=(238,241,245) surround=(21,27,35) core-vs-text-colour=0",PASS
+G7-G5,software,software-build liquid-dark panel:pop-black#1,"ratio=9.44 (expected-colour ratio 9.44) core=(184,192,204) surround=(21,27,35) core-vs-text-colour=0",PASS
+G7-G5,software,software-build liquid-dark panel:pop-grey#0,"ratio=14.30 (expected-colour ratio 14.30) core=(238,241,245) surround=(27,33,41) core-vs-text-colour=0",PASS
+G7-G5,software,software-build liquid-dark panel:pop-grey#1,"ratio=8.83 (expected-colour ratio 8.83) core=(184,192,204) surround=(27,33,41) core-vs-text-colour=0",PASS
+G7-G5-min,software,software-build liquid-dark,"min-ratio=8.20 (>=4.5)",PASS
+G7-border,software,software-build liquid-dark,"top-normal luma (inward -4..7): 118 117 116 74 44 39 39 38 38 38 38 37",INFO
+G7-variance,software,software-build liquid-light,"stripes-popover laplacian-variance=132.776 surround=(226,228,231) (solid => ~0)",FAIL
+G7-G5,software,software-build liquid-light panel:pop-white#0,"ratio=16.30 (expected-colour ratio 16.30) core=(20,23,28) surround=(242,244,247) core-vs-text-colour=0",PASS
+G7-G5,software,software-build liquid-light panel:pop-white#1,"ratio=7.15 (expected-colour ratio 7.15) core=(74,82,96) surround=(242,244,247) core-vs-text-colour=0",PASS
+G7-G5,software,software-build liquid-light panel:pop-black#0,"ratio=14.10 (expected-colour ratio 14.10) core=(20,23,28) surround=(226,228,231) core-vs-text-colour=0",PASS
+G7-G5,software,software-build liquid-light panel:pop-black#1,"ratio=6.18 (expected-colour ratio 6.18) core=(74,82,96) surround=(226,228,231) core-vs-text-colour=0",PASS
+G7-G5,software,software-build liquid-light panel:pop-grey#0,"ratio=15.18 (expected-colour ratio 15.18) core=(20,23,28) surround=(234,236,239) core-vs-text-colour=0",PASS
+G7-G5,software,software-build liquid-light panel:pop-grey#1,"ratio=6.65 (expected-colour ratio 6.65) core=(74,82,96) surround=(234,236,239) core-vs-text-colour=0",PASS
+G7-G5-min,software,software-build liquid-light,"min-ratio=6.18 (>=4.5)",PASS
+G7-border,software,software-build liquid-light,"top-normal luma (inward -4..7): 124 123 123 107 238 237 237 237 237 237 237 237",INFO
+G13,skia,theme-switch,"n=19 median=2.71 p95=3.44 max=3.47 ms (<=100)",PASS
+G13,skia,token-edit-reload,"n=10 median=1.53 p95=4.05 max=4.05 ms (<=100; includes reading and parsing the JSON file)",PASS
+G13,femtovg-wgpu,theme-switch,"n=19 median=7.64 p95=10.02 max=10.91 ms (<=100)",PASS
+G13,femtovg-wgpu,token-edit-reload,"n=10 median=5.56 p95=7.47 max=7.47 ms (<=100; includes reading and parsing the JSON file)",PASS

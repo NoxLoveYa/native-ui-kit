@@ -1,0 +1,16 @@
+APPEARANCE transparency=true high-contrast=false
+RESULT lens-compositor present=true timestamps=true
+RESULT setup-ok 2520x1440 scene Video
+---- summary: renderer femtovg-wgpu, scene Video, theme liquid-dark, 2520x1440, scale 1, ran 47.0s
+rows total 2911  after warm-up 2438  new-frame rows 2304  extra redraws 134
+frames 513..2816: shown 2304 of 2304 (100.00% shown, 0 dropped = 0.00%)  decode mismatches 0
+ui busy (before..after)      median   8.004  p95  10.168  p99  11.551  max  20.612  (ms)
+  upload+submit (before..up) median   4.968  p95   8.051  p99   9.409  max  15.744  (ms)
+    write_texture x4 only    median   4.333  p95   5.363  p99   6.099  max  14.326  (ms)
+latency (arrive..after)      median   8.673  p95  11.412  p99  13.119  max  24.497  (ms)
+  wake (arrive..before)      median   0.557  p95   2.263  p99   3.250  max   9.507  (ms)
+after-render interval        median  16.648  p95  19.058  p99  21.735  max  29.208  (ms)
+lens compositor: true (gpu timestamps true)
+LENSGPU no samples
+memory at start: private 74.5 MB, working set 68.3 MB; at exit: private 649.8 MB, working set 177.9 MB
+wrote <repo>\spikes\results\glass\perf\fv-s150-n3-lenson-frames.csv

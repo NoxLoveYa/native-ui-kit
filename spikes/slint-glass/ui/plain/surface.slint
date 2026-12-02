@@ -1,0 +1,15 @@
+// S-D baseline build (`noglass` feature): the same interface, a plain opaque rounded rectangle with a 1 px border.
+// Only used for the exe-size row (G12): the glass layers are what the delta measures.
+import { G, Level } from "../tokens.slint";
+
+export component GlassSurface inherits Rectangle {
+    in property <int> material: 0;
+    in property <length> radius: G.radius-surface;
+    in property <bool> elevated: true;
+    in property <float> spec-k: 1.0;
+    border-radius: root.radius;
+    background: G.solid.tint;
+    border-width: 1px;
+    border-color: G.rim-inner;
+    @children
+}

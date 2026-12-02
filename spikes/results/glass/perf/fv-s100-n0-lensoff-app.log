@@ -1,0 +1,16 @@
+APPEARANCE transparency=true high-contrast=false
+RESULT lens-compositor present=false timestamps=false
+RESULT setup-ok 1920x1080 scene Video
+---- summary: renderer femtovg-wgpu, scene Video, theme liquid-dark, 1920x1080, scale 1, ran 47.0s
+rows total 2961  after warm-up 2472  new-frame rows 2321  extra redraws 151
+frames 496..2816: shown 2321 of 2321 (100.00% shown, 0 dropped = 0.00%)  decode mismatches 0
+ui busy (before..after)      median   0.583  p95   0.849  p99   1.072  max   2.018  (ms)
+  upload+submit (before..up) median   0.362  p95   0.507  p99   0.627  max   1.079  (ms)
+    write_texture x4 only    median   0.302  p95   0.386  p99   0.519  max   0.876  (ms)
+latency (arrive..after)      median   0.801  p95   1.203  p99   1.875  max   3.776  (ms)
+  wake (arrive..before)      median   0.209  p95   0.388  p99   0.845  max   3.205  (ms)
+after-render interval        median  16.683  p95  17.078  p99  17.546  max  19.732  (ms)
+lens compositor: false (gpu timestamps false)
+LENSGPU no samples
+memory at start: private 57.5 MB, working set 51.9 MB; at exit: private 232.3 MB, working set 130.7 MB
+wrote <repo>\spikes\results\glass\perf\fv-s100-n0-lensoff-frames.csv

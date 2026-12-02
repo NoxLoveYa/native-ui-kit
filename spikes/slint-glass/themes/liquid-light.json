@@ -1,0 +1,26 @@
+{
+  "name": "Liquid Light", "mode": "light",
+  "kit": {
+    "accent": "#0fa89b", "text": "#14171c", "dim": "#4a5260", "faint": "#6b7482",
+    "text-on-glass": "#14171c", "dim-on-glass": "#4a5260",
+    "radius": { "control": 10, "surface": 14, "pill": true },
+    "window-backdrop": "mica",
+    "glass": {
+      "quality": "full",
+      "legibility": { "backdrop": "#000000", "mode": "enforce" },
+      "noise": 0.015,
+      "rim": { "width": 1.5, "inner": "#1b2b4a38", "mid": "#1b2b4a1f", "end": "#1b2b4a00", "outer": "#0000001f" },
+      "specular": { "intensity": 0.8, "angle": 315, "spread": 50, "back": 0.3, "color": "#ffffff" },
+      "lens": { "refraction": 0.55, "depth": 14, "fringe": 0.25 },
+      "shadow": { "color": "#0000002e", "blur": 24, "offset-y": 8 },
+      "scrim": "#0000003d",
+      "levels": {
+        "regular": { "blur": 8,  "tint": "#f6f8fbcc", "sheen": 0.06, "spec": 1.0 },
+        "thick":   { "blur": 12, "tint": "#f6f8fbe0", "sheen": 0.05, "spec": 0.7 },
+        "lite":    { "blur": 0,  "tint": "#ffffff59", "sheen": 0.05, "spec": 0.3 },
+        "clear":   { "blur": 1,  "tint": "#ffffff24", "sheen": 0.08, "spec": 1.0 },
+        "solid":   { "blur": 0,  "tint": "#f6f8fbff", "sheen": 0.0,  "spec": 0.0 }
+      }
+    }
+  }
+}

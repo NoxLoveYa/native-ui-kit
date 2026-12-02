@@ -1,0 +1,9 @@
+exe=<repo>\spikes\slint-glass\target\femtovg-wgpu\release\slint-glass.exe
+args=--scene video --size 2520x1440 --window 2560x1440 --count 0 --lens on --hero off --theme liquid-dark --seconds 47 --warmup 8 --out <repo>\spikes\results\glass\perf\fv-s150-n0-lenson-frames.csv
+scale=1.5
+env=SLINT_SCALE_FACTOR=1.5
+compile_start=14
+compile_mid=2
+compile_end=2
+compile_overlap=yes
+exit=

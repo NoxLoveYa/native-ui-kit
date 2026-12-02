@@ -138,3 +138,41 @@ Raw logs: `results\slint-preview-<variant>-{smoke.log,frames.csv,sampler.csv}`.
 * The window must be unobstructed for `blur-check` (BitBlt reads the composed screen). Keyboard input via SendKeys needs the window in the
   foreground (`SetForegroundWindow` after an Alt key tap).
 * The PowerShell `NativeCommandError` after cargo is stderr noise, not a failure.
+
+## S-D: liquid glass (`slint-glass`)
+
+Spike S-D of `docs\design\liquid-glass.md` section 6: the glass look in Slint 1.19.1 on both renderers. Own Cargo project (empty `[workspace]`, one
+target dir per variant), same Slint features as S-A. Results: `results\glass\glass-summary.md` (pass/fail table, numbers, screenshots).
+
+```powershell
+cd <repo>\spikes\slint-glass
+cargo build --release --features femtovg-wgpu --target-dir target/femtovg-wgpu            # default renderer
+cargo build --release --features skia         --target-dir target/skia
+cargo build --release --no-default-features --features video,femtovg-wgpu --target-dir target/femtovg-nolens   # no lens pass (G8)
+cargo build --release --no-default-features --features software        --target-dir target/software          # software renderer (G7)
+cargo build --release --no-default-features --features femtovg-wgpu          --target-dir target/femtovg-panel         # panel scene only
+cargo build --release --no-default-features --features femtovg-wgpu,noglass --target-dir target/femtovg-panel-noglass # same, plain rectangles (G12 size)
+cargo test --release --features femtovg-wgpu --target-dir target/femtovg-wgpu   # theme resolver, pattern, lens encoder order
+cd ..\common\measure\glass-check; cargo test --release; cargo build --release      # metrics tool (7 unit tests)
+```
+
+```powershell
+$gc = ".\common\measure\glass-check\target\release\glass-check.exe"
+& $gc panel --exe slint-glass\target\femtovg-wgpu\release\slint-glass.exe --renderer femtovg-wgpu --scale 1.5 --out-dir results\glass   # G1 G2 G3a G5
+& $gc lens  --exe ... --renderer femtovg-wgpu --out-dir results\glass                                                                    # G1c G2c G3b G4
+& $gc hero  --exe ... --renderer skia --theme liquid-dark --out results\glass\hero-skia-liquid-dark.png
+& $gc fallback --exe ... --renderer femtovg-wgpu --tag reduced --out-dir results\glass -- --glass reduced                                  # G7
+& $gc theme --exe ... --renderer femtovg-wgpu --out-dir results\glass                                                                    # G13
+.\common\measure\run-glass-matrix.ps1 -Set scaling100   # one 30 s run after a 5 s warm-up per config; meta.txt flags compile overlap
+python -I common\measure\glass-report.py results\glass\perf --csv results\glass\perf-summary.csv
+```
+
+`slint-glass` flags: `--scene panel|video|lens-test`, `--theme liquid-dark|liquid-light`, `--rim 1|2|3` (default 3), `--count N`, `--lens on|off`,
+`--hero on|off`, `--glass full|reduced|off`, `--simulate transparency-off|high-contrast`, `--window WxH` (physical), `--mica on`, `--control-stdin`
+(commands: `theme`, `blur`, `spec`, `angle`, `noise`, `shadow off`, `rim-build`, `rim-width`, `rim-min`, `refraction`, `fringe`, `lens-blur`,
+`stage clean|blur|lens|final`, `lens add x y w h r`, `dump <file>`, `pop-material`, `dialog`, `quality`, `simulate`, `geo`). `SLINT_SCALE_FACTOR=1.5` gives the
+150% layout (the window is then requested as a logical size, see `main.rs`).
+
+S-D status (2026-12-02): the three look requirements are measured and hold on both renderers with the R3 rim build; cost rows G9/G12 fail and G10/G11 were not run
+because the owner stopped all GUI runs. Windows are now created inactive and off screen (`--no-activate`, `--position`), captured with `PrintWindow`; that
+change builds but was never run. Details: `results\glass\glass-summary.md`.

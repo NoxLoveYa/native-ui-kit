@@ -1,0 +1,7 @@
+samples: 35 total, 31 after 5s warm-up; pids 13992
+cpu_cores          mean     0.072  median     0.062  max     0.108
+working_set_mb     mean   137.645  median   137.800  max   137.800
+private_mb         mean   319.948  median   320.100  max   320.100
+gpu3d_pct          mean     1.313  median     1.300  max     1.440
+gpu_dedicated_mb   mean   229.100  median   229.100  max   229.100
+memory growth first->last sample (private_mb): 1.4 MB
