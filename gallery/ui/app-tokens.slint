@@ -1,0 +1,15 @@
+// App tokens of the gallery: an example of the `app` section of a theme file. They colour the stripe board of the
+// glass page (a backdrop that makes blur, tint and rim visible). Same two attribute lines as every kit struct, so
+// the struct deserializes straight from the JSON the theme store builds (gallery/themes/app-{dark,light}.json).
+@rust-attr(derive(nuk::__private::serde::Deserialize))
+@rust-attr(serde(crate = "nuk::__private::serde", rename_all = "kebab-case", deny_unknown_fields))
+export struct AppTokens { stripe-a: color, stripe-b: color, patch-grey: color }
+
+export global AppTheme {
+    // Default = gallery/themes/app-dark.json.
+    in property <AppTokens> t: {
+        stripe-a: #27303c,
+        stripe-b: #c9d1db,
+        patch-grey: #7f7f7f,
+    };
+}

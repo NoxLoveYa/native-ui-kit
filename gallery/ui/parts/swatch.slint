@@ -1,0 +1,47 @@
+// One colour token: a chip (over a white and black split, so alpha is visible) and its name.
+import { Theme } from "@nuk/tokens.slint";
+
+export component Swatch inherits Rectangle {
+    in property <string> name;
+    in property <color> value;
+
+    height: 48px;
+    accessible-role: text;
+    accessible-label: root.name;
+
+    Rectangle {
+        x: 0px;
+        y: (parent.height - self.height) / 2;
+        width: 44px;
+        height: 36px;
+        border-radius: Theme.t.radius.inner;
+        clip: true;
+        Rectangle {
+            width: parent.width / 2;
+            x: 0px;
+            background: #ffffff;
+        }
+        Rectangle {
+            x: parent.width / 2;
+            width: parent.width / 2;
+            background: #000000;
+        }
+        Rectangle {
+            background: root.value;
+        }
+        Rectangle {
+            border-radius: Theme.t.radius.inner;
+            border-width: 1px;
+            border-color: Theme.t.line-strong;
+        }
+    }
+    Text {
+        x: 54px;
+        width: parent.width - 54px;
+        text: root.name;
+        color: Theme.t.text;
+        font-size: Theme.t.font.small;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}

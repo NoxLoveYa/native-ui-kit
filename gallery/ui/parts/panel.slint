@@ -1,0 +1,18 @@
+// A padded group on a lite glass surface. Content goes in a vertical layout.
+import { Theme } from "@nuk/tokens.slint";
+import { GlassSurface, Material } from "@nuk/glass.slint";
+
+export component Panel inherits Rectangle {
+    min-height: col.min-height;
+    preferred-height: col.preferred-height;
+
+    GlassSurface {
+        material: Material.lite;
+        elevated: false;
+    }
+    col := VerticalLayout {
+        padding: Theme.t.space.m;
+        spacing: Theme.t.space.s;
+        @children
+    }
+}

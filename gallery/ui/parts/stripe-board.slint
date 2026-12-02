@@ -1,0 +1,38 @@
+// A backdrop for glass: thin stripes (blur makes them vanish), and a white, a black and a grey patch (tint and
+// contrast against the extremes). The stripe and grey colours are the gallery's app tokens.
+import { AppTheme } from "../app-tokens.slint";
+
+export component StripeBoard inherits Rectangle {
+    private property <length> stripe: 10px;
+
+    clip: true;
+    background: AppTheme.t.stripe-b;
+
+    for i in 120: Rectangle {
+        x: i * 2 * root.stripe;
+        width: root.stripe;
+        background: AppTheme.t.stripe-a;
+    }
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: parent.width / 3;
+        height: 96px;
+        background: #ffffff;
+    }
+    Rectangle {
+        x: parent.width / 3;
+        y: 0px;
+        width: parent.width / 3;
+        height: 96px;
+        background: #000000;
+    }
+    Rectangle {
+        x: 2 * parent.width / 3;
+        y: 0px;
+        width: parent.width / 3;
+        height: 96px;
+        background: AppTheme.t.patch-grey;
+    }
+    @children
+}

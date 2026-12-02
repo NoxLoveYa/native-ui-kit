@@ -1,0 +1,217 @@
+// Tokens: every colour as a swatch, the radius, space and size scales drawn to scale, the type scale, and the
+// motion durations as moving bars.
+import { Theme } from "@nuk/tokens.slint";
+import { PageHeader } from "../parts/page-header.slint";
+import { Swatch } from "../parts/swatch.slint";
+
+component SectionTitle inherits Text {
+    color: Theme.t.text;
+    font-size: Theme.t.font.title;
+    font-weight: Theme.t.font.weight-semibold;
+}
+
+// A bar whose length is the token's value, and its label.
+component ScaleBar inherits Rectangle {
+    in property <string> name;
+    in property <length> value;
+    in property <length> bar-height: 14px;
+
+    height: 22px;
+    accessible-role: text;
+    accessible-label: root.name + " " + root.value / 1px;
+
+    Text {
+        x: 0px;
+        width: 120px;
+        text: root.name + "  " + root.value / 1px;
+        color: Theme.t.dim;
+        font-size: Theme.t.font.small;
+        vertical-alignment: center;
+    }
+    Rectangle {
+        x: 124px;
+        y: (parent.height - self.height) / 2;
+        width: root.value;
+        height: root.bar-height;
+        border-radius: 3px;
+        background: Theme.t.accent;
+    }
+}
+
+// A dot that travels the track and back over `duration`, again and again.
+component MotionTrack inherits Rectangle {
+    in property <string> name;
+    in property <duration> time;
+    in property <bool> flip;
+
+    height: 28px;
+    accessible-role: text;
+    accessible-label: root.name + " " + root.time / 1ms + " ms";
+
+    Text {
+        x: 0px;
+        width: 120px;
+        text: root.name + "  " + root.time / 1ms + " ms";
+        color: Theme.t.dim;
+        font-size: Theme.t.font.small;
+        vertical-alignment: center;
+    }
+    Rectangle {
+        x: 124px;
+        width: parent.width - 124px;
+        height: 4px;
+        y: (parent.height - self.height) / 2;
+        border-radius: 2px;
+        background: Theme.t.line;
+    }
+    Rectangle {
+        x: root.flip ? parent.width - self.width : 124px;
+        y: (parent.height - self.height) / 2;
+        width: 16px;
+        height: 16px;
+        border-radius: 8px;
+        background: Theme.t.accent;
+        animate x { duration: root.time; easing: ease-in-out; }
+    }
+}
+
+export component TokensPage inherits Rectangle {
+    private property <bool> flip: false;
+    // Columns of the swatch grid.
+    private property <float> cols: Math.max(1, Math.floor(grid.width / 180px));
+    private property <length> cell-w: grid.width / root.cols;
+
+    Flickable {
+        VerticalLayout {
+            alignment: start;
+            padding: Theme.t.space.xl;
+            spacing: Theme.t.space.l;
+
+            PageHeader {
+                title: "Tokens";
+                subtitle: "What the selected theme sets. Everything here reads Theme.t, so a theme switch changes it at once.";
+            }
+
+            SectionTitle { text: "Colours"; }
+            grid := Rectangle {
+                height: Math.ceil(19 / root.cols) * 52px;
+                for s[i] in [
+                    { name: "bg", c: Theme.t.bg },
+                    { name: "surface", c: Theme.t.surface },
+                    { name: "line", c: Theme.t.line },
+                    { name: "line-strong", c: Theme.t.line-strong },
+                    { name: "text", c: Theme.t.text },
+                    { name: "dim", c: Theme.t.dim },
+                    { name: "faint", c: Theme.t.faint },
+                    { name: "text-on-glass", c: Theme.t.text-on-glass },
+                    { name: "dim-on-glass", c: Theme.t.dim-on-glass },
+                    { name: "accent", c: Theme.t.accent },
+                    { name: "accent-soft", c: Theme.t.accent-soft },
+                    { name: "on-accent", c: Theme.t.on-accent },
+                    { name: "danger", c: Theme.t.danger },
+                    { name: "warn", c: Theme.t.warn },
+                    { name: "focus", c: Theme.t.focus },
+                    { name: "fill-hover", c: Theme.t.fill-hover },
+                    { name: "fill-pressed", c: Theme.t.fill-pressed },
+                    { name: "scrollbar-thumb", c: Theme.t.scrollbar-thumb },
+                    { name: "scrollbar-thumb-hover", c: Theme.t.scrollbar-thumb-hover },
+                ]: Swatch {
+                    x: Math.mod(i, root.cols) * root.cell-w;
+                    y: Math.floor(i / root.cols) * 52px;
+                    width: root.cell-w - Theme.t.space.s;
+                    name: s.name;
+                    value: s.c;
+                }
+            }
+
+            SectionTitle { text: "Radius"; }
+            HorizontalLayout {
+                spacing: Theme.t.space.l;
+                alignment: start;
+                for r in [
+                    { name: "control", v: Theme.t.radius.control },
+                    { name: "surface", v: Theme.t.radius.surface },
+                    { name: "inner", v: Theme.t.radius.inner },
+                    { name: "pill", v: 28px },
+                ]: VerticalLayout {
+                    spacing: Theme.t.space.xs;
+                    Rectangle {
+                        width: 56px;
+                        height: 56px;
+                        border-radius: r.name == "pill" ? (Theme.t.radius.pill ? self.height / 2 : 0px) : r.v;
+                        background: Theme.t.accent-soft;
+                        border-width: 1px;
+                        border-color: Theme.t.accent;
+                    }
+                    Text {
+                        text: r.name == "pill" ? "pill " + (Theme.t.radius.pill ? "on" : "off") : r.name + " " + r.v / 1px;
+                        color: Theme.t.dim;
+                        font-size: Theme.t.font.small;
+                        horizontal-alignment: center;
+                    }
+                }
+            }
+
+            SectionTitle { text: "Space"; }
+            VerticalLayout {
+                spacing: Theme.t.space.xxs;
+                ScaleBar { name: "xxs"; value: Theme.t.space.xxs; }
+                ScaleBar { name: "xs"; value: Theme.t.space.xs; }
+                ScaleBar { name: "s"; value: Theme.t.space.s; }
+                ScaleBar { name: "m"; value: Theme.t.space.m; }
+                ScaleBar { name: "l"; value: Theme.t.space.l; }
+                ScaleBar { name: "xl"; value: Theme.t.space.xl; }
+                ScaleBar { name: "xxl"; value: Theme.t.space.xxl; }
+            }
+
+            SectionTitle { text: "Size"; }
+            VerticalLayout {
+                spacing: Theme.t.space.xxs;
+                ScaleBar { name: "control"; value: Theme.t.size.control; }
+                ScaleBar { name: "control-small"; value: Theme.t.size.control-small; }
+                ScaleBar { name: "row"; value: Theme.t.size.row; }
+                ScaleBar { name: "titlebar"; value: Theme.t.size.titlebar; }
+                ScaleBar { name: "caption-button"; value: Theme.t.size.caption-button; }
+                ScaleBar { name: "icon"; value: Theme.t.size.icon; }
+                ScaleBar { name: "icon-small"; value: Theme.t.size.icon-small; }
+            }
+
+            SectionTitle { text: "Type"; }
+            VerticalLayout {
+                spacing: Theme.t.space.xs;
+                Text { text: "display " + Theme.t.font.display / 1px + " · The quick brown fox"; color: Theme.t.text; font-size: Theme.t.font.display; }
+                Text { text: "title " + Theme.t.font.title / 1px + " · The quick brown fox"; color: Theme.t.text; font-size: Theme.t.font.title; }
+                Text { text: "body " + Theme.t.font.body / 1px + " · The quick brown fox"; color: Theme.t.text; font-size: Theme.t.font.body; }
+                Text { text: "small " + Theme.t.font.small / 1px + " · The quick brown fox"; color: Theme.t.dim; font-size: Theme.t.font.small; }
+                Text { text: "caption " + Theme.t.font.caption / 1px + " · The quick brown fox"; color: Theme.t.faint; font-size: Theme.t.font.caption; }
+                Text { text: "regular " + Theme.t.font.weight-regular; color: Theme.t.text; font-weight: Theme.t.font.weight-regular; }
+                Text { text: "medium " + Theme.t.font.weight-medium; color: Theme.t.text; font-weight: Theme.t.font.weight-medium; }
+                Text { text: "semibold " + Theme.t.font.weight-semibold; color: Theme.t.text; font-weight: Theme.t.font.weight-semibold; }
+                Text {
+                    text: "LABEL TRACKING " + Theme.t.font.label-tracking / 1px;
+                    color: Theme.t.dim;
+                    font-size: Theme.t.font.small;
+                    letter-spacing: Theme.t.font.label-tracking;
+                }
+                Text { text: "family: " + Theme.t.font.family; color: Theme.t.faint; font-size: Theme.t.font.small; }
+            }
+
+            SectionTitle { text: "Motion"; }
+            VerticalLayout {
+                spacing: Theme.t.space.xs;
+                MotionTrack { name: "fast"; time: Theme.t.motion.fast; flip: root.flip; }
+                MotionTrack { name: "normal"; time: Theme.t.motion.normal; flip: root.flip; }
+                MotionTrack { name: "slow"; time: Theme.t.motion.slow; flip: root.flip; }
+            }
+        }
+    }
+
+    // Only while this page exists, so the other pages do not wake up every second.
+    Timer {
+        interval: 1200ms;
+        running: true;
+        triggered => {
+            root.flip = !root.flip;
+        }
+    }
+}

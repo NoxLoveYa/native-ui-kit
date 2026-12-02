@@ -1,0 +1,10 @@
+{
+  "schema-version": 1,
+  "name": "Warnings Sample",
+  "mode": "dark",
+  "kit": {
+    "acent": "#ff0000",
+    "radius": { "surface": 99 },
+    "accent": "not-a-colour"
+  }
+}

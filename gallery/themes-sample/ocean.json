@@ -1,0 +1,18 @@
+{
+  "$schema": "./schema.json",
+  "schema-version": 1,
+  "name": "Ocean",
+  "mode": "dark",
+  "extends": "liquid-dark",
+  "kit": {
+    "accent": "#3aa0ff",
+    "accent-soft": "#3aa0ff1f",
+    "glass": {
+      "levels": {
+        "regular": { "tint": "#0d1a2acc" },
+        "thick": { "tint": "#0d1a2ae0" }
+      }
+    }
+  },
+  "app": { "stripe-a": "#203040" }
+}

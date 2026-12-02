@@ -1,0 +1,67 @@
+// Glass: one GlassSurface per material over a stripe board, so blur, tint, rim and shadow can be compared.
+// The surfaces straddle the white, black and grey patches (top) and the stripes (below).
+import { Theme } from "@nuk/tokens.slint";
+import { GlassSurface, Material } from "@nuk/glass.slint";
+import { PageHeader } from "../parts/page-header.slint";
+import { StripeBoard } from "../parts/stripe-board.slint";
+
+component MaterialCard inherits Rectangle {
+    in property <string> name;
+    in property <Material> material;
+
+    accessible-role: text;
+    accessible-label: root.name + " glass";
+
+    GlassSurface {
+        material: root.material;
+    }
+    Text {
+        y: 12px;
+        x: 12px;
+        width: parent.width - 24px;
+        text: root.name;
+        color: Theme.t.text-on-glass;
+        font-weight: Theme.t.font.weight-semibold;
+        overflow: elide;
+    }
+    Text {
+        y: parent.height - self.height - 12px;
+        x: 12px;
+        width: parent.width - 24px;
+        text: "Aa 0123";
+        color: Theme.t.dim-on-glass;
+        font-size: Theme.t.font.small;
+        overflow: elide;
+    }
+}
+
+export component GlassPage inherits Rectangle {
+    Flickable {
+        VerticalLayout {
+            alignment: start;
+            padding: Theme.t.space.xl;
+            spacing: Theme.t.space.l;
+
+            PageHeader {
+                title: "Glass";
+                subtitle: "The five materials on a stripe board: thin stripes show the blur, the white, black and grey patches show tint and contrast.";
+            }
+
+            StripeBoard {
+                height: 300px;
+                border-radius: Theme.t.radius.surface;
+
+                HorizontalLayout {
+                    padding: Theme.t.space.l;
+                    padding-top: 56px;
+                    spacing: Theme.t.space.m;
+                    MaterialCard { name: "regular"; material: Material.regular; }
+                    MaterialCard { name: "thick"; material: Material.thick; }
+                    MaterialCard { name: "lite"; material: Material.lite; }
+                    MaterialCard { name: "clear"; material: Material.clear; }
+                    MaterialCard { name: "solid"; material: Material.solid; }
+                }
+            }
+        }
+    }
+}

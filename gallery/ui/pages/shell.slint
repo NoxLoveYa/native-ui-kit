@@ -1,0 +1,82 @@
+// Shell: what nuk-shell offers. File dialogs, a message box, autostart, close-to-tray, the last single-instance
+// activation and the chrome state that Win32 reports.
+import { Theme } from "@nuk/tokens.slint";
+import { WindowChrome } from "@nuk/chrome.slint";
+import { Gallery } from "../state.slint";
+import { PageHeader } from "../parts/page-header.slint";
+import { GButton } from "../parts/g-button.slint";
+import { GSwitch } from "../parts/g-switch.slint";
+import { Panel } from "../parts/panel.slint";
+
+component Caption inherits Text {
+    color: Theme.t.dim;
+    font-size: Theme.t.font.small;
+}
+
+export component ShellPage inherits Rectangle {
+    Flickable {
+        VerticalLayout {
+            alignment: start;
+            padding: Theme.t.space.xl;
+            spacing: Theme.t.space.l;
+
+            PageHeader {
+                title: "Shell";
+                subtitle: "Platform services of nuk-shell: dialogs that block their window, autostart, the tray, a second launch that activates this window.";
+            }
+
+            Panel {
+                Caption { text: "Dialogs (modal to this window)"; }
+                HorizontalLayout {
+                    spacing: Theme.t.space.s;
+                    alignment: start;
+                    GButton { text: "Pick file"; clicked => { Gallery.pick-file(); } }
+                    GButton { text: "Pick folder"; clicked => { Gallery.pick-folder(); } }
+                    GButton { text: "Save file"; clicked => { Gallery.save-file(); } }
+                    GButton { text: "Message"; clicked => { Gallery.message(); } }
+                }
+                Text {
+                    text: Gallery.status;
+                    color: Theme.t.text;
+                    wrap: word-wrap;
+                }
+            }
+
+            Panel {
+                Caption { text: "Startup and tray"; }
+                GSwitch {
+                    text: "Start with Windows (HKCU Run value \"nuk-gallery\")";
+                    checked: Gallery.autostart;
+                    toggled(on) => { Gallery.autostart-toggled(on); }
+                }
+                GSwitch {
+                    text: "Close button hides the window to the tray";
+                    checked: Gallery.close-to-tray;
+                    toggled(on) => { Gallery.close-to-tray-toggled(on); }
+                }
+            }
+
+            Panel {
+                Caption { text: "Single instance"; }
+                Text {
+                    text: "Last activation: " + Gallery.activation;
+                    color: Theme.t.text;
+                    wrap: word-wrap;
+                }
+                Caption { text: "Start the gallery again, for example with  --page tokens : this window comes to the front."; wrap: word-wrap; }
+            }
+
+            Panel {
+                Caption { text: "Window chrome state (reported by Win32 and winit)"; }
+                Text {
+                    text: "maximized " + (WindowChrome.maximized ? "yes" : "no")
+                        + "   active " + (WindowChrome.active ? "yes" : "no")
+                        + "   max-hover " + (WindowChrome.max-hover ? "yes" : "no")
+                        + "   max-pressed " + (WindowChrome.max-pressed ? "yes" : "no");
+                    color: Theme.t.text;
+                    wrap: word-wrap;
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,55 @@
+// Gallery-local switch with a label to its right.
+import { Theme } from "@nuk/tokens.slint";
+
+export component GSwitch inherits Rectangle {
+    in property <string> text;
+    in property <bool> checked;
+    // Emits the new value; the owner decides whether to accept it (it writes `checked` back).
+    callback toggled(bool);
+
+    height: Theme.t.size.control;
+    min-width: 36px + Theme.t.space.s + label.preferred-width;
+    accessible-role: switch;
+    accessible-label: root.text;
+    accessible-checked: root.checked;
+    accessible-action-default => {
+        root.toggled(!root.checked);
+    }
+
+    ta := TouchArea {
+        clicked => {
+            root.toggled(!root.checked);
+        }
+    }
+
+    HorizontalLayout {
+        spacing: Theme.t.space.s;
+        Rectangle {
+            width: 36px;
+            Rectangle {
+                y: (parent.height - self.height) / 2;
+                height: 20px;
+                border-radius: 10px;
+                border-width: 1px;
+                border-color: root.checked ? transparent : Theme.t.line-strong;
+                background: root.checked ? Theme.t.accent : ta.has-hover ? Theme.t.fill-hover : Theme.t.surface;
+                animate background { duration: Theme.t.motion.fast; }
+
+                Rectangle {
+                    x: root.checked ? parent.width - self.width - 3px : 3px;
+                    y: (parent.height - self.height) / 2;
+                    width: 14px;
+                    height: 14px;
+                    border-radius: 7px;
+                    background: root.checked ? Theme.t.on-accent : Theme.t.dim;
+                    animate x { duration: Theme.t.motion.fast; easing: ease-in-out; }
+                }
+            }
+        }
+        label := Text {
+            text: root.text;
+            color: Theme.t.text;
+            vertical-alignment: center;
+        }
+    }
+}

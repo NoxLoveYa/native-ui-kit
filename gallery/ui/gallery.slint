@@ -1,20 +1,139 @@
-// WP1 stub: a window that shows Theme.t.accent. WP4 replaces this file with the real gallery.
+// The nuk gallery window: the window pattern of title-bar.slint, a page list on the left, the page on the right and a
+// status line at the bottom. One component, so compare mode is a second instance of it (own globals, own theme).
 import { Theme } from "@nuk/tokens.slint";
+import { WindowChrome } from "@nuk/chrome.slint";
+import { TitleBar } from "@nuk/title-bar.slint";
+import { Gallery } from "state.slint";
+import { NavItem } from "parts/nav-item.slint";
+import { ThemeChip } from "parts/theme-chip.slint";
+import { ThemesPage } from "pages/themes.slint";
+import { TokensPage } from "pages/tokens.slint";
+import { GlassPage } from "pages/glass.slint";
+import { ShellPage } from "pages/shell.slint";
+import { PlaceholderPage } from "pages/placeholder.slint";
+
+// What Rust and the generated code need from the main file.
 export { Theme, KitTokens } from "@nuk/tokens.slint";
+export { WindowChrome } from "@nuk/chrome.slint";
+export { AppTheme, AppTokens } from "app-tokens.slint";
+export { Gallery, ThemeRow, DiagRow, PageRow } from "state.slint";
+export { GalleryTray, TrayTheme } from "tray.slint";
 
 export component GalleryWindow inherits Window {
-    title: "nuk gallery";
-    preferred-width: 480px;
-    preferred-height: 320px;
-    background: Theme.t.bg;
+    title: Gallery.fixed-theme ? "nuk gallery (compare)" : "nuk gallery";
+    no-frame: true;
+    // An alpha swapchain: the Mica backdrop shows through, tinted by the Rectangle below.
+    background: transparent;
+    resize-border-width: 6px;
+    // 500 px or less keeps the snap layout zones usable.
+    min-width: 500px;
+    min-height: 360px;
+    preferred-width: 880px;
+    preferred-height: 700px;
     default-font-family: Theme.t.font.family;
     default-font-size: Theme.t.font.body;
 
     Rectangle {
-        background: Theme.t.accent;
-        Text {
-            text: "nuk gallery (WP1 stub)";
-            color: Theme.t.on-accent;
+        background: Theme.t.bg;
+    }
+
+    VerticalLayout {
+        TitleBar {
+            title: "nuk gallery";
+            icon: @image-url("assets/app.png");
+
+            HorizontalLayout {
+                alignment: end;
+                spacing: Theme.t.space.xs;
+                padding-right: Theme.t.space.s;
+
+                if !Gallery.fixed-theme: ThemeChip {
+                    text: "Dark";
+                    name: "Liquid Dark";
+                    active: Gallery.theme-id == "builtin:liquid-dark";
+                    clicked => {
+                        Gallery.select-theme("builtin:liquid-dark");
+                    }
+                }
+                if !Gallery.fixed-theme: ThemeChip {
+                    text: "Light";
+                    name: "Liquid Light";
+                    active: Gallery.theme-id == "builtin:liquid-light";
+                    clicked => {
+                        Gallery.select-theme("builtin:liquid-light");
+                    }
+                }
+                if !Gallery.fixed-theme: ThemeChip {
+                    text: "Compare";
+                    active: Gallery.compare-open;
+                    clicked => {
+                        Gallery.toggle-compare();
+                    }
+                }
+                if Gallery.fixed-theme: ThemeChip {
+                    text: "fixed: " + Gallery.theme-name;
+                    interactive: false;
+                    active: true;
+                }
+            }
+        }
+
+        HorizontalLayout {
+            Rectangle {
+                width: 168px;
+
+                VerticalLayout {
+                    padding: Theme.t.space.s;
+                    spacing: Theme.t.space.xxs;
+                    alignment: start;
+                    for p in Gallery.pages: NavItem {
+                        text: p.title;
+                        badge: p.status;
+                        selected: Gallery.page == p.id;
+                        clicked => {
+                            Gallery.page = p.id;
+                            Gallery.page-changed(p.id);
+                        }
+                    }
+                }
+                Rectangle {
+                    x: parent.width - self.width;
+                    width: 1px;
+                    background: Theme.t.line;
+                }
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+                min-width: 0px;
+                clip: true;
+
+                if Gallery.page == "themes": ThemesPage { }
+                if Gallery.page == "tokens": TokensPage { }
+                if Gallery.page == "glass": GlassPage { }
+                if Gallery.page == "shell": ShellPage { }
+                if Gallery.page == "widgets": PlaceholderPage { }
+            }
+        }
+
+        Rectangle {
+            height: 28px;
+            accessible-role: text;
+            accessible-label: Gallery.footer;
+
+            Rectangle {
+                height: 1px;
+                background: Theme.t.line;
+            }
+            Text {
+                x: Theme.t.space.m;
+                width: parent.width - 2 * Theme.t.space.m;
+                text: Gallery.footer;
+                color: Theme.t.dim;
+                font-size: Theme.t.font.small;
+                vertical-alignment: center;
+                overflow: elide;
+            }
         }
     }
 }

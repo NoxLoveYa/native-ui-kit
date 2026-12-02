@@ -1,0 +1,48 @@
+// The gallery's UI state: one global per window instance (the compare window has its own copy). Rust owns the
+// models and pushes the same ones into every window, and wires the callbacks.
+
+// `level`: 0 = no diagnostics, 1 = warnings, 2 = broken.
+export struct ThemeRow { id: string, name: string, mode: string, origin: string, status: string, level: int, selected: bool }
+export struct DiagRow { is-error: bool, severity: string, file: string, path: string, message: string }
+// `status` is "" for a finished page, or the phase that will fill it.
+export struct PageRow { id: string, title: string, status: string }
+
+export global Gallery {
+    // Navigation.
+    in property <[PageRow]> pages;
+    in-out property <string> page: "themes";
+    callback page-changed(string /* page id */);
+
+    // Themes.
+    in property <[ThemeRow]> themes;
+    in property <[DiagRow]> diagnostics;
+    in property <string> inspected-name;
+    in property <string> theme-id;
+    in property <string> theme-name;
+    in property <string> themes-dir;
+    // The compare window shows one theme for good: no switcher.
+    in property <bool> fixed-theme;
+    callback select-theme(string /* theme id */);
+    callback inspect-theme(string /* theme id */);
+    callback reload-themes();
+    callback open-themes-folder();
+
+    // Compare mode.
+    in-out property <bool> compare-open;
+    callback toggle-compare();
+
+    // Footer status line.
+    in property <string> footer;
+
+    // Shell page.
+    in property <string> status: "ready";
+    in property <string> activation: "none yet";
+    in-out property <bool> autostart;
+    in-out property <bool> close-to-tray;
+    callback pick-file();
+    callback pick-folder();
+    callback save-file();
+    callback message();
+    callback autostart-toggled(bool);
+    callback close-to-tray-toggled(bool);
+}

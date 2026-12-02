@@ -9,14 +9,14 @@ publish.workspace = true
 [features]
 default = ["renderer-femtovg-wgpu"]
 renderer-femtovg-wgpu = ["nuk/renderer-femtovg-wgpu"]
-renderer-skia = ["nuk/renderer-skia"]
 
 [dependencies]
 nuk = { workspace = true, features = ["theme-files", "theme-watch"] }
-# WP4 turns on: chrome, tray, autostart, single-instance, dialogs (once WP3 has built them).
-nuk-shell = { workspace = true }
+nuk-shell = { workspace = true, features = ["chrome", "tray", "autostart", "single-instance", "dialogs"] }
 slint = { workspace = true, features = ["backend-winit", "accessibility"] }
 serde_json = { workspace = true }
+# `--quiet` (src/quiet.rs): monitor enumeration, window styles, z-order.
+windows = { workspace = true, features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_UI_HiDpi", "Win32_UI_WindowsAndMessaging"] }
 
 [build-dependencies]
 nuk-build = { workspace = true }

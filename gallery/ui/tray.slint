@@ -1,0 +1,43 @@
+// The tray icon: left click shows the window; the menu has Show, a Theme submenu and Quit. A tray component does
+// not share globals with the window, so Rust feeds `themes` and handles the callbacks.
+export struct TrayTheme { title: string, checked: bool, enabled: bool }
+
+export component GalleryTray inherits SystemTrayIcon {
+    in property <[TrayTheme]> themes;
+    callback show();
+    callback select-theme(int /* index into the list Rust gave */);
+    callback quit();
+
+    icon: @image-url("assets/app.png");
+    tooltip: "nuk gallery";
+    clicked => {
+        root.show();
+    }
+
+    Menu {
+        MenuItem {
+            title: "Show";
+            activated => {
+                root.show();
+            }
+        }
+        Menu {
+            title: "Theme";
+            for t[i] in root.themes: MenuItem {
+                title: t.title;
+                enabled: t.enabled;
+                checked: t.checked;
+                activated => {
+                    root.select-theme(i);
+                }
+            }
+        }
+        MenuSeparator { }
+        MenuItem {
+            title: "Quit";
+            activated => {
+                root.quit();
+            }
+        }
+    }
+}

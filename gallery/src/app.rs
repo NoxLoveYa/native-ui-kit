@@ -1,0 +1,543 @@
+//! Gallery state: the models behind the pages, kept in step with the `ThemeStore`, and the windows that show them.
+//!
+//! Rust owns the models and pushes the same ones into every window (the main window and, in compare mode, a
+//! second `GalleryWindow` that shows another theme). The Slint side only reads them and raises callbacks.
+
+use crate::pages;
+use crate::quiet;
+use crate::shell;
+use crate::ui::{DiagRow, Gallery, GalleryWindow, ThemeRow, TrayTheme};
+use nuk::theme::{Mode, Origin, Severity, ThemeEvent, ThemeId, ThemeInfo, ThemeStatus, ThemeStore, WatchGuard};
+use nuk_shell::autostart::Autostart;
+use nuk_shell::chrome::{Chrome, ChromeOptions};
+use serde_json::{Value, json};
+use slint::{CloseRequestResponse, ComponentHandle, ModelRc, PhysicalPosition, PhysicalSize, VecModel, Weak};
+use std::cell::{Cell, RefCell};
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+/// Name of the autostart value the Shell page toggles.
+pub(crate) const AUTOSTART_VALUE: &str = "nuk-gallery";
+
+/// JSON lines of what happened (`--log <file>`), for scripted runs: theme applies with their time, list changes,
+/// activations, dialog results. Every line carries the Unix time in ms.
+pub(crate) struct Log {
+    path: Option<PathBuf>,
+}
+
+impl Log {
+    pub(crate) fn new(path: Option<PathBuf>) -> Log {
+        Log { path }
+    }
+
+    fn line(&self, ev: &str, data: Value) {
+        let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis());
+        let mut v = json!({ "t": now, "ev": ev });
+        if let (Some(o), Value::Object(extra)) = (v.as_object_mut(), data) {
+            o.extend(extra);
+        }
+        let text = v.to_string();
+        println!("{text}");
+        if let Some(p) = &self.path
+            && let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(p)
+        {
+            let _ = writeln!(f, "{text}");
+        }
+    }
+}
+
+struct Entry {
+    ui: Weak<GalleryWindow>,
+    /// `Some` for the compare window: it shows this theme for good.
+    fixed: Option<ThemeId>,
+}
+
+/// Everything the windows share. Lives as long as the app; the store holds it weakly (no cycle).
+pub(crate) struct App {
+    me: std::rc::Weak<App>,
+    store: ThemeStore,
+    log: Log,
+    windows: RefCell<Vec<Entry>>,
+    pages: Rc<VecModel<crate::ui::PageRow>>,
+    themes: Rc<VecModel<ThemeRow>>,
+    diagnostics: Rc<VecModel<DiagRow>>,
+    tray_themes: Rc<VecModel<TrayTheme>>,
+    /// The theme whose diagnostics show; `None` follows the selected theme.
+    inspected: RefCell<Option<ThemeId>>,
+    last_selected: RefCell<ThemeId>,
+    last_apply: Cell<Option<Duration>>,
+    /// Shown in the footer until the next apply ("fallback: ...").
+    note: RefCell<String>,
+    watch: RefCell<Option<WatchGuard>>,
+    /// The compare window, kept (hidden) after it was closed until the next one replaces it.
+    compare: RefCell<Option<GalleryWindow>>,
+    pub(crate) close_to_tray: Rc<Cell<bool>>,
+    pub(crate) autostart: Option<Autostart>,
+    /// `--quiet`: nothing takes the focus or the foreground, windows go to the quiet monitor (`quiet.rs`).
+    quiet: bool,
+    /// The logical size of the windows (the layout of a quiet run is computed from it).
+    size: (f32, f32),
+}
+
+fn ms(d: Duration) -> f64 {
+    d.as_secs_f64() * 1000.0
+}
+
+fn file_name(p: &Path) -> String {
+    p.file_name().map_or_else(|| p.display().to_string(), |n| n.to_string_lossy().into_owned())
+}
+
+fn mode_text(m: Mode) -> &'static str {
+    match m {
+        Mode::Dark => "dark",
+        Mode::Light => "light",
+    }
+}
+
+impl App {
+    pub(crate) fn new(store: ThemeStore, log: Log, quiet: bool, size: (f32, f32)) -> Rc<App> {
+        let autostart = match Autostart::new(AUTOSTART_VALUE, &[]) {
+            Ok(a) => Some(a),
+            Err(e) => {
+                log.line("autostart-unavailable", json!({ "error": e.to_string() }));
+                None
+            }
+        };
+        let selected = store.selected();
+        let pages = Rc::new(VecModel::from(pages::rows()));
+        Rc::new_cyclic(|me| App {
+            me: me.clone(),
+            store,
+            log,
+            windows: RefCell::new(Vec::new()),
+            pages,
+            themes: Rc::new(VecModel::default()),
+            diagnostics: Rc::new(VecModel::default()),
+            tray_themes: Rc::new(VecModel::default()),
+            inspected: RefCell::new(None),
+            last_selected: RefCell::new(selected),
+            last_apply: Cell::new(None),
+            note: RefCell::new(String::new()),
+            watch: RefCell::new(None),
+            compare: RefCell::new(None),
+            close_to_tray: Rc::new(Cell::new(false)),
+            autostart,
+            quiet,
+            size,
+        })
+    }
+
+    /// `--quiet`: dialogs, the tray, the foreground and the explorer window are off.
+    pub(crate) fn quiet(&self) -> bool {
+        self.quiet
+    }
+
+    /// Show the window and ask for the foreground (single-instance activation, the tray's Show). With `--quiet` it
+    /// only writes a log line.
+    pub(crate) fn bring_to_front(&self, ui: &GalleryWindow, why: &str) {
+        if self.quiet {
+            self.log("bring-to-front-suppressed", json!({ "why": why }));
+        } else {
+            nuk_shell::window::bring_to_front(ui.window());
+        }
+    }
+
+    /// Show a window. A quiet run shows it without activation (`quiet::show`).
+    pub(crate) fn show(&self, ui: &GalleryWindow) -> Result<(), slint::PlatformError> {
+        if self.quiet {
+            let app = self.me.clone();
+            quiet::show(ui, Rc::new(move |ev, data| {
+                if let Some(app) = app.upgrade() {
+                    app.log(ev, data);
+                }
+            }));
+            Ok(())
+        } else {
+            ui.show()
+        }
+    }
+
+    /// Chrome options and hooks of a new window (shared by the main and the compare window).
+    pub(crate) fn chrome_installed(&self, chrome: &Chrome) {
+        if self.quiet {
+            quiet::install(chrome);
+        }
+    }
+
+    pub(crate) fn store(&self) -> &ThemeStore {
+        &self.store
+    }
+
+    pub(crate) fn tray_model(&self) -> ModelRc<TrayTheme> {
+        ModelRc::from(self.tray_themes.clone())
+    }
+
+    pub(crate) fn log(&self, ev: &str, data: Value) {
+        self.log.line(ev, data);
+    }
+
+    /// The apply time shown in the footer before the first switch: how long attaching the first window took.
+    pub(crate) fn note_first_apply(&self, d: Duration) {
+        if self.last_apply.get().is_none() {
+            self.last_apply.set(Some(d));
+        }
+    }
+
+    // -- windows ----------------------------------------------------------------------------
+
+    fn live_windows(&self) -> Vec<(GalleryWindow, Option<ThemeId>)> {
+        let mut list = self.windows.borrow_mut();
+        list.retain(|e| e.ui.upgrade().is_some());
+        list.iter().filter_map(|e| e.ui.upgrade().map(|u| (u, e.fixed.clone()))).collect()
+    }
+
+    /// The main window (the first one without a fixed theme).
+    pub(crate) fn main_window(&self) -> Option<GalleryWindow> {
+        self.live_windows().into_iter().find(|(_, f)| f.is_none()).map(|(u, _)| u)
+    }
+
+    /// Give a window the shared models and wire its callbacks. `fixed`: the compare window's theme.
+    pub(crate) fn bind(self: &Rc<Self>, ui: &GalleryWindow, fixed: Option<ThemeId>) {
+        let g = ui.global::<Gallery>();
+        g.set_pages(ModelRc::from(self.pages.clone()));
+        g.set_themes(ModelRc::from(self.themes.clone()));
+        g.set_diagnostics(ModelRc::from(self.diagnostics.clone()));
+        g.set_themes_dir(self.store.user_dir().map(|p| p.display().to_string()).unwrap_or_default().into());
+        g.set_fixed_theme(fixed.is_some());
+        g.set_close_to_tray(self.close_to_tray.get());
+
+        g.on_page_changed({
+            let app = self.me.clone();
+            move |id| {
+                if let Some(app) = app.upgrade() {
+                    app.show_page(&id);
+                }
+            }
+        });
+        g.on_select_theme({
+            let app = self.me.clone();
+            move |id| {
+                if let Some(app) = app.upgrade() {
+                    app.select(&id);
+                }
+            }
+        });
+        g.on_inspect_theme({
+            let app = self.me.clone();
+            move |id| {
+                if let Some(app) = app.upgrade() {
+                    app.inspect(&id);
+                }
+            }
+        });
+        g.on_reload_themes({
+            let app = self.me.clone();
+            move || {
+                if let Some(app) = app.upgrade() {
+                    app.reload();
+                }
+            }
+        });
+        g.on_open_themes_folder({
+            let app = self.me.clone();
+            move || {
+                if let Some(app) = app.upgrade() {
+                    app.open_themes_folder();
+                }
+            }
+        });
+        g.on_toggle_compare({
+            let app = self.me.clone();
+            move || {
+                if let Some(app) = app.upgrade() {
+                    app.toggle_compare();
+                }
+            }
+        });
+        shell::wire(self, ui);
+
+        self.windows.borrow_mut().push(Entry { ui: ui.as_weak(), fixed });
+        self.refresh_lists();
+    }
+
+    fn for_each_window(&self, mut f: impl FnMut(&GalleryWindow, Option<&ThemeId>)) {
+        for (ui, fixed) in self.live_windows() {
+            f(&ui, fixed.as_ref());
+        }
+    }
+
+    // -- user actions -----------------------------------------------------------------------
+
+    /// Show a page in every window (the pages of the two windows move together).
+    pub(crate) fn show_page(&self, id: &str) {
+        let Some(id) = pages::known(id) else { return };
+        self.for_each_window(|ui, _| ui.global::<Gallery>().set_page(id.into()));
+    }
+
+    fn select(&self, id: &str) {
+        match id.parse::<ThemeId>() {
+            Ok(id) => {
+                if let Err(e) = self.store.select(&id) {
+                    self.log("select-failed", json!({ "id": id.to_string(), "error": e.to_string() }));
+                    self.set_status(format!("cannot select {id}: {e}"));
+                }
+            }
+            Err(e) => self.set_status(e.to_string()),
+        }
+    }
+
+    /// A click on a row of the theme list: show its diagnostics, and select it when it is usable.
+    fn inspect(&self, id: &str) {
+        let Ok(id) = id.parse::<ThemeId>() else { return };
+        *self.inspected.borrow_mut() = Some(id.clone());
+        let broken = self.store.themes().iter().any(|t| t.id == id && matches!(t.status, ThemeStatus::Broken(_)));
+        if !broken {
+            self.select(id.as_str());
+        }
+        self.refresh_lists();
+    }
+
+    fn reload(&self) {
+        let t0 = std::time::Instant::now();
+        self.store.reload();
+        self.log("reload", json!({ "ms": ms(t0.elapsed()) }));
+        self.start_watch();
+    }
+
+    /// Start (or restart) the folder watcher: a deleted folder ends a watch, and `reload` recreates the folder.
+    pub(crate) fn start_watch(&self) {
+        self.watch.borrow_mut().take();
+        match self.store.watch() {
+            Ok(g) => *self.watch.borrow_mut() = Some(g),
+            Err(e) => self.log("watch-failed", json!({ "error": e.to_string() })),
+        }
+    }
+
+    fn open_themes_folder(&self) {
+        if self.quiet {
+            self.set_status("opening a folder is off in quiet mode".into());
+            return;
+        }
+        let Some(dir) = self.store.user_dir() else {
+            self.set_status("this run has no theme folder".into());
+            return;
+        };
+        let _ = std::fs::create_dir_all(&dir);
+        // The path is one argument, never through a shell.
+        if let Err(e) = std::process::Command::new("explorer.exe").arg(&dir).spawn() {
+            self.set_status(format!("cannot open {}: {e}", dir.display()));
+        }
+    }
+
+    // -- compare mode -----------------------------------------------------------------------
+
+    fn toggle_compare(self: &Rc<Self>) {
+        let open = self.main_window().is_some_and(|m| m.global::<Gallery>().get_compare_open());
+        if open {
+            if let Some(w) = self.compare.borrow().as_ref() {
+                let _ = w.hide();
+            }
+            self.set_compare_open(false);
+        } else if let Err(e) = self.open_compare() {
+            self.set_status(format!("cannot open the compare window: {e}"));
+        }
+    }
+
+    fn set_compare_open(&self, on: bool) {
+        self.for_each_window(|ui, _| ui.global::<Gallery>().set_compare_open(on));
+    }
+
+    /// Open a second window beside the main one. It shows the other built-in theme (Liquid Light when the main
+    /// window is dark, and the reverse) and follows the page of the main window.
+    pub(crate) fn open_compare(self: &Rc<Self>) -> Result<(), Box<dyn std::error::Error>> {
+        let Some(main) = self.main_window() else { return Ok(()) };
+        let selected = self.store.selected();
+        let main_mode = self.store.themes().iter().find(|t| t.id == selected).map(|t| t.mode);
+        let (other, other_mode) = if main_mode == Some(Mode::Light) {
+            (ThemeId::builtin("liquid-dark"), Mode::Dark)
+        } else {
+            (ThemeId::builtin("liquid-light"), Mode::Light)
+        };
+
+        let w2 = GalleryWindow::new()?;
+        w2.global::<Gallery>().set_page(main.global::<Gallery>().get_page());
+        self.store.attach_fixed(&w2, &other)?;
+        let chrome = Chrome::install(&w2, ChromeOptions { dark: other_mode == Mode::Dark, ..ChromeOptions::default() });
+        self.chrome_installed(&chrome);
+        w2.window().on_close_requested({
+            let app = self.me.clone();
+            move || {
+                if let Some(app) = app.upgrade() {
+                    app.set_compare_open(false);
+                }
+                CloseRequestResponse::HideWindow
+            }
+        });
+        self.bind(&w2, Some(other.clone()));
+
+        if self.quiet {
+            // The quiet layout (second monitor) decides; the main window may not exist yet, so its geometry is not read.
+            let l = quiet::layout(self.size);
+            w2.window().set_size(PhysicalSize::new(l.size.0, l.size.1));
+            w2.window().set_position(PhysicalPosition::new(l.compare.0, l.compare.1));
+        } else {
+            let (size, pos) = (main.window().size(), main.window().position());
+            w2.window().set_size(PhysicalSize::new(size.width, size.height));
+            let gap = (8.0 * main.window().scale_factor()) as i32;
+            w2.window().set_position(PhysicalPosition::new(pos.x + size.width as i32 + gap, pos.y));
+        }
+        self.show(&w2)?;
+
+        self.log("compare-open", json!({ "main": selected.to_string(), "other": other.to_string() }));
+        // Replacing the old window drops it (hidden since it was closed).
+        self.compare.replace(Some(w2));
+        self.set_compare_open(true);
+        Ok(())
+    }
+
+    // -- store events -----------------------------------------------------------------------
+
+    /// Called for every `ThemeEvent`. Registered first, so a startup `Fallback` reaches it.
+    pub(crate) fn on_event(&self, ev: &ThemeEvent) {
+        match ev {
+            ThemeEvent::ListChanged => {
+                let list: Vec<Value> =
+                    self.store.themes().iter().map(|t| json!({ "id": t.id.to_string(), "status": format!("{:?}", t.status) })).collect();
+                self.log("list-changed", json!({ "themes": list }));
+                let inspected_gone = self.inspected.borrow().as_ref().is_some_and(|i| !self.store.themes().iter().any(|t| &t.id == i));
+                if inspected_gone {
+                    *self.inspected.borrow_mut() = None;
+                }
+                self.refresh_lists();
+            }
+            ThemeEvent::Applied { id, elapsed } => {
+                self.last_apply.set(Some(*elapsed));
+                self.note.borrow_mut().clear();
+                if *self.last_selected.borrow() != *id {
+                    *self.last_selected.borrow_mut() = id.clone();
+                    *self.inspected.borrow_mut() = None;
+                }
+                self.log("applied", json!({ "id": id.to_string(), "ms": ms(*elapsed) }));
+                self.refresh_lists();
+            }
+            ThemeEvent::Fallback { wanted, used } => {
+                *self.note.borrow_mut() = format!(" · fallback: {wanted} is not available, showing {used}");
+                self.log("fallback", json!({ "wanted": wanted.to_string(), "used": used.to_string() }));
+                self.refresh_lists();
+            }
+        }
+    }
+
+    // -- refreshing -------------------------------------------------------------------------
+
+    fn theme_row(t: &ThemeInfo, selected: &ThemeId) -> ThemeRow {
+        let (status, level): (String, i32) = match t.status {
+            ThemeStatus::Ok => ("ok".into(), 0),
+            ThemeStatus::Warnings(n) => (format!("{n} warning{}", if n == 1 { "" } else { "s" }), 1),
+            ThemeStatus::Broken(n) => (format!("broken ({n} error{})", if n == 1 { "" } else { "s" }), 2),
+        };
+        ThemeRow {
+            id: t.id.to_string().into(),
+            name: t.name.clone().into(),
+            mode: mode_text(t.mode).into(),
+            origin: match &t.origin {
+                Origin::Builtin => "built-in".to_string(),
+                Origin::User(p) => file_name(p),
+                Origin::Memory => "memory".to_string(),
+            }
+            .into(),
+            status: status.into(),
+            level,
+            selected: &t.id == selected,
+        }
+    }
+
+    /// Rebuild the theme list, the diagnostics and the tray menu, then the windows' own strings.
+    fn refresh_lists(&self) {
+        let selected = self.store.selected();
+        let themes = self.store.themes();
+        self.themes.set_vec(themes.iter().map(|t| Self::theme_row(t, &selected)).collect::<Vec<_>>());
+        self.tray_themes.set_vec(
+            themes
+                .iter()
+                .map(|t| TrayTheme {
+                    title: t.name.clone().into(),
+                    checked: t.id == selected,
+                    enabled: !matches!(t.status, ThemeStatus::Broken(_)),
+                })
+                .collect::<Vec<_>>(),
+        );
+
+        let inspected = self.inspected.borrow().clone().unwrap_or_else(|| selected.clone());
+        let rows: Vec<DiagRow> = self
+            .store
+            .diagnostics(&inspected)
+            .into_iter()
+            .map(|d| DiagRow {
+                is_error: d.severity == Severity::Error,
+                severity: if d.severity == Severity::Error { "error" } else { "warning" }.into(),
+                file: d.file.as_deref().map(file_name).unwrap_or_default().into(),
+                path: d.path.into(),
+                message: d.message.into(),
+            })
+            .collect();
+        self.diagnostics.set_vec(rows);
+        let inspected_name = themes.iter().find(|t| t.id == inspected).map(|t| t.name.clone()).unwrap_or_else(|| inspected.to_string());
+
+        self.for_each_window(|ui, _| ui.global::<Gallery>().set_inspected_name(inspected_name.clone().into()));
+        self.refresh_all();
+    }
+
+    /// Set the per-window theme name and footer.
+    fn refresh_all(&self) {
+        let selected = self.store.selected();
+        let themes = self.store.themes();
+        let find = |id: &ThemeId| themes.iter().find(|t| &t.id == id);
+        let applied = match self.last_apply.get() {
+            Some(d) => format!("applied in {:.1} ms", ms(d)),
+            None => "not applied yet".to_string(),
+        };
+        let diag_count = self.store.diagnostics(&selected).len();
+        let note = self.note.borrow().clone();
+
+        self.for_each_window(|ui, fixed| {
+            let g = ui.global::<Gallery>();
+            match fixed {
+                Some(id) => {
+                    let (name, mode) = find(id).map_or((id.to_string(), ""), |t| (t.name.clone(), mode_text(t.mode)));
+                    g.set_theme_id(id.to_string().into());
+                    g.set_footer(format!("{name} · {mode} · fixed theme of the compare window").into());
+                    g.set_theme_name(name.into());
+                }
+                None => {
+                    let (name, mode) = find(&selected).map_or((selected.to_string(), ""), |t| (t.name.clone(), mode_text(t.mode)));
+                    g.set_theme_id(selected.to_string().into());
+                    g.set_footer(format!("{name} · {mode} · {applied} · diagnostics: {diag_count}{note}").into());
+                    g.set_theme_name(name.into());
+                }
+            }
+        });
+    }
+
+    // -- shell page state -------------------------------------------------------------------
+
+    /// The result line of the Shell page, in every window.
+    pub(crate) fn set_status(&self, text: String) {
+        self.for_each_window(|ui, _| ui.global::<Gallery>().set_status(text.clone().into()));
+    }
+
+    pub(crate) fn set_activation(&self, text: String) {
+        self.for_each_window(|ui, _| ui.global::<Gallery>().set_activation(text.clone().into()));
+    }
+
+    pub(crate) fn set_autostart(&self, on: bool) {
+        self.for_each_window(|ui, _| ui.global::<Gallery>().set_autostart(on));
+    }
+
+    pub(crate) fn set_close_to_tray(&self, on: bool) {
+        self.close_to_tray.set(on);
+        self.for_each_window(|ui, _| ui.global::<Gallery>().set_close_to_tray(on));
+    }
+}

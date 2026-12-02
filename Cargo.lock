@@ -1694,15 +1694,11 @@ dependencies = [
  "drm 0.14.1",
  "gbm",
  "gbm-sys",
- "glutin",
  "i-slint-common",
  "i-slint-core",
  "i-slint-renderer-femtovg",
- "i-slint-renderer-skia",
- "memmap2",
  "nix",
  "pkg-config",
- "raw-window-handle",
  "wgpu",
 ]
 
@@ -1714,13 +1710,11 @@ checksum = "413d6a72d11da38259d1b53c6a32b60dbf820aef6b95d73fc236bdf76bdae316"
 dependencies = [
  "cfg_aliases",
  "i-slint-backend-linuxkms",
- "i-slint-backend-testing",
  "i-slint-backend-winit",
  "i-slint-common",
  "i-slint-core",
  "i-slint-core-macros",
  "i-slint-renderer-femtovg",
- "i-slint-renderer-skia",
 ]
 
 [[package]]
@@ -1732,7 +1726,6 @@ dependencies = [
  "cfg_aliases",
  "i-slint-common",
  "i-slint-core",
- "i-slint-renderer-skia",
  "vtable",
 ]
 
@@ -2814,6 +2807,7 @@ dependencies = [
  "nuk-shell",
  "serde_json",
  "slint",
+ "windows",
 ]
 
 [[package]]
@@ -4112,7 +4106,6 @@ dependencies = [
  "i-slint-core",
  "i-slint-core-macros",
  "i-slint-renderer-femtovg",
- "i-slint-renderer-skia",
  "i-slint-renderer-software",
  "once_cell",
  "pin-weak",
@@ -4272,7 +4265,6 @@ checksum = "aac18da81ebbf05109ab275b157c22a653bb3c12cf884450179942f81bcbf6c3"
 dependencies = [
  "as-raw-xcb-connection",
  "bytemuck",
- "drm 0.14.1",
  "fastrand",
  "js-sys",
  "memmap2",

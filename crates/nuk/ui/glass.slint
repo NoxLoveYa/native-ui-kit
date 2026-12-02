@@ -10,12 +10,14 @@
 //  3. Lens and quality tokens stay Rust-only.
 //  4. New render-form tokens are additive.
 //
-// backdrop-blur is drawn by the Skia renderer only; femtovg-wgpu draws the surface without the blur.
+// backdrop-blur is drawn by both renderers (measured: spike S-A, and the gallery's glass page on femtovg-wgpu).
 import { Theme, KitGlassLevel } from "tokens.slint";
 
 export enum Material { regular, thick, lite, clear, solid, auto }
 
-export component GlassSurface {
+// The root is a Rectangle so the surface fills its parent like any element does; a component without a base has
+// no size of its own and drew nothing (found by the gallery).
+export component GlassSurface inherits Rectangle {
     // `auto` is `regular` here; widgets map `auto` themselves (liquid-glass §2).
     in property <Material> material: Material.regular;
     in property <length> radius: Theme.t.radius.surface;

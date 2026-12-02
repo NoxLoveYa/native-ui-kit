@@ -1,30 +1,263 @@
-//! nuk gallery. WP1 stub: opens one window that follows the theme. WP4 builds the real gallery.
+//! nuk gallery: every kit piece in one window, in both themes. Phase 2 shows the themes, tokens, glass and shell
+//! pages; the Phase 3 widgets plug in through `pages.rs`.
+//!
+//! ```text
+//! nuk-gallery [--page <id>] [--theme <id>] [--compare] [--themes-dir <path>]
+//!             [--log <file>] [--app-id <id>] [--pos x,y] [--size w,h] [--quiet]
+//! ```
+//!
+//! - `--page`: `themes`, `tokens`, `glass`, `shell` or `widgets`.
+//! - `--theme`: start with this theme (`liquid-light`, `user:ocean`). One-off: it is not saved.
+//! - `--compare`: also open a window with the other built-in theme beside the first.
+//! - `--themes-dir`: read user themes from this folder instead of `%APPDATA%\dev.nuk.gallery\themes`. The
+//!   selection is not saved then.
+//! - `--log`: append JSON lines (theme applies with their time, list changes, activations, dialog results).
+//! - `--app-id`: the single-instance and storage id (default `dev.nuk.gallery`), to run an isolated copy.
+//! - `--pos`, `--size`: logical position and size of the first window (`--pos` is ignored with `--quiet`).
+//! - `--quiet` (or `NUK_QUIET=1`; `--no-activate` and `NUK_NO_ACTIVATE=1` still work): for scripted runs on a machine
+//!   in use. Windows are created inactive and hidden, placed on the first non-primary monitor (the primary's
+//!   bottom-right corner when there is only one), shown without activation as tool windows at the bottom of the
+//!   z-order. A second launch and the tray only write a log line; there is no tray icon; the file dialogs and the
+//!   "open folder" button are off. See `src/quiet.rs`.
+//!
+//! `NUK_GALLERY_QUIT_MS=<ms>` quits after that time (scripted runs).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod app;
+mod pages;
+mod quiet;
+mod shell;
 
 mod ui {
     #![allow(missing_docs, unreachable_pub, clippy::all)]
     slint::include_modules!();
-    nuk::glue!(GalleryWindow);
+    nuk::glue!(GalleryWindow, app = AppTheme: AppTokens);
+    nuk_shell::chrome_glue!(GalleryWindow);
 }
 
-use nuk::theme::{ThemeStore, ThemeStoreConfig};
+use app::{App, Log};
+use nuk::theme::{NewFilePolicy, Persist, ThemeId, ThemeStore, ThemeStoreConfig, UserDir};
+use nuk_shell::chrome::{Chrome, ChromeOptions};
+use nuk_shell::single_instance::{Activation, Instance};
+use serde_json::json;
 use slint::ComponentHandle;
-use nuk_shell as _; // WP4 uses it
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 const APP_ID: &str = "dev.nuk.gallery";
 
+#[derive(Debug, Default, PartialEq)]
+struct Args {
+    app_id: Option<String>,
+    page: Option<String>,
+    theme: Option<String>,
+    compare: bool,
+    quiet: bool,
+    themes_dir: Option<PathBuf>,
+    log: Option<PathBuf>,
+    pos: Option<(f32, f32)>,
+    size: Option<(f32, f32)>,
+}
+
+fn pair(s: &str) -> Option<(f32, f32)> {
+    let (a, b) = s.split_once(',')?;
+    Some((a.trim().parse().ok()?, b.trim().parse().ok()?))
+}
+
+impl Args {
+    /// Unknown arguments are ignored (a second launch may carry arguments only the first understands).
+    fn parse(args: impl IntoIterator<Item = String>) -> Args {
+        let mut a = Args::default();
+        let mut it = args.into_iter();
+        while let Some(arg) = it.next() {
+            match arg.as_str() {
+                "--page" => a.page = it.next(),
+                "--theme" => a.theme = it.next(),
+                "--compare" => a.compare = true,
+                "--quiet" | "--no-activate" => a.quiet = true,
+                "--themes-dir" => a.themes_dir = it.next().map(PathBuf::from),
+                "--log" => a.log = it.next().map(PathBuf::from),
+                "--app-id" => a.app_id = it.next(),
+                "--pos" => a.pos = it.next().as_deref().and_then(pair),
+                "--size" => a.size = it.next().as_deref().and_then(pair),
+                _ => {}
+            }
+        }
+        a
+    }
+}
+
+/// What a second launch asked for: only `--page` acts on the running window.
+fn on_activation(app: &Rc<App>, a: Activation) {
+    app.log("activation", json!({ "args": a.args, "cwd": a.cwd.display().to_string() }));
+    let args = Args::parse(a.args.clone());
+    if let Some(ui) = app.main_window() {
+        app.bring_to_front(&ui, "activation");
+    }
+    if let Some(page) = args.page {
+        app.show_page(&page);
+    }
+    app.set_activation(format!("{:?}", a.args));
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    nuk::platform::Platform::new().init()?;
+    let args = Args::parse(std::env::args().skip(1));
+    let app_id = args.app_id.clone().unwrap_or_else(|| APP_ID.to_string());
+
+    let guard = match nuk_shell::single_instance::acquire(&app_id)? {
+        Instance::Primary(g) => g,
+        Instance::Secondary => return Ok(()),
+    };
+    let quiet = quiet::enabled(args.quiet);
+    let size = args.size.unwrap_or((880.0, 700.0));
+    quiet::platform(quiet, size).init()?;
+
+    let mut cfg = ThemeStoreConfig::new(&app_id)
+        .new_file_policy(NewFilePolicy::Select)
+        .app_defaults("dark", include_str!("../themes/app-dark.json"))
+        .app_defaults("light", include_str!("../themes/app-light.json"));
+    if let Some(dir) = &args.themes_dir {
+        // The persisted file always lives under %APPDATA%\<app-id>, so a custom folder does not persist.
+        cfg = cfg.user_dir(UserDir::Custom(dir.clone())).persist(Persist::None);
+    }
+    if args.theme.is_some() {
+        cfg = cfg.persist(Persist::None);
+    }
+    let store = ThemeStore::new(cfg)?;
+    let app = App::new(store.clone(), Log::new(args.log.clone()), quiet, size);
+    // First listener: a startup `Fallback` goes only to it.
+    store.on_changed({
+        let app = Rc::downgrade(&app);
+        move |ev| {
+            if let Some(app) = app.upgrade() {
+                app.on_event(ev);
+            }
+        }
+    });
+    if let Some(t) = &args.theme {
+        match t.parse::<ThemeId>().map(|id| store.select(&id)) {
+            Ok(Ok(())) => {}
+            Ok(Err(e)) => app.log("theme-arg-failed", json!({ "theme": t, "error": e.to_string() })),
+            Err(e) => app.log("theme-arg-failed", json!({ "theme": t, "error": e.to_string() })),
+        }
+    }
+
     let ui = ui::GalleryWindow::new()?;
-    let store = ThemeStore::new(ThemeStoreConfig::new(APP_ID))?;
+    let page = args.page.as_deref().and_then(pages::known).unwrap_or(pages::DEFAULT_PAGE);
+    ui.global::<ui::Gallery>().set_page(page.into());
+    let t0 = Instant::now();
     store.attach(&ui)?;
-    ui.show()?;
-    // NUK_GALLERY_QUIT_MS closes the window after that many ms (used by scripted smoke runs).
+    app.note_first_apply(t0.elapsed());
+    app.bind(&ui, None);
+
+    // The chrome follows the theme: backdrop, dark/light tint, caption metrics.
+    let chrome = Chrome::install(&ui, ChromeOptions::default());
+    chrome.follow_theme(&store);
+    app.chrome_installed(&chrome);
+    app.start_watch();
+
+    nuk_shell::tray::close_to_tray(ui.window(), app.close_to_tray.clone());
+
+    ui.window().set_size(slint::LogicalSize::new(size.0, size.1));
+    // Quiet mode: the attributes hook already placed the window on the quiet monitor; nothing may move it.
+    if !quiet && let Some((x, y)) = args.pos.or(args.compare.then_some((20.0, 20.0))) {
+        ui.window().set_position(slint::LogicalPosition::new(x, y));
+    }
+
+    guard.on_activate({
+        let app = Rc::downgrade(&app);
+        move |a| {
+            if let Some(app) = app.upgrade() {
+                on_activation(&app, a);
+            }
+        }
+    });
+
+    // Quiet mode has no tray icon at all (nothing to click, nothing in the notification area).
+    let tray = if quiet {
+        None
+    } else {
+        let tray = ui::GalleryTray::new()?;
+        tray.set_themes(app.tray_model());
+        tray.on_show({
+            let app = Rc::downgrade(&app);
+            move || {
+                if let Some(app) = app.upgrade()
+                    && let Some(ui) = app.main_window()
+                {
+                    app.bring_to_front(&ui, "tray");
+                }
+            }
+        });
+        tray.on_select_theme({
+            let app = Rc::downgrade(&app);
+            move |i| {
+                // The tray menu lists the same themes, in the same order, as the store.
+                let Some(app) = app.upgrade() else { return };
+                let themes = app.store().themes();
+                if let Some(t) = usize::try_from(i).ok().and_then(|i| themes.get(i)) {
+                    let _ = app.store().select(&t.id);
+                }
+            }
+        });
+        tray.on_quit(|| {
+            let _ = slint::quit_event_loop();
+        });
+        tray.show()?;
+        Some(tray)
+    };
+
+    // NUK_GALLERY_QUIT_MS closes the app after that many ms (used by scripted smoke runs).
     if let Some(ms) = std::env::var("NUK_GALLERY_QUIT_MS").ok().and_then(|v| v.parse::<u64>().ok()) {
-        slint::Timer::single_shot(std::time::Duration::from_millis(ms), || {
+        slint::Timer::single_shot(Duration::from_millis(ms), || {
             let _ = slint::quit_event_loop();
         });
     }
-    slint::run_event_loop()?;
+
+    app.show(&ui)?;
+    if args.compare {
+        app.open_compare()?;
+    }
+    app.log(
+        "shown",
+        json!({ "theme": store.selected().to_string(), "page": page, "backdrop": format!("{:?}", store.resolved().backdrop), "quiet": quiet }),
+    );
+    slint::run_event_loop_until_quit()?;
+    drop(tray);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(s: &str) -> Args {
+        Args::parse(s.split_whitespace().map(String::from))
+    }
+
+    #[test]
+    fn arguments() {
+        let a = parse("--page glass --compare --theme liquid-light --themes-dir C:\\t --pos 10,20 --size 800,600 --log x.log --app-id t.id");
+        assert_eq!(a.page.as_deref(), Some("glass"));
+        assert!(a.compare);
+        assert_eq!(a.theme.as_deref(), Some("liquid-light"));
+        assert_eq!(a.themes_dir, Some(PathBuf::from("C:\\t")));
+        assert_eq!(a.pos, Some((10.0, 20.0)));
+        assert_eq!(a.size, Some((800.0, 600.0)));
+        assert_eq!(a.log, Some(PathBuf::from("x.log")));
+        assert_eq!(a.app_id.as_deref(), Some("t.id"));
+    }
+
+    #[test]
+    fn unknown_and_incomplete_arguments_are_ignored() {
+        assert_eq!(parse("--nope --pos 1 --page"), Args::default());
+    }
+
+    #[test]
+    fn quiet_flag() {
+        assert!(parse("--quiet").quiet);
+        assert!(parse("--no-activate").quiet);
+        assert!(!parse("--compare").quiet);
+    }
 }

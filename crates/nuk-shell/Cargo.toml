@@ -10,8 +10,8 @@ publish.workspace = true
 [features]
 default = []
 # Every service is off by default (Q1). `chrome` implies Slint's winit backend, and Slint refuses to compile the
-# winit backend without a renderer. The app's renderer comes from `nuk` (an app writes
-# `nuk = { features = ["renderer-skia"] }` or keeps the default), so `chrome` does not pull one. Standalone builds
+# winit backend without a renderer. The app's renderer (femtovg-wgpu, the kit's only one) comes from `nuk`'s
+# default feature, so `chrome` does not pull one. Standalone builds
 # of this crate (`--all-features`, the example, per-feature checks) use the passthrough below.
 renderer-femtovg-wgpu = ["nuk/renderer-femtovg-wgpu"]
 chrome = [

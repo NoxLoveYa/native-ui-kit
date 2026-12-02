@@ -18,12 +18,14 @@ Claim marks as in DESIGN.md:
 
 ## 0. Owner decisions applied
 
+2026-12-03: Skia dropped; femtovg-wgpu is the only renderer.
+
 These decisions override DESIGN.md and liquid-glass.md wherever the documents disagree.
 
 | Decision | Effect in this spec |
 |---|---|
 | No Neon theme | Two built-in themes only: `liquid-dark` (default) and `liquid-light`. The Neon-only tokens are dropped: `accent-glow`, `toast-accent-edge` and the `warn` legibility mode default. `glass.glow` stays in the schema for user themes. |
-| Default renderer femtovg-wgpu (S-A passed every row; Skia failed private bytes) | `nuk` default feature = `renderer-femtovg-wgpu`. `renderer-skia` is opt-in. |
+| Default renderer femtovg-wgpu (S-A passed every row; Skia failed private bytes) | `nuk` default feature = `renderer-femtovg-wgpu`. ~~`renderer-skia` is opt-in.~~ Skia was dropped on 2026-12-03: there is no `renderer-skia` feature. |
 | Mica for the Liquid themes | `window-backdrop: "mica"` in both theme files. `nuk-shell` `chrome` applies it. |
 | 14 px corners, capsule buttons | `radius.surface = 14`, `radius.pill = true`. Window corners are DWM's own (`DWMWCP_ROUND`, about 8 px); DWM cannot draw 14 px window corners [V winit `CornerPreference`]. |
 | Refraction later (opt-in `nuk-glass`; a Slint fork later) | Glass is drawn **only** inside `ui/glass.slint` (`GlassSurface`). Lens tokens are Rust-only. See 8.3 for the rules that keep the implementation swappable. |
@@ -43,7 +45,7 @@ These decisions override DESIGN.md and liquid-glass.md wherever the documents di
    - Single instance: a **named mutex plus a named pipe** that carries the second instance's arguments.
    - Dialogs: **`rfd` 0.18 async**, with the parent window set.
    - Chrome: Slint's own `no-frame`, `resize-border-width` and `WindowMoveArea` [V], plus a small Win32 subclass that only answers `HTMAXBUTTON` for snap layouts. winit sets the DWM backdrop, corners and shadow.
-6. **Renderer and GPU:** `nuk::platform::Platform::init()` selects winit + femtovg-wgpu (or Skia) + `require_d3d()`. Slint 1.19.1 then makes a DirectComposition swapchain (`DxgiFromVisual`), the only DX12 swapchain kind with alpha, which Mica needs [V `i-slint-core-1.19.1/graphics/wgpu_30.rs:19-27`, `wgpu-hal-30.0.2/src/dx12/adapter.rs:1363-1375`].
+6. **Renderer and GPU:** `nuk::platform::Platform::init()` selects winit + femtovg-wgpu + `require_d3d()`. Slint 1.19.1 then makes a DirectComposition swapchain (`DxgiFromVisual`), the only DX12 swapchain kind with alpha, which Mica needs [V `i-slint-core-1.19.1/graphics/wgpu_30.rs:19-27`, `wgpu-hal-30.0.2/src/dx12/adapter.rs:1363-1375`].
 
 ---
 
@@ -173,7 +175,6 @@ build = "build.rs"
 [features]
 default = ["renderer-femtovg-wgpu"]
 renderer-femtovg-wgpu = ["slint/renderer-femtovg-wgpu"]
-renderer-skia = ["slint/renderer-skia"]
 theme-files = []                          # user theme folder, persisted selection (std::fs only)
 theme-watch = ["theme-files", "dep:notify"]
 
@@ -203,7 +204,7 @@ fn main() {
 
 - `serde_json` is not optional: the built-in themes are JSON through `include_str!` (decision), so JSON parsing is always compiled. `theme-files` only adds the disk code, and `theme-watch` adds `notify`.
 - A crate with `links` must have a build script and must be unique in the dependency graph. Apps get one `nuk` only, which is the intent.
-- Apps that depend on `nuk` with default features get femtovg-wgpu. Skia apps write `default-features = false, features = ["renderer-skia"]`. If both renderers are on, `Platform` picks femtovg-wgpu unless `Renderer::Skia` is set or `NUK_RENDERER=skia`.
+- Apps that depend on `nuk` with default features get femtovg-wgpu. Skia was dropped (2026-12-03): there is no `renderer-skia` feature, no `Renderer` enum and no `NUK_RENDERER` variable.
 
 ### 3.3 `crates/nuk-build/Cargo.toml`
 
@@ -281,7 +282,6 @@ publish.workspace = true
 [features]
 default = ["renderer-femtovg-wgpu"]
 renderer-femtovg-wgpu = ["nuk/renderer-femtovg-wgpu"]
-renderer-skia = ["nuk/renderer-skia"]
 
 [dependencies]
 nuk = { workspace = true, features = ["theme-files", "theme-watch"] }
@@ -970,11 +970,10 @@ Rules that keep a later glass backend (the S-D result, `nuk-glass` lenses, or th
 ### 9.1 `nuk::platform` (in `nuk`; no unstable features)
 
 ```rust
-pub enum Renderer { FemtovgWgpu, Skia }
-pub struct Platform { /* renderer, d3d: bool, customize: Option<Box<dyn FnOnce(slint::BackendSelector) -> slint::BackendSelector>> */ }
+// Skia dropped 2026-12-03: femtovg-wgpu is the only renderer, so there is no `Renderer` enum.
+pub struct Platform { /* d3d: bool, customize: Option<Box<dyn FnOnce(slint::BackendSelector) -> slint::BackendSelector>> */ }
 impl Platform {
-    pub fn new() -> Self;          // renderer: NUK_RENDERER env, else femtovg-wgpu if compiled, else skia; d3d: true
-    pub fn renderer(self, r: Renderer) -> Self;
+    pub fn new() -> Self;          // femtovg-wgpu; d3d: true
     pub fn require_d3d(self, on: bool) -> Self;
     /// Escape hatch for nuk-video / nuk-glass (require_wgpu_30) and hooks; runs last.
     pub fn customize(self, f: impl FnOnce(slint::BackendSelector) -> slint::BackendSelector + 'static) -> Self;
@@ -984,7 +983,7 @@ impl Platform {
 
 `init`:
 
-1. `BackendSelector::new().backend_name("winit").renderer_name("femtovg-wgpu" | "skia")`. These names worked in S-A [V spikes README].
+1. `BackendSelector::new().backend_name("winit").renderer_name("femtovg-wgpu")`. These names worked in S-A [V spikes README].
 2. `.require_d3d()` [V `i-slint-backend-selector-1.19.1/api.rs:116`]. With it, both renderers create a wgpu DX12 surface: Skia through `direct3d_wgpu_surface_factory` [V `i-slint-renderer-skia-1.19.1/lib.rs:286-299`], and FemtoVG through the same `init_instance_adapter_device_queue_surface` with `RequestedGraphicsAPI::Direct3D` → `Backends::DX12` [V `i-slint-core-1.19.1/graphics/wgpu_30.rs:192-201`, `i-slint-renderer-femtovg-1.19.1/wgpu.rs:372-378`].
 3. Slint's default backend options set `Dx12SwapchainKind::DxgiFromVisual` unless `WGPU_DX12_PRESENTATION_SYSTEM` is set [V wgpu_30.rs:19-27]. That is the only DX12 swapchain kind with alpha modes; the HWND kind offers `Opaque` only [V `wgpu-hal-30.0.2/src/dx12/adapter.rs:1363-1375`]. A transparent `Window.background` then gets `PreMultiplied` [V `i-slint-renderer-skia-1.19.1/wgpu_30_surface.rs:57-65`, femtovg `wgpu.rs:21-35`].
 4. `customize`, then `.select()`. If `select()` fails with D3D required (no DX12 adapter), retry once without it and set a flag: `Platform::transparent_ok() == false`. `nuk-shell` chrome then uses `Backdrop::None`.
@@ -1362,7 +1361,7 @@ Then by hand:
 5. Tray: left-click shows the window; the Theme submenu switches themes; Quit exits. Close with close-to-tray on hides the window.
 6. A second `cargo run -p nuk-gallery -- --page tokens` brings the first window to front and logs the args.
 7. The Shell page dialogs and the autostart switch work (check Task Manager → Startup apps, then switch it off again).
-8. `cargo build -p nuk-gallery --no-default-features --features renderer-skia` builds (opt-in renderer).
+8. ~~`cargo build -p nuk-gallery --no-default-features --features renderer-skia` builds (opt-in renderer).~~ Dropped 2026-12-03: Skia is not supported.
 
 ---
 
@@ -1397,7 +1396,7 @@ Original questions:
 
 - **DESIGN §4a:**
   - themes live in `crates/nuk/themes/` (two files, no Neon);
-  - `nuk` features are `renderer-femtovg-wgpu` (default), `renderer-skia`, `theme-files`, `theme-watch` (no `window-chrome`);
+  - `nuk` features are `renderer-femtovg-wgpu` (default), `theme-files`, `theme-watch` (no `window-chrome`);
   - `window.rs` → `nuk-shell` feature `chrome`;
   - `tests/` is the `nuk-tests` package.
 - **DESIGN §3a:** `nuk-shell` features are `chrome`, `tray`, `autostart`, `single-instance`, `dialogs` (`file-drop` and `system-appearance` come later). `window-effects` is renamed `chrome`.

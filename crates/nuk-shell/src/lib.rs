@@ -14,7 +14,7 @@
 //! `unsafe` block carries a `// SAFETY:` comment.
 //!
 //! `chrome` needs Slint's winit backend, and Slint does not compile that backend without a renderer. The renderer
-//! comes from `nuk` (default femtovg-wgpu, or `renderer-skia`), so the app's own dependency on `nuk` provides
+//! comes from `nuk` (default femtovg-wgpu, the kit's only renderer), so the app's own dependency on `nuk` provides
 //! it. Standalone builds of this crate (`--all-features`, the example) use the `renderer-femtovg-wgpu`
 //! passthrough feature.
 
