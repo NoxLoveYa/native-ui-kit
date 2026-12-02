@@ -2,10 +2,12 @@
 // properties bound to tokens, so a test can see a theme switch arrive.
 import { Theme } from "@nuk/tokens.slint";
 import { GlassSurface, Material } from "@nuk/glass.slint";
-// WP3 adds the imports of chrome.slint and title-bar.slint here, and a TitleBar to ProbeWindow (check P4).
+import { WindowChrome } from "@nuk/chrome.slint";
+import { TitleBar } from "@nuk/title-bar.slint";
 import { AppTheme } from "@app/app-tokens.slint";
 
 export { Theme, KitTokens } from "@nuk/tokens.slint";
+export { WindowChrome } from "@nuk/chrome.slint";
 export { AppTheme, AppTokens } from "@app/app-tokens.slint";
 
 export component ProbeWindow inherits Window {
@@ -17,4 +19,6 @@ export component ProbeWindow inherits Window {
         material: Material.thick;
         Text { text: "probe"; color: Theme.t.text; }
     }
+    // Check P4: caption buttons found by accessible label.
+    TitleBar { y: 0px; title: "probe"; }
 }

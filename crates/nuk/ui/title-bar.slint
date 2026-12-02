@@ -1,0 +1,154 @@
+// TitleBar: the draggable caption area and the three caption buttons of a frameless nuk window.
+//
+// The app's root window follows this pattern:
+//
+//   export component AppWindow inherits Window {
+//       no-frame: true;                        // frameless
+//       background: transparent;               // alpha swapchain: Mica shows through
+//       resize-border-width: 6px;              // Slint's in-client resize band
+//       min-width: 500px;                      // 500 px or less keeps the snap layout zones usable
+//       default-font-family: Theme.t.font.family;
+//       default-font-size: Theme.t.font.body;
+//       Rectangle { background: Theme.t.bg; }  // tint over Mica
+//       VerticalLayout { TitleBar { title: "App"; } /* ... */ }
+//   }
+//
+// and re-exports the chrome global so Rust can reach it: `export { WindowChrome } from "@nuk/chrome.slint";`
+import { Theme } from "tokens.slint";
+import { WindowChrome } from "chrome.slint";
+import { GlassSurface, Material } from "glass.slint";
+
+// Move area: a drag starts a native window move (Aero Snap works), a double click toggles maximize, a right click
+// opens the system menu. Controls placed above it stay clickable; empty space and Text do not take pointer events.
+export component TitleDragArea inherits WindowMoveArea {
+    TouchArea {
+        double-clicked => {
+            if (WindowChrome.maximizable) {
+                WindowChrome.toggle-maximize();
+            }
+        }
+        pointer-event(e) => {
+            if (e.button == PointerEventButton.right && e.kind == PointerEventKind.up) {
+                WindowChrome.system-menu(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y);
+            }
+        }
+    }
+}
+
+// One caption button: full height, `Theme.t.size.caption-button` wide, not in the Tab order (like the native ones),
+// named and invocable through UI Automation. `ext-hover` / `ext-pressed` are fed from Win32 for the maximize
+// button, which never receives mouse events (it is an HTMAXBUTTON area).
+component CaptionButton inherits Rectangle {
+    in property <string> label;
+    in property <string> glyph;
+    in property <bool> is-close: false;
+    in property <bool> ext-hover: false;
+    in property <bool> ext-pressed: false;
+    callback activated();
+
+    private property <bool> hovered: touch.has-hover || root.ext-hover;
+    private property <bool> pressed: touch.pressed || root.ext-pressed;
+
+    width: Theme.t.size.caption-button;
+    // The Windows 11 close red on hover; the other buttons use the neutral fills.
+    background: root.is-close ? (root.pressed ? #c42b1ce6 : root.hovered ? #c42b1c : transparent)
+        : (root.pressed ? Theme.t.fill-pressed : root.hovered ? Theme.t.fill-hover : transparent);
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => {
+        root.activated();
+    }
+
+    touch := TouchArea {
+        clicked => {
+            root.activated();
+        }
+    }
+
+    Path {
+        width: 10px;
+        height: 10px;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        viewbox-width: 10;
+        viewbox-height: 10;
+        commands: root.glyph;
+        stroke: root.is-close && root.hovered ? #ffffff : WindowChrome.active ? Theme.t.text : Theme.t.faint;
+        stroke-width: 1px;
+    }
+}
+
+export component TitleBar inherits Rectangle {
+    // Drawn at the left when non-empty.
+    in property <string> title;
+    // 16 px, optional.
+    in property <image> icon;
+    in property <bool> show-minimize: true;
+    // The maximize button shows when `WindowChrome.maximizable` is true.
+
+    height: Theme.t.size.titlebar;
+
+    // Title bar = the `lite` material (liquid-glass A2).
+    GlassSurface {
+        material: Material.lite;
+        radius: 0px;
+        elevated: false;
+    }
+
+    TitleDragArea { }
+
+    HorizontalLayout {
+        padding-left: Theme.t.space.m;
+        spacing: Theme.t.space.s;
+
+        if root.icon.width > 0: Rectangle {
+            width: Theme.t.size.icon;
+            Image {
+                source: root.icon;
+                width: Theme.t.size.icon;
+                height: Theme.t.size.icon;
+                y: (parent.height - self.height) / 2;
+            }
+        }
+        if root.title != "": Text {
+            text: root.title;
+            color: WindowChrome.active ? Theme.t.text : Theme.t.faint;
+            font-size: Theme.t.font.body;
+            font-weight: Theme.t.font.weight-medium;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        // The app's content: one root element (usually a HorizontalLayout) that fills the space between the
+        // title and the caption buttons. A child with its own height centres itself:
+        // `y: (parent.height - self.height) / 2;`.
+        Rectangle {
+            horizontal-stretch: 1;
+            min-width: 0px;
+            @children
+        }
+        if root.show-minimize: CaptionButton {
+            label: "Minimize";
+            glyph: "M 0 5.5 H 10";
+            activated => {
+                WindowChrome.minimize();
+            }
+        }
+        if WindowChrome.maximizable: CaptionButton {
+            label: WindowChrome.maximized ? "Restore" : "Maximize";
+            glyph: WindowChrome.maximized ? "M 2.5 2.5 v -2 h 7 v 7 h -2 M 0.5 2.5 h 7 v 7 h -7 z" : "M 0.5 0.5 h 9 v 9 h -9 z";
+            ext-hover: WindowChrome.max-hover;
+            ext-pressed: WindowChrome.max-pressed;
+            activated => {
+                WindowChrome.toggle-maximize();
+            }
+        }
+        CaptionButton {
+            label: "Close";
+            glyph: "M 0 0 l 10 10 M 10 0 l -10 10";
+            is-close: true;
+            activated => {
+                WindowChrome.close();
+            }
+        }
+    }
+}

@@ -5,3 +5,5 @@ spikes/common/measure/bin/
 spikes/results/**/*frames*.csv
 spikes/results/discarded/
 __pycache__/
+# screenshots capture the owner's desktop; keep local
+docs/design/phase-2-shots/

@@ -1,0 +1,24 @@
+// WindowChrome: the Rust <-> Slint contract of the frameless window chrome.
+//
+// Rust (nuk-shell, feature `chrome`) writes the `in` properties and handles the callbacks. TitleBar reads the
+// properties and calls the callbacks. The app's main .slint file re-exports it so Rust can reach the global:
+//     export { WindowChrome } from "@nuk/chrome.slint";
+export global WindowChrome {
+    // Rust: the winit window is maximized (set on every resize).
+    in property <bool> maximized;
+    // Rust: the window has focus.
+    in property <bool> active: true;
+    // Rust: ChromeOptions::maximizable. TitleBar hides the maximize button when false.
+    in property <bool> maximizable: true;
+    // Rust: the pointer is over the maximize button. Slint gets no mouse events there, because the
+    // button answers WM_NCHITTEST with HTMAXBUTTON (snap layouts), so Win32 reports hover and press.
+    in property <bool> max-hover;
+    in property <bool> max-pressed;
+
+    callback minimize();
+    callback toggle-maximize();
+    // Becomes a CloseRequested event, so the app's close handler (close-to-tray) runs.
+    callback close();
+    // Window-relative logical position.
+    callback system-menu(x: length, y: length);
+}
