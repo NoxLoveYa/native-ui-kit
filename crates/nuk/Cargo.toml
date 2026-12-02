@@ -1,0 +1,30 @@
+[package]
+name = "nuk"
+description = "native-ui-kit core: design tokens, theme store, platform setup and the kit's .slint sources"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+links = "nuk"
+build = "build.rs"
+
+[features]
+default = ["renderer-femtovg-wgpu"]
+renderer-femtovg-wgpu = ["slint/renderer-femtovg-wgpu", "slint/backend-winit"]
+renderer-skia = ["slint/renderer-skia", "slint/backend-winit"]
+theme-files = []                          # user theme folder, persisted selection (std::fs only)
+theme-watch = ["theme-files", "dep:notify"]
+
+[dependencies]
+slint = { workspace = true, features = ["accessibility", "serde"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+serde_path_to_error = { workspace = true }
+notify = { workspace = true, optional = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

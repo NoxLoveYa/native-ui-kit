@@ -3,6 +3,15 @@
 Status: design, December 2, 2026. Nothing here is built. Spike S-D (section 6) proves it.
 Inputs: `<workspace>\native-ui-kit-design\DESIGN.md` (§0, §1a, §2, §3b, §4a–4c, §6), spike S-A (`spikes\slint-preview`, `spikes\README.md`), the Slint 1.19.1 sources in the local Cargo registry, `<workspace>\Better-Mic\src\styles.css` (read only), and the public write-ups listed in "Sources".
 
+## Owner decisions (2026-12-02), override the text below
+
+1. Refraction: hybrid (c) now, lens only over video and kit-owned images. **A Slint fork that brings refraction to all glass is planned for later** (own design doc and spike, after kit v0.1).
+2. Legibility: glass stays readable over any backdrop (opaque levels as in section 4.1).
+3. **No Neon theme.** The kit ships Liquid Dark (default) and Liquid Light only. Drop `neon.json`, section 3.4, G6, the Neon columns and the Neon control in G1. G1 uses a solid 1 px test border drawn by the spike as its control instead.
+4. Window material: Mica for the Liquid themes.
+5. Low-end GPU: tested at the end of the project. Until then, WARP is the only proxy.
+6. Shape: 14 px corners, capsule buttons.
+
 ## Recommendation
 
 **Use the hybrid (c).** Every glass surface in the kit is drawn with pure Slint primitives (a): `backdrop-blur` first, then a tint, a gradient rim, a specular rim highlight, a faint sheen and noise. This works today on both renderers, needs no new dependency and runs where wgpu does not. Real lensing (SDF refraction, chromatic fringe) is added only where the kit owns the pixels underneath: the video preview of `nuk-video`, and any texture an app hands to the kit. A small opt-in crate, `nuk-glass`, does that in one wgpu pass. Apps without it get the (a) look on the same elements. A general wgpu glass pass over arbitrary Slint content (b) is **not possible** with Slint 1.19.1's public API. Slint has no custom-shader element, and the rendering notifier gives no access to the frame. So refraction over ordinary UI waits for upstream custom shaders (slint#10887) or a Slint patch. That is open question 1. All three of the owner's requirements hold on every glass element under (a), and the lens pass meets them again. The current neon look ships as the "Neon" theme. The only gap is Better-Mic's `saturate(1.35)`, which Slint cannot reproduce.

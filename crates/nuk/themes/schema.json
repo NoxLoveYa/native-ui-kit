@@ -1,0 +1,202 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nuk.local/theme.schema.json",
+  "title": "native-ui-kit theme",
+  "description": "A nuk theme file. Inside 'kit' every object is closed (typos are flagged by editors) and nothing is required, because partial themes are valid. The runtime only warns about unknown keys.",
+  "type": "object",
+  "required": ["name", "mode"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "schema-version": { "type": "integer", "minimum": 1, "maximum": 1 },
+    "name": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "mode": { "enum": ["dark", "light"] },
+    "extends": { "type": "string", "minLength": 1, "description": "A theme id: liquid-dark, builtin:liquid-dark or user:<file stem>. Chains up to 4 deep." },
+    "kit": { "$ref": "#/$defs/kit" },
+    "app": { "type": "object", "description": "The app's own tokens. A string that looks like a colour (#rgb ... #rrggbbaa) is a colour." }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "colour": { "type": "string", "pattern": "^#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$" },
+    "shadow": {
+      "type": "object",
+      "properties": {
+        "color": { "$ref": "#/$defs/colour" },
+        "blur": { "type": "number", "minimum": 0, "maximum": 64 },
+        "offset-y": { "type": "number", "minimum": -32, "maximum": 32 },
+        "spread": { "type": "number", "minimum": -32, "maximum": 32 }
+      },
+      "additionalProperties": false
+    },
+    "rim": {
+      "type": "object",
+      "properties": {
+        "width": { "type": "number", "minimum": 1, "maximum": 4 },
+        "inner": { "$ref": "#/$defs/colour" },
+        "mid": { "$ref": "#/$defs/colour" },
+        "end": { "$ref": "#/$defs/colour" },
+        "outer": { "$ref": "#/$defs/colour" }
+      },
+      "additionalProperties": false
+    },
+    "specular": {
+      "type": "object",
+      "properties": {
+        "intensity": { "type": "number", "minimum": 0, "maximum": 1 },
+        "angle": { "type": "number", "minimum": 0, "maximum": 359 },
+        "spread": { "type": "number", "minimum": 10, "maximum": 120 },
+        "back": { "type": "number", "minimum": 0, "maximum": 1 },
+        "color": { "$ref": "#/$defs/colour" }
+      },
+      "additionalProperties": false
+    },
+    "level": {
+      "type": "object",
+      "properties": {
+        "blur": { "type": "number", "minimum": 0, "maximum": 24 },
+        "tint": { "$ref": "#/$defs/colour" },
+        "sheen": { "type": "number", "minimum": 0, "maximum": 0.2 },
+        "rim": { "$ref": "#/$defs/rim" },
+        "specular": { "$ref": "#/$defs/specular" },
+        "shadow": { "$ref": "#/$defs/shadow" },
+        "glow": { "$ref": "#/$defs/shadow" }
+      },
+      "additionalProperties": false
+    },
+    "kit": {
+      "type": "object",
+      "properties": {
+        "bg": { "$ref": "#/$defs/colour" },
+        "surface": { "$ref": "#/$defs/colour" },
+        "line": { "$ref": "#/$defs/colour" },
+        "line-strong": { "$ref": "#/$defs/colour" },
+        "text": { "$ref": "#/$defs/colour" },
+        "dim": { "$ref": "#/$defs/colour" },
+        "faint": { "$ref": "#/$defs/colour" },
+        "text-on-glass": { "$ref": "#/$defs/colour" },
+        "dim-on-glass": { "$ref": "#/$defs/colour" },
+        "accent": { "$ref": "#/$defs/colour" },
+        "accent-soft": { "$ref": "#/$defs/colour" },
+        "on-accent": { "$ref": "#/$defs/colour" },
+        "danger": { "$ref": "#/$defs/colour" },
+        "warn": { "$ref": "#/$defs/colour" },
+        "focus": { "$ref": "#/$defs/colour" },
+        "fill-hover": { "$ref": "#/$defs/colour" },
+        "fill-pressed": { "$ref": "#/$defs/colour" },
+        "scrollbar-thumb": { "$ref": "#/$defs/colour" },
+        "scrollbar-thumb-hover": { "$ref": "#/$defs/colour" },
+        "radius": {
+          "type": "object",
+          "properties": {
+            "control": { "type": "number", "minimum": 0, "maximum": 32 },
+            "surface": { "type": "number", "minimum": 0, "maximum": 32 },
+            "inner": { "type": "number", "minimum": 0, "maximum": 24 },
+            "pill": { "type": "boolean" }
+          },
+          "additionalProperties": false
+        },
+        "space": {
+          "type": "object",
+          "properties": {
+            "xxs": { "type": "number", "minimum": 0, "maximum": 64 },
+            "xs": { "type": "number", "minimum": 0, "maximum": 64 },
+            "s": { "type": "number", "minimum": 0, "maximum": 64 },
+            "m": { "type": "number", "minimum": 0, "maximum": 64 },
+            "l": { "type": "number", "minimum": 0, "maximum": 64 },
+            "xl": { "type": "number", "minimum": 0, "maximum": 64 },
+            "xxl": { "type": "number", "minimum": 0, "maximum": 64 }
+          },
+          "additionalProperties": false
+        },
+        "size": {
+          "type": "object",
+          "properties": {
+            "control": { "type": "number", "minimum": 16, "maximum": 64 },
+            "control-small": { "type": "number", "minimum": 16, "maximum": 64 },
+            "row": { "type": "number", "minimum": 16, "maximum": 64 },
+            "titlebar": { "type": "number", "minimum": 28, "maximum": 64 },
+            "caption-button": { "type": "number", "minimum": 32, "maximum": 64 },
+            "icon": { "type": "number", "minimum": 8, "maximum": 48 },
+            "icon-small": { "type": "number", "minimum": 8, "maximum": 48 }
+          },
+          "additionalProperties": false
+        },
+        "font": {
+          "type": "object",
+          "properties": {
+            "family": { "type": "string", "minLength": 1, "maxLength": 64 },
+            "caption": { "type": "number", "minimum": 8, "maximum": 48 },
+            "small": { "type": "number", "minimum": 8, "maximum": 48 },
+            "body": { "type": "number", "minimum": 8, "maximum": 48 },
+            "title": { "type": "number", "minimum": 8, "maximum": 48 },
+            "display": { "type": "number", "minimum": 8, "maximum": 48 },
+            "weight-regular": { "type": "integer", "minimum": 100, "maximum": 900 },
+            "weight-medium": { "type": "integer", "minimum": 100, "maximum": 900 },
+            "weight-semibold": { "type": "integer", "minimum": 100, "maximum": 900 },
+            "label-tracking": { "type": "number", "minimum": 0, "maximum": 4 }
+          },
+          "additionalProperties": false
+        },
+        "motion": {
+          "type": "object",
+          "properties": {
+            "fast": { "type": "integer", "minimum": 0, "maximum": 2000 },
+            "normal": { "type": "integer", "minimum": 0, "maximum": 2000 },
+            "slow": { "type": "integer", "minimum": 0, "maximum": 2000 }
+          },
+          "additionalProperties": false
+        },
+        "focus-ring": {
+          "type": "object",
+          "properties": {
+            "width": { "type": "number", "minimum": 1, "maximum": 4 },
+            "offset": { "type": "number", "minimum": 0, "maximum": 4 }
+          },
+          "additionalProperties": false
+        },
+        "window-backdrop": { "enum": ["mica", "mica-alt", "acrylic", "none"] },
+        "glass": {
+          "type": "object",
+          "properties": {
+            "quality": { "enum": ["full", "reduced", "off"] },
+            "legibility": {
+              "type": "object",
+              "properties": {
+                "backdrop": { "$ref": "#/$defs/colour" },
+                "mode": { "enum": ["enforce", "warn"] }
+              },
+              "additionalProperties": false
+            },
+            "noise": { "type": "number", "minimum": 0, "maximum": 0.08 },
+            "rim": { "$ref": "#/$defs/rim" },
+            "specular": { "$ref": "#/$defs/specular" },
+            "lens": {
+              "type": "object",
+              "properties": {
+                "refraction": { "type": "number", "minimum": 0, "maximum": 1 },
+                "depth": { "type": "number", "minimum": 4, "maximum": 32 },
+                "fringe": { "type": "number", "minimum": 0, "maximum": 1 }
+              },
+              "additionalProperties": false
+            },
+            "shadow": { "$ref": "#/$defs/shadow" },
+            "glow": { "$ref": "#/$defs/shadow" },
+            "scrim": { "$ref": "#/$defs/colour" },
+            "levels": {
+              "type": "object",
+              "properties": {
+                "regular": { "$ref": "#/$defs/level" },
+                "thick": { "$ref": "#/$defs/level" },
+                "lite": { "$ref": "#/$defs/level" },
+                "clear": { "$ref": "#/$defs/level" },
+                "solid": { "$ref": "#/$defs/level" }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

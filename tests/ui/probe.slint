@@ -1,0 +1,20 @@
+// Probe window of nuk-tests. It imports every kit .slint file (check P0: compile smoke) and exposes
+// properties bound to tokens, so a test can see a theme switch arrive.
+import { Theme } from "@nuk/tokens.slint";
+import { GlassSurface, Material } from "@nuk/glass.slint";
+// WP3 adds the imports of chrome.slint and title-bar.slint here, and a TitleBar to ProbeWindow (check P4).
+import { AppTheme } from "@app/app-tokens.slint";
+
+export { Theme, KitTokens } from "@nuk/tokens.slint";
+export { AppTheme, AppTokens } from "@app/app-tokens.slint";
+
+export component ProbeWindow inherits Window {
+    out property <color> accent: Theme.t.accent;
+    out property <color> meter-green: AppTheme.t.meter-green;
+    out property <color> thick-tint: Theme.t.glass.thick.tint;
+
+    GlassSurface {
+        material: Material.thick;
+        Text { text: "probe"; color: Theme.t.text; }
+    }
+}

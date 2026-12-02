@@ -1,0 +1,20 @@
+// WP1 stub: a window that shows Theme.t.accent. WP4 replaces this file with the real gallery.
+import { Theme } from "@nuk/tokens.slint";
+export { Theme, KitTokens } from "@nuk/tokens.slint";
+
+export component GalleryWindow inherits Window {
+    title: "nuk gallery";
+    preferred-width: 480px;
+    preferred-height: 320px;
+    background: Theme.t.bg;
+    default-font-family: Theme.t.font.family;
+    default-font-size: Theme.t.font.body;
+
+    Rectangle {
+        background: Theme.t.accent;
+        Text {
+            text: "nuk gallery (WP1 stub)";
+            color: Theme.t.on-accent;
+        }
+    }
+}

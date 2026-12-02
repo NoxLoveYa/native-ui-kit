@@ -1,0 +1,41 @@
+{
+  "$schema": "./schema.json",
+  "schema-version": 1,
+  "name": "Liquid Dark",
+  "mode": "dark",
+  "kit": {
+    "bg": "#0b0e1266", "surface": "#ffffff08", "line": "#ffffff14", "line-strong": "#ffffff24",
+    "text": "#eceff3", "dim": "#8a94a3", "faint": "#636e7e",
+    "text-on-glass": "#eef1f5", "dim-on-glass": "#b8c0cc",
+    "accent": "#2ee6d6", "accent-soft": "#2ee6d61f", "on-accent": "#041311",
+    "danger": "#ff5c6c", "warn": "#ffb84d", "focus": "#2ee6d6",
+    "fill-hover": "#ffffff0f", "fill-pressed": "#ffffff1a",
+    "scrollbar-thumb": "#ffffff1f", "scrollbar-thumb-hover": "#ffffff38",
+    "radius": { "control": 10, "surface": 14, "inner": 6, "pill": true },
+    "space": { "xxs": 2, "xs": 4, "s": 8, "m": 12, "l": 16, "xl": 20, "xxl": 28 },
+    "size": { "control": 32, "control-small": 28, "row": 32, "titlebar": 44, "caption-button": 46, "icon": 16, "icon-small": 12 },
+    "font": { "family": "Segoe UI Variable Text", "caption": 10, "small": 11, "body": 13, "title": 15, "display": 20,
+              "weight-regular": 400, "weight-medium": 500, "weight-semibold": 600, "label-tracking": 1.1 },
+    "motion": { "fast": 120, "normal": 150, "slow": 300 },
+    "focus-ring": { "width": 2, "offset": 2 },
+    "window-backdrop": "mica",
+    "glass": {
+      "quality": "full",
+      "legibility": { "backdrop": "#ffffff", "mode": "enforce" },
+      "noise": 0.02,
+      "rim": { "width": 1.5, "inner": "#ffffff40", "mid": "#ffffff14", "end": "#ffffff00", "outer": "#00000059" },
+      "specular": { "intensity": 0.35, "angle": 315, "spread": 50, "back": 0.4, "color": "#ffffff" },
+      "lens": { "refraction": 0.55, "depth": 14, "fringe": 0.3 },
+      "shadow": { "color": "#00000073", "blur": 24, "offset-y": 8, "spread": 0 },
+      "glow": { "color": "#00000000", "blur": 0, "offset-y": 0, "spread": 0 },
+      "scrim": "#00000073",
+      "levels": {
+        "regular": { "blur": 8,  "tint": "#121821c7", "sheen": 0.05 },
+        "thick":   { "blur": 12, "tint": "#121821d9", "sheen": 0.04 },
+        "lite":    { "blur": 0,  "tint": "#ffffff0a", "sheen": 0.04 },
+        "clear":   { "blur": 1,  "tint": "#0a0d121f", "sheen": 0.08 },
+        "solid":   { "blur": 0,  "tint": "#161b22ff", "sheen": 0.0 }
+      }
+    }
+  }
+}

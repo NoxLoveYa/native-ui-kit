@@ -1,0 +1,25 @@
+[package]
+name = "nuk-gallery"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+default = ["renderer-femtovg-wgpu"]
+renderer-femtovg-wgpu = ["nuk/renderer-femtovg-wgpu"]
+renderer-skia = ["nuk/renderer-skia"]
+
+[dependencies]
+nuk = { workspace = true, features = ["theme-files", "theme-watch"] }
+# WP4 turns on: chrome, tray, autostart, single-instance, dialogs (once WP3 has built them).
+nuk-shell = { workspace = true }
+slint = { workspace = true, features = ["backend-winit", "accessibility"] }
+serde_json = { workspace = true }
+
+[build-dependencies]
+nuk-build = { workspace = true }
+
+[lints]
+workspace = true

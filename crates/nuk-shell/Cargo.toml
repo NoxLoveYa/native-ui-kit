@@ -1,0 +1,23 @@
+[package]
+name = "nuk-shell"
+description = "Windows platform services for nuk apps: window chrome, tray, autostart, single instance, dialogs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+# WP3 adds the features, `windows`, `raw-window-handle` and `rfd` (spec 3.4).
+[features]
+default = []
+
+[dependencies]
+nuk = { workspace = true }                       # default-features = false: no renderer forced
+slint = { workspace = true }          # WP3: `chrome` adds unstable-winit-030 (implies backend-winit); the other features need no backend
+# Declared so the lock file and the workspace table are complete for WP3, which wires them to the features.
+windows = { workspace = true, optional = true }
+raw-window-handle = { workspace = true, optional = true }
+rfd = { workspace = true, optional = true }
+
+[lints]
+workspace = true

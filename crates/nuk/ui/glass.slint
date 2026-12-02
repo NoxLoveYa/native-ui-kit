@@ -1,0 +1,44 @@
+// GlassSurface: the one place that draws glass, and the only kit file that reads Theme.t.glass.*.
+//
+// Phase 2 body is a placeholder (blur, tint, rim, shadow). Phase 3 replaces the body with the layers of
+// liquid-glass §1.5 (noise, rim R1/R2/R3, specular conic ring) and keeps this interface.
+//
+// Rules that keep a later glass backend a drop-in:
+//  1. Only this file reads Theme.t.glass.*. Widgets put content inside GlassSurface and never draw rims,
+//     tints or blur themselves.
+//  2. The interface carries only intent (material, radius, elevated), no rendering parameters.
+//  3. Lens and quality tokens stay Rust-only.
+//  4. New render-form tokens are additive.
+//
+// backdrop-blur is drawn by the Skia renderer only; femtovg-wgpu draws the surface without the blur.
+import { Theme, KitGlassLevel } from "tokens.slint";
+
+export enum Material { regular, thick, lite, clear, solid, auto }
+
+export component GlassSurface {
+    // `auto` is `regular` here; widgets map `auto` themselves (liquid-glass §2).
+    in property <Material> material: Material.regular;
+    in property <length> radius: Theme.t.radius.surface;
+    in property <bool> elevated: true;
+
+    private property <KitGlassLevel> level:
+        root.material == Material.thick ? Theme.t.glass.thick :
+        root.material == Material.lite ? Theme.t.glass.lite :
+        root.material == Material.clear ? Theme.t.glass.clear :
+        root.material == Material.solid ? Theme.t.glass.solid :
+        Theme.t.glass.regular;
+
+    Rectangle {
+        background: root.level.tint;
+        border-radius: root.radius;
+        border-width: 1px;
+        border-color: root.level.rim.inner;
+        backdrop-blur: root.level.blur;
+        drop-shadow-color: root.elevated ? root.level.shadow.color : transparent;
+        drop-shadow-blur: root.elevated ? root.level.shadow.blur : 0px;
+        drop-shadow-offset-y: root.elevated ? root.level.shadow.offset-y : 0px;
+        drop-shadow-spread: root.elevated ? root.level.shadow.spread : 0px;
+    }
+
+    @children
+}

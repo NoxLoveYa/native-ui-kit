@@ -1,0 +1,14 @@
+// App tokens of the test probe (the same pattern an app uses, see the theming guide).
+@rust-attr(derive(nuk::__private::serde::Deserialize))
+@rust-attr(serde(crate = "nuk::__private::serde", rename_all = "kebab-case", deny_unknown_fields))
+export struct AppTokens { meter-green: color, meter-amber: color, meter-red: color, label: string, gap: length }
+
+export global AppTheme {
+    in property <AppTokens> t: {
+        meter-green: #36d145,
+        meter-amber: #ffb84d,
+        meter-red: #ff5c6c,
+        label: "dark",
+        gap: 8px,
+    };
+}

@@ -1,0 +1,297 @@
+// Design tokens. The ONLY file every kit widget imports. Values: resolved Liquid Dark (the live preview shows it).
+// Do not edit field names without the same change in nuk::theme::SlintKit (the parity test enforces it).
+//
+// Every struct derives serde::Deserialize through @rust-attr, so the struct Slint generates in the app crate
+// deserializes straight from the JSON that nuk builds. Field names are matched by name, never by position.
+
+@rust-attr(derive(nuk::__private::serde::Deserialize))
+@rust-attr(serde(crate = "nuk::__private::serde", rename_all = "kebab-case", deny_unknown_fields))
+export struct KitShadow { color: color, blur: length, offset-y: length, spread: length }
+
+@rust-attr(derive(nuk::__private::serde::Deserialize))
+@rust-attr(serde(crate = "nuk::__private::serde", rename_all = "kebab-case", deny_unknown_fields))
+export struct KitRim { width: length, inner: color, mid: color, end: color, outer: color }
+
+// `angle` and `spread` are float degrees, not `angle`, to keep serde plain: write `<level>.specular.angle * 1deg`.
+@rust-attr(derive(nuk::__private::serde::Deserialize))
+@rust-attr(serde(crate = "nuk::__private::serde", rename_all = "kebab-case", deny_unknown_fields))
+export struct KitSpecular { intensity: float, angle: float, spread: float, back: float, color: color }
+
+@rust-attr(derive(nuk::__private::serde::Deserialize))
+@rust-attr(serde(crate = "nuk::__private::serde", rename_all = "kebab-case", deny_unknown_fields))
+export struct KitGlassLevel { blur: length, tint: color, sheen: float, rim: KitRim, specular: KitSpecular, shadow: KitShadow, glow: KitShadow }
+
+@rust-attr(derive(nuk::__private::serde::Deserialize))
+@rust-attr(serde(crate = "nuk::__private::serde", rename_all = "kebab-case", deny_unknown_fields))
+export struct KitGlass { noise: float, scrim: color, regular: KitGlassLevel, thick: KitGlassLevel, lite: KitGlassLevel, clear: KitGlassLevel, solid: KitGlassLevel }
+
+@rust-attr(derive(nuk::__private::serde::Deserialize))
+@rust-attr(serde(crate = "nuk::__private::serde", rename_all = "kebab-case", deny_unknown_fields))
+export struct KitRadius { control: length, surface: length, inner: length, pill: bool }
+
+@rust-attr(derive(nuk::__private::serde::Deserialize))
+@rust-attr(serde(crate = "nuk::__private::serde", rename_all = "kebab-case", deny_unknown_fields))
+export struct KitSpace { xxs: length, xs: length, s: length, m: length, l: length, xl: length, xxl: length }
+
+@rust-attr(derive(nuk::__private::serde::Deserialize))
+@rust-attr(serde(crate = "nuk::__private::serde", rename_all = "kebab-case", deny_unknown_fields))
+export struct KitSize { control: length, control-small: length, row: length, titlebar: length, caption-button: length, icon: length, icon-small: length }
+
+@rust-attr(derive(nuk::__private::serde::Deserialize))
+@rust-attr(serde(crate = "nuk::__private::serde", rename_all = "kebab-case", deny_unknown_fields))
+export struct KitFont {
+    family: string,
+    caption: length, small: length, body: length, title: length, display: length,
+    weight-regular: int, weight-medium: int, weight-semibold: int,
+    label-tracking: length,
+}
+
+@rust-attr(derive(nuk::__private::serde::Deserialize))
+@rust-attr(serde(crate = "nuk::__private::serde", rename_all = "kebab-case", deny_unknown_fields))
+export struct KitMotion { fast: duration, normal: duration, slow: duration }
+
+@rust-attr(derive(nuk::__private::serde::Deserialize))
+@rust-attr(serde(crate = "nuk::__private::serde", rename_all = "kebab-case", deny_unknown_fields))
+export struct KitFocusRing { width: length, offset: length }
+
+@rust-attr(derive(nuk::__private::serde::Deserialize))
+@rust-attr(serde(crate = "nuk::__private::serde", rename_all = "kebab-case", deny_unknown_fields))
+export struct KitTokens {
+    bg: color, surface: color, line: color, line-strong: color,
+    text: color, dim: color, faint: color, text-on-glass: color, dim-on-glass: color,
+    accent: color, accent-soft: color, on-accent: color, danger: color, warn: color, focus: color,
+    fill-hover: color, fill-pressed: color, scrollbar-thumb: color, scrollbar-thumb-hover: color,
+    radius: KitRadius, space: KitSpace, size: KitSize, font: KitFont, motion: KitMotion,
+    focus-ring: KitFocusRing, glass: KitGlass,
+}
+
+export global Theme {
+    // Default = resolved liquid-dark.json, written out in full. Regenerate with
+    //   cargo test -p nuk -- --ignored print_tokens_slint_default --nocapture
+    // The parity test P1 fails when this literal and liquid-dark.json differ.
+    in property <KitTokens> t: {
+        accent: #2ee6d6ff,
+        accent-soft: #2ee6d61f,
+        bg: #0b0e1266,
+        danger: #ff5c6cff,
+        dim: #8a94a3ff,
+        dim-on-glass: #b8c0ccff,
+        faint: #636e7eff,
+        fill-hover: #ffffff0f,
+        fill-pressed: #ffffff1a,
+        focus: #2ee6d6ff,
+        focus-ring: {
+            offset: 2px,
+            width: 2px,
+        },
+        font: {
+            body: 13px,
+            caption: 10px,
+            display: 20px,
+            family: "Segoe UI Variable Text",
+            label-tracking: 1.1px,
+            small: 11px,
+            title: 15px,
+            weight-medium: 500,
+            weight-regular: 400,
+            weight-semibold: 600,
+        },
+        glass: {
+            clear: {
+                blur: 1px,
+                glow: {
+                    blur: 0px,
+                    color: #00000000,
+                    offset-y: 0px,
+                    spread: 0px,
+                },
+                rim: {
+                    end: #ffffff00,
+                    inner: #ffffff40,
+                    mid: #ffffff14,
+                    outer: #00000059,
+                    width: 1.5px,
+                },
+                shadow: {
+                    blur: 24px,
+                    color: #00000073,
+                    offset-y: 8px,
+                    spread: 0px,
+                },
+                sheen: 0.08,
+                specular: {
+                    angle: 315,
+                    back: 0.4,
+                    color: #ffffffff,
+                    intensity: 0.35,
+                    spread: 50,
+                },
+                tint: #0a0d121f,
+            },
+            lite: {
+                blur: 0px,
+                glow: {
+                    blur: 0px,
+                    color: #00000000,
+                    offset-y: 0px,
+                    spread: 0px,
+                },
+                rim: {
+                    end: #ffffff00,
+                    inner: #ffffff40,
+                    mid: #ffffff14,
+                    outer: #00000059,
+                    width: 1.5px,
+                },
+                shadow: {
+                    blur: 24px,
+                    color: #00000073,
+                    offset-y: 8px,
+                    spread: 0px,
+                },
+                sheen: 0.04,
+                specular: {
+                    angle: 315,
+                    back: 0.4,
+                    color: #ffffffff,
+                    intensity: 0.35,
+                    spread: 50,
+                },
+                tint: #ffffff0a,
+            },
+            noise: 0.02,
+            regular: {
+                blur: 8px,
+                glow: {
+                    blur: 0px,
+                    color: #00000000,
+                    offset-y: 0px,
+                    spread: 0px,
+                },
+                rim: {
+                    end: #ffffff00,
+                    inner: #ffffff40,
+                    mid: #ffffff14,
+                    outer: #00000059,
+                    width: 1.5px,
+                },
+                shadow: {
+                    blur: 24px,
+                    color: #00000073,
+                    offset-y: 8px,
+                    spread: 0px,
+                },
+                sheen: 0.05,
+                specular: {
+                    angle: 315,
+                    back: 0.4,
+                    color: #ffffffff,
+                    intensity: 0.35,
+                    spread: 50,
+                },
+                tint: #121821c7,
+            },
+            scrim: #00000073,
+            solid: {
+                blur: 0px,
+                glow: {
+                    blur: 0px,
+                    color: #00000000,
+                    offset-y: 0px,
+                    spread: 0px,
+                },
+                rim: {
+                    end: #ffffff00,
+                    inner: #ffffff40,
+                    mid: #ffffff14,
+                    outer: #00000059,
+                    width: 1.5px,
+                },
+                shadow: {
+                    blur: 24px,
+                    color: #00000073,
+                    offset-y: 8px,
+                    spread: 0px,
+                },
+                sheen: 0,
+                specular: {
+                    angle: 315,
+                    back: 0.4,
+                    color: #ffffffff,
+                    intensity: 0.35,
+                    spread: 50,
+                },
+                tint: #161b22ff,
+            },
+            thick: {
+                blur: 12px,
+                glow: {
+                    blur: 0px,
+                    color: #00000000,
+                    offset-y: 0px,
+                    spread: 0px,
+                },
+                rim: {
+                    end: #ffffff00,
+                    inner: #ffffff40,
+                    mid: #ffffff14,
+                    outer: #00000059,
+                    width: 1.5px,
+                },
+                shadow: {
+                    blur: 24px,
+                    color: #00000073,
+                    offset-y: 8px,
+                    spread: 0px,
+                },
+                sheen: 0.04,
+                specular: {
+                    angle: 315,
+                    back: 0.4,
+                    color: #ffffffff,
+                    intensity: 0.35,
+                    spread: 50,
+                },
+                tint: #121821d9,
+            },
+        },
+        line: #ffffff14,
+        line-strong: #ffffff24,
+        motion: {
+            fast: 120ms,
+            normal: 150ms,
+            slow: 300ms,
+        },
+        on-accent: #041311ff,
+        radius: {
+            control: 10px,
+            inner: 6px,
+            pill: true,
+            surface: 14px,
+        },
+        scrollbar-thumb: #ffffff1f,
+        scrollbar-thumb-hover: #ffffff38,
+        size: {
+            caption-button: 46px,
+            control: 32px,
+            control-small: 28px,
+            icon: 16px,
+            icon-small: 12px,
+            row: 32px,
+            titlebar: 44px,
+        },
+        space: {
+            l: 16px,
+            m: 12px,
+            s: 8px,
+            xl: 20px,
+            xs: 4px,
+            xxl: 28px,
+            xxs: 2px,
+        },
+        surface: #ffffff08,
+        text: #eceff3ff,
+        text-on-glass: #eef1f5ff,
+        warn: #ffb84dff,
+    };
+}
