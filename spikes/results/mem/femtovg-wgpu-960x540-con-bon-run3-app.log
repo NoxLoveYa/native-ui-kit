@@ -1,0 +1,39 @@
+MEM    0.00s start                        private     2.1 MB  working set     9.5 MB
+MEM    0.18s after-select                 private    29.0 MB  working set    28.3 MB
+MEM    0.36s after-App::new               private    34.9 MB  working set    29.2 MB
+MEM    0.39s after-source-start           private    40.0 MB  working set    34.9 MB
+MEM    0.42s after-show                   private    40.0 MB  working set    35.0 MB
+MEM    0.64s rendering-setup              private   144.2 MB  working set    91.4 MB
+MEM    0.67s after-Gpu::new               private   144.5 MB  working set    92.1 MB
+RESULT setup-ok wgpu device+queue received; pipeline built in 44.6 ms
+RESULT import-ok Image::try_from(wgpu::Texture) succeeded (Rgba8Unorm 960x540)
+MEM    0.71s first-frame                  private   148.8 MB  working set    97.0 MB
+colour before white: got ( 255.0, 255.0, 255.0) ref (255,255,255) max|d|=0.0
+colour before red  : got ( 200.0,  60.0,  40.0) ref (200, 60, 40) max|d|=0.0
+colour before green: got (  30.0, 159.0,  89.0) ref ( 30,160, 90) max|d|=1.0
+colour before blue : got (  59.0,  89.0, 230.0) ref ( 60, 90,230) max|d|=1.0
+colour after  white: got ( 255.0, 255.0, 255.0) ref (255,255,255) max|d|=0.0
+colour after  red  : got (   0.0, 117.0, 137.0) ref (  0,117,137) max|d|=0.0
+colour after  green: got ( 224.0,  94.0, 165.0) ref (224, 94,165) max|d|=0.0
+colour after  blue : got ( 127.0,  97.0,   0.0) ref (127, 97,  0) max|d|=0.0
+colour check: PASS (all within +-2)
+POPOVER 616 72 320 240 scale 1
+VM t=8s: committed private 155.3 MB, image 312.8 MB, mapped 30.4 MB
+VM t=8s: private committed by region size: <64K 0.9  <1M 3.2  <4M 6.0  <16M 28.1  >=16M 117.1 (MB)
+VM t=8s: largest private regions (MB@base): 30.6@1f7de3f0000 26.2@1f820fd0000 22.4@1f81efd0000 22.0@1f81d8bc000 16.0@1f7e1420000 8.9@1f81cfd0000 8.0@1f822fd0000 5.9@1f7dd3d0000 5.2@1f7dce90000 4.0@1f7dc990000 2.0@1f7dc550000 1.0@1f7da4d0000 1.0@1f7dc450000 0.3@1f780000000
+MEM   85.42s exit                         private   192.1 MB  working set   118.0 MB
+VM exit: committed private 155.7 MB, image 312.8 MB, mapped 30.4 MB
+VM exit: private committed by region size: <64K 0.8  <1M 3.2  <4M 6.0  <16M 28.3  >=16M 117.4 (MB)
+VM exit: largest private regions (MB@base): 30.6@1f7de3f0000 26.2@1f820fd0000 22.4@1f81efd0000 22.3@1f81d8bc000 16.0@1f7e1420000 8.9@1f81cfd0000 8.0@1f822fd0000 6.1@1f7dd3d0000 5.2@1f7dce90000 4.0@1f7dc990000 2.0@1f7dc550000 1.0@1f7da4d0000 1.0@1f7dc450000 0.3@1f780000000
+---- summary: renderer femtovg-wgpu, 960x540, compare true, blur true, scale 1, ran 85.0s
+rows total 5377  after warm-up 4762  new-frame rows 4482  extra redraws 280
+frames 617..5098: shown 4482 of 4482 (100.00% shown, 0 dropped = 0.00%)  decode mismatches 0
+ui busy (before..after)      median   2.336  p95   2.991  p99   3.620  max   7.112  (ms)
+  upload+submit (before..up) median   0.201  p95   0.290  p99   0.391  max   1.617  (ms)
+    write_texture x4 only    median   0.115  p95   0.161  p99   0.218  max   1.411  (ms)
+latency (arrive..after)      median   3.687  p95   4.631  p99   5.665  max   8.975  (ms)
+  wake (arrive..before)      median   1.324  p95   1.821  p99   2.176  max   3.270  (ms)
+after-render interval        median  16.669  p95  17.706  p99  18.238  max  21.212  (ms)
+producer: 5101 frames, mean render 0.031 ms, late(>2ms) 0, worst lateness 0.70 ms
+memory at start: private 40.0 MB, working set 35.0 MB; at exit: private 192.1 MB, working set 118.0 MB (source ring 4.4 MB included)
+wrote <repo>\spikes\results\mem\femtovg-wgpu-960x540-con-bon-run3-frames.csv

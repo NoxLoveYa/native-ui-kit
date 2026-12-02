@@ -1,0 +1,15 @@
+MEM    0.00s start                        private     2.4 MB  working set    10.5 MB
+MEM    0.22s after-select                 private    29.7 MB  working set    31.1 MB
+MEM    0.24s after-App::new               private    29.7 MB  working set    32.0 MB
+MEM    0.28s after-source-start           private    30.5 MB  working set    32.0 MB
+MEM    0.31s after-show                   private    30.5 MB  working set    32.1 MB
+VM t=8s: committed private 178.4 MB, image 316.6 MB, mapped 30.4 MB
+VM t=8s: private committed by region size: <64K 0.9  <1M 4.3  <4M 11.0  <16M 17.3  >=16M 144.9 (MB)
+VM t=8s: largest private regions (MB@base): 32.0@14bd1d60000 32.0@14bd3d60000 32.0@14c0ea10000 30.6@14bced60000 18.4@14c10a10000 10.5@14c12a10000 6.8@14c14a10000 4.0@14bce3d0000 3.8@14bd6561000 2.0@14bcdf90000 1.2@14c150d6000 1.0@14bcbe30000 1.0@14bcda80000 0.6@14bd64d2000
+MEM   85.31s exit                         private   214.8 MB  working set     4.4 MB
+VM exit: committed private 178.3 MB, image 316.6 MB, mapped 30.4 MB
+VM exit: private committed by region size: <64K 0.7  <1M 4.3  <4M 11.0  <16M 17.3  >=16M 144.9 (MB)
+VM exit: largest private regions (MB@base): 32.0@14bd1d60000 32.0@14bd3d60000 32.0@14c0ea10000 30.6@14bced60000 18.4@14c10a10000 10.5@14c12a10000 6.8@14c14a10000 4.0@14bce3d0000 3.8@14bd6561000 2.0@14bcdf90000 1.2@14c150d6000 1.0@14bcbe30000 1.0@14bcda80000 0.6@14bd64d2000
+---- summary: renderer skia, 1920x1080, compare true, blur true, scale 1, ran 85.0s
+no rowsmemory at start: private 30.5 MB, working set 32.1 MB; at exit: private 214.8 MB, working set 4.4 MB (source ring 0.0 MB included)
+wrote <repo>\spikes\results\mem\skia-empty-run3-frames.csv

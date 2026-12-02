@@ -1,0 +1,39 @@
+MEM    0.00s start                        private     2.4 MB  working set    10.5 MB
+MEM    0.31s after-select                 private    31.7 MB  working set    31.2 MB
+MEM    0.34s after-App::new               private    31.7 MB  working set    32.1 MB
+MEM    0.38s after-source-start           private    54.9 MB  working set    53.9 MB
+MEM    0.40s after-show                   private    54.9 MB  working set    54.0 MB
+MEM    0.93s rendering-setup              private   159.7 MB  working set   105.8 MB
+MEM    0.98s after-Gpu::new               private   176.3 MB  working set   107.0 MB
+RESULT setup-ok wgpu device+queue received; pipeline built in 44.4 ms
+RESULT import-ok Image::try_from(wgpu::Texture) succeeded (Rgba8Unorm 1920x1080)
+MEM    1.06s first-frame                  private   190.6 MB  working set   112.3 MB
+colour before white: got ( 255.0, 255.0, 255.0) ref (255,255,255) max|d|=0.0
+colour before red  : got ( 200.0,  60.0,  40.0) ref (200, 60, 40) max|d|=0.0
+colour before green: got (  30.0, 159.0,  89.0) ref ( 30,160, 90) max|d|=1.0
+colour before blue : got (  59.0,  89.0, 230.0) ref ( 60, 90,230) max|d|=1.0
+colour after  white: got ( 255.0, 255.0, 255.0) ref (255,255,255) max|d|=0.0
+colour after  red  : got (   0.0, 117.0, 137.0) ref (  0,117,137) max|d|=0.0
+colour after  green: got ( 224.0,  94.0, 165.0) ref (224, 94,165) max|d|=0.0
+colour after  blue : got ( 127.0,  97.0,   0.0) ref (127, 97,  0) max|d|=0.0
+colour check: PASS (all within +-2)
+POPOVER 1576 72 320 240 scale 1
+VM t=8s: committed private 229.8 MB, image 316.6 MB, mapped 30.4 MB
+VM t=8s: private committed by region size: <64K 0.9  <1M 4.2  <4M 23.2  <16M 27.7  >=16M 173.9 (MB)
+VM t=8s: largest private regions (MB@base): 32.0@2ba54470000 32.0@2ba56470000 30.6@2ba504f0000 26.7@2ba920a0000 18.4@2ba900a0000 18.3@2ba8eabc000 16.0@2ba52380000 8.0@2ba940a0000 7.9@2ba8e2d6000 7.0@2ba4edc0000 4.9@2ba4f563000 4.0@2ba4da60000 2.2@2ba8e0a0000 2.0@2ba4d620000
+MEM  145.41s exit                         private   266.6 MB  working set    36.6 MB
+VM exit: committed private 229.9 MB, image 316.6 MB, mapped 30.4 MB
+VM exit: private committed by region size: <64K 0.7  <1M 4.1  <4M 23.2  <16M 27.7  >=16M 174.2 (MB)
+VM exit: largest private regions (MB@base): 32.0@2ba54470000 32.0@2ba56470000 30.6@2ba504f0000 26.8@2ba920a0000 18.5@2ba8eabc000 18.4@2ba900a0000 16.0@2ba52380000 8.0@2ba940a0000 7.9@2ba8e2d6000 7.0@2ba4edc0000 4.9@2ba4f563000 4.0@2ba4da60000 2.2@2ba8e0a0000 2.0@2ba4d620000
+---- summary: renderer skia, 1920x1080, compare true, blur false, scale 1, ran 145.0s
+rows total 8866  after warm-up 8251  new-frame rows 7790  extra redraws 461
+frames 639..8698: shown 7790 of 8060 (96.65% shown, 270 dropped = 3.35%)  decode mismatches 0
+ui busy (before..after)      median   2.858  p95   7.785  p99  19.406  max 105.609  (ms)
+  upload+submit (before..up) median   2.680  p95   7.089  p99  18.689  max 105.184  (ms)
+    write_texture x4 only    median   2.549  p95   6.517  p99  15.057  max  59.690  (ms)
+latency (arrive..after)      median   3.785  p95  14.203  p99  28.572  max 111.975  (ms)
+  wake (arrive..before)      median   0.491  p95   4.858  p99  13.043  max  16.736  (ms)
+after-render interval        median  16.689  p95  20.085  p99  39.662  max 149.063  (ms)
+producer: 8701 frames, mean render 0.245 ms, late(>2ms) 0, worst lateness 1.41 ms
+memory at start: private 54.9 MB, working set 54.0 MB; at exit: private 266.6 MB, working set 36.6 MB (source ring 17.8 MB included)
+wrote <repo>\spikes\results\matrix\skia-con-boff-run2-frames.csv

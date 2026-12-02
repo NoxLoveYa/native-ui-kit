@@ -1,0 +1,33 @@
+MEM    0.00s start                        private     2.4 MB  working set    10.5 MB
+MEM    0.70s after-select                 private    31.1 MB  working set    31.1 MB
+MEM    0.73s after-App::new               private    31.1 MB  working set    32.0 MB
+MEM    0.78s after-source-start           private    53.7 MB  working set    53.8 MB
+MEM    0.81s after-show                   private    53.8 MB  working set    53.9 MB
+MEM    1.29s rendering-setup              private   160.3 MB  working set   106.0 MB
+MEM    1.34s after-Gpu::new               private   202.9 MB  working set   107.1 MB
+RESULT setup-ok wgpu device+queue received; pipeline built in 55.5 ms
+RESULT import-ok Image::try_from(wgpu::Texture) succeeded (Rgba8Unorm 1920x1080)
+MEM    1.42s first-frame                  private   206.7 MB  working set   111.8 MB
+colour before white: got ( 255.0, 255.0, 255.0) ref (255,255,255) max|d|=0.0
+colour before red  : got ( 200.0,  60.0,  40.0) ref (200, 60, 40) max|d|=0.0
+colour before green: got (  30.0, 159.0,  89.0) ref ( 30,160, 90) max|d|=1.0
+colour before blue : got (  59.0,  89.0, 230.0) ref ( 60, 90,230) max|d|=1.0
+colour after  white: got ( 255.0, 255.0, 255.0) ref (255,255,255) max|d|=0.0
+colour after  red  : got (   0.0, 117.0, 137.0) ref (  0,117,137) max|d|=0.0
+colour after  green: got ( 224.0,  94.0, 165.0) ref (224, 94,165) max|d|=0.0
+colour after  blue : got ( 127.0,  97.0,   0.0) ref (127, 97,  0) max|d|=0.0
+colour check: PASS (all within +-2)
+POPOVER 1576 72 320 240 scale 1
+MEM   50.81s exit                         private   292.6 MB  working set   140.3 MB
+---- summary: renderer skia, 1920x1080, compare true, blur true, scale 1, ran 50.0s
+rows total 3148  after warm-up 2834  new-frame rows 2663  extra redraws 171
+frames 336..2998: shown 2663 of 2663 (100.00% shown, 0 dropped = 0.00%)  decode mismatches 0
+ui busy (before..after)      median   0.910  p95   1.202  p99   1.664  max   2.352  (ms)
+  upload+submit (before..up) median   0.567  p95   0.761  p99   1.009  max   1.570  (ms)
+    write_texture x4 only    median   0.438  p95   0.579  p99   0.785  max   1.277  (ms)
+latency (arrive..after)      median   1.292  p95   1.892  p99   2.886  max   4.623  (ms)
+  wake (arrive..before)      median   0.362  p95   0.778  p99   1.433  max   3.380  (ms)
+after-render interval        median  16.673  p95  17.324  p99  18.167  max  23.656  (ms)
+producer: 3000 frames, mean render 0.246 ms, late(>2ms) 6, worst lateness 6.84 ms
+memory at start: private 53.8 MB, working set 54.0 MB; at exit: private 292.6 MB, working set 140.3 MB (source ring 17.8 MB included)
+wrote <repo>\spikes\results\ring-test\skia-staging-ring3-run1-frames.csv

@@ -1,0 +1,7 @@
+target/
+spikes/common/measure/bin/
+
+# raw per-frame spike data (kept on disk, too big for git)
+spikes/results/**/*frames*.csv
+spikes/results/discarded/
+__pycache__/

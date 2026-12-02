@@ -1,0 +1,33 @@
+MEM    0.00s start                        private     2.1 MB  working set    10.2 MB
+MEM    0.29s after-select                 private    28.5 MB  working set    28.9 MB
+MEM    0.51s after-App::new               private    35.8 MB  working set    29.8 MB
+MEM    0.55s after-source-start           private    55.3 MB  working set    51.5 MB
+MEM    0.59s after-show                   private    55.3 MB  working set    51.6 MB
+MEM    0.88s rendering-setup              private   161.6 MB  working set   108.2 MB
+MEM    0.94s after-Gpu::new               private   202.1 MB  working set   109.1 MB
+RESULT setup-ok wgpu device+queue received; pipeline built in 54.9 ms
+RESULT import-ok Image::try_from(wgpu::Texture) succeeded (Rgba8Unorm 1920x1080)
+MEM    1.02s first-frame                  private   205.9 MB  working set   113.5 MB
+colour before white: got ( 255.0, 255.0, 255.0) ref (255,255,255) max|d|=0.0
+colour before red  : got ( 200.0,  60.0,  40.0) ref (200, 60, 40) max|d|=0.0
+colour before green: got (  30.0, 159.0,  89.0) ref ( 30,160, 90) max|d|=1.0
+colour before blue : got (  59.0,  89.0, 230.0) ref ( 60, 90,230) max|d|=1.0
+colour after  white: got ( 255.0, 255.0, 255.0) ref (255,255,255) max|d|=0.0
+colour after  red  : got (   0.0, 117.0, 137.0) ref (  0,117,137) max|d|=0.0
+colour after  green: got ( 224.0,  94.0, 165.0) ref (224, 94,165) max|d|=0.0
+colour after  blue : got ( 127.0,  97.0,   0.0) ref (127, 97,  0) max|d|=0.0
+colour check: PASS (all within +-2)
+POPOVER 1576 72 320 240 scale 1
+MEM   50.59s exit                         private   256.6 MB  working set   136.5 MB
+---- summary: renderer femtovg-wgpu, 1920x1080, compare true, blur true, scale 1, ran 50.0s
+rows total 3136  after warm-up 2844  new-frame rows 2675  extra redraws 169
+frames 325..2999: shown 2675 of 2675 (100.00% shown, 0 dropped = 0.00%)  decode mismatches 0
+ui busy (before..after)      median   1.068  p95   1.464  p99   1.754  max   2.604  (ms)
+  upload+submit (before..up) median   0.547  p95   0.751  p99   0.942  max   1.298  (ms)
+    write_texture x4 only    median   0.427  p95   0.571  p99   0.744  max   0.986  (ms)
+latency (arrive..after)      median   1.460  p95   2.104  p99   2.860  max   4.639  (ms)
+  wake (arrive..before)      median   0.379  p95   0.677  p99   1.217  max   3.449  (ms)
+after-render interval        median  16.670  p95  17.332  p99  17.958  max  20.299  (ms)
+producer: 3027 frames, mean render 0.227 ms, late(>2ms) 0, worst lateness 1.09 ms
+memory at start: private 55.3 MB, working set 51.7 MB; at exit: private 256.6 MB, working set 136.5 MB (source ring 17.8 MB included)
+wrote <repo>\spikes\results\ring-test\femtovg-wgpu-staging-ring3-run1-frames.csv
