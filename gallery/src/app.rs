@@ -11,7 +11,7 @@ use nuk::theme::{Mode, Origin, Severity, ThemeEvent, ThemeId, ThemeInfo, ThemeSt
 use nuk_shell::autostart::Autostart;
 use nuk_shell::chrome::{Chrome, ChromeOptions};
 use serde_json::{Value, json};
-use slint::{CloseRequestResponse, ComponentHandle, ModelRc, PhysicalPosition, PhysicalSize, VecModel, Weak};
+use slint::{CloseRequestResponse, ComponentHandle, Model, ModelRc, PhysicalPosition, PhysicalSize, VecModel, Weak};
 use std::cell::{Cell, RefCell};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -277,19 +277,24 @@ impl App {
     }
 
     fn select(&self, id: &str) {
-        match id.parse::<ThemeId>() {
-            Ok(id) => {
-                if let Err(e) = self.store.select(&id) {
-                    self.log("select-failed", json!({ "id": id.to_string(), "error": e.to_string() }));
-                    self.set_status(format!("cannot select {id}: {e}"));
-                }
-            }
-            Err(e) => self.set_status(e.to_string()),
-        }
+        let _ = self.try_select(id);
+    }
+
+    /// Select a theme; the error text is also the status line.
+    pub(crate) fn try_select(&self, id: &str) -> Result<(), String> {
+        let id = id.parse::<ThemeId>().map_err(|e| {
+            self.set_status(e.to_string());
+            e.to_string()
+        })?;
+        self.store.select(&id).map_err(|e| {
+            self.log("select-failed", json!({ "id": id.to_string(), "error": e.to_string() }));
+            self.set_status(format!("cannot select {id}: {e}"));
+            e.to_string()
+        })
     }
 
     /// A click on a row of the theme list: show its diagnostics, and select it when it is usable.
-    fn inspect(&self, id: &str) {
+    pub(crate) fn inspect(&self, id: &str) {
         let Ok(id) = id.parse::<ThemeId>() else { return };
         *self.inspected.borrow_mut() = Some(id.clone());
         let broken = self.store.themes().iter().any(|t| t.id == id && matches!(t.status, ThemeStatus::Broken(_)));
@@ -299,11 +304,57 @@ impl App {
         self.refresh_lists();
     }
 
-    fn reload(&self) {
+    /// Rescan the theme folder. Returns the time the store took, in ms.
+    pub(crate) fn reload(&self) -> f64 {
         let t0 = std::time::Instant::now();
         self.store.reload();
-        self.log("reload", json!({ "ms": ms(t0.elapsed()) }));
+        let took = ms(t0.elapsed());
+        self.log("reload", json!({ "ms": took }));
         self.start_watch();
+        took
+    }
+
+    /// The page of the main window.
+    pub(crate) fn page(&self) -> String {
+        self.main_window().map(|ui| ui.global::<Gallery>().get_page().to_string()).unwrap_or_default()
+    }
+
+    /// The apply time shown in the footer, in ms.
+    pub(crate) fn last_apply_ms(&self) -> Option<f64> {
+        self.last_apply.get().map(ms)
+    }
+
+    /// The `path` of every row of the diagnostics list the windows show now.
+    pub(crate) fn shown_diagnostic_paths(&self) -> Vec<String> {
+        self.diagnostics.iter().map(|d| d.path.to_string()).collect()
+    }
+
+    /// The theme whose diagnostics the Themes page shows.
+    pub(crate) fn inspected_id(&self) -> ThemeId {
+        self.inspected.borrow().clone().unwrap_or_else(|| self.store.selected())
+    }
+
+    /// Switch "Start with Windows" like the Shell page does. Returns what Windows reports afterwards.
+    pub(crate) fn set_autostart_enabled(&self, on: bool) -> Result<bool, String> {
+        let Some(a) = self.autostart.as_ref() else {
+            self.set_status("autostart is not available".into());
+            return Err("autostart is not available".into());
+        };
+        match a.set_enabled(on) {
+            Ok(()) => {
+                // What Windows reports now: Task Manager can have switched the entry off.
+                let now = a.is_enabled().unwrap_or(on);
+                self.set_autostart(now);
+                self.log("autostart", json!({ "value": AUTOSTART_VALUE, "enabled": now }));
+                self.set_status(format!("autostart {} (HKCU Run value \"{AUTOSTART_VALUE}\")", if now { "on" } else { "off" }));
+                Ok(now)
+            }
+            Err(e) => {
+                self.set_autostart(a.is_enabled().unwrap_or(false));
+                self.set_status(format!("autostart failed: {e}"));
+                Err(e.to_string())
+            }
+        }
     }
 
     /// Start (or restart) the folder watcher: a deleted folder ends a watch, and `reload` recreates the folder.
@@ -333,16 +384,40 @@ impl App {
 
     // -- compare mode -----------------------------------------------------------------------
 
+    pub(crate) fn compare_open(&self) -> bool {
+        self.main_window().is_some_and(|m| m.global::<Gallery>().get_compare_open())
+    }
+
     fn toggle_compare(self: &Rc<Self>) {
-        let open = self.main_window().is_some_and(|m| m.global::<Gallery>().get_compare_open());
-        if open {
+        let _ = self.set_compare(!self.compare_open());
+    }
+
+    /// Open or close the compare window (a no-op when it is already so).
+    pub(crate) fn set_compare(self: &Rc<Self>, on: bool) -> Result<(), String> {
+        if self.compare_open() == on {
+            return Ok(());
+        }
+        if on {
+            self.open_compare().map_err(|e| {
+                self.set_status(format!("cannot open the compare window: {e}"));
+                e.to_string()
+            })
+        } else {
             if let Some(w) = self.compare.borrow().as_ref() {
                 let _ = w.hide();
             }
             self.set_compare_open(false);
-        } else if let Err(e) = self.open_compare() {
-            self.set_status(format!("cannot open the compare window: {e}"));
+            Ok(())
         }
+    }
+
+    /// The native handle of every visible gallery window: `(hwnd, is the compare window)`.
+    pub(crate) fn window_handles(&self) -> Vec<(isize, bool)> {
+        self.live_windows()
+            .into_iter()
+            .filter(|(ui, _)| ui.window().is_visible())
+            .filter_map(|(ui, fixed)| quiet::hwnd_value(ui.window()).map(|h| (h, fixed.is_some())))
+            .collect()
     }
 
     fn set_compare_open(&self, on: bool) {

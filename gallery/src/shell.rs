@@ -1,6 +1,6 @@
 //! The Shell page: wires its buttons and switches to `nuk-shell` (dialogs, autostart, close-to-tray).
 
-use crate::app::{App, AUTOSTART_VALUE};
+use crate::app::App;
 use crate::ui::{Gallery, GalleryWindow};
 use nuk_shell::dialogs::{self, FileOptions, MessageButtons, MessageKind};
 use serde_json::json;
@@ -74,23 +74,8 @@ pub(crate) fn wire(app: &Rc<App>, ui: &GalleryWindow) {
     g.on_autostart_toggled({
         let app = Rc::downgrade(app);
         move |on| {
-            let Some(app) = app.upgrade() else { return };
-            let Some(a) = app.autostart.as_ref() else {
-                app.set_status("autostart is not available".into());
-                return;
-            };
-            match a.set_enabled(on) {
-                Ok(()) => {
-                    // What Windows reports now: Task Manager can have switched the entry off.
-                    let now = a.is_enabled().unwrap_or(on);
-                    app.set_autostart(now);
-                    app.log("autostart", json!({ "value": AUTOSTART_VALUE, "enabled": now }));
-                    app.set_status(format!("autostart {} (HKCU Run value \"{AUTOSTART_VALUE}\")", if now { "on" } else { "off" }));
-                }
-                Err(e) => {
-                    app.set_autostart(a.is_enabled().unwrap_or(false));
-                    app.set_status(format!("autostart failed: {e}"));
-                }
+            if let Some(app) = app.upgrade() {
+                let _ = app.set_autostart_enabled(on);
             }
         }
     });

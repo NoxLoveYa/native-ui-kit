@@ -3,7 +3,7 @@
 //!
 //! ```text
 //! nuk-gallery [--page <id>] [--theme <id>] [--compare] [--themes-dir <path>]
-//!             [--log <file>] [--app-id <id>] [--pos x,y] [--size w,h] [--quiet]
+//!             [--log <file>] [--app-id <id>] [--pos x,y] [--size w,h] [--quiet] [--control stdin]
 //! ```
 //!
 //! - `--page`: `themes`, `tokens`, `glass`, `shell` or `widgets`.
@@ -20,10 +20,15 @@
 //!   z-order. A second launch and the tray only write a log line; there is no tray icon; the file dialogs and the
 //!   "open folder" button are off. See `src/quiet.rs`.
 //!
+//! - `--control stdin` (only with `--quiet`): the test channel. One command per line on stdin, one JSON result line
+//!   per command in the `--log` file. This is how test scripts drive the gallery (never UI Automation). It never calls
+//!   a focus API. See `src/control.rs` for the commands.
+//!
 //! `NUK_GALLERY_QUIT_MS=<ms>` quits after that time (scripted runs).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
+mod control;
 mod pages;
 mod quiet;
 mod shell;
@@ -54,6 +59,8 @@ struct Args {
     theme: Option<String>,
     compare: bool,
     quiet: bool,
+    /// `--control stdin`: the test channel (`control.rs`), honoured only with `--quiet`.
+    control: Option<String>,
     themes_dir: Option<PathBuf>,
     log: Option<PathBuf>,
     pos: Option<(f32, f32)>,
@@ -76,6 +83,7 @@ impl Args {
                 "--theme" => a.theme = it.next(),
                 "--compare" => a.compare = true,
                 "--quiet" | "--no-activate" => a.quiet = true,
+                "--control" => a.control = it.next(),
                 "--themes-dir" => a.themes_dir = it.next().map(PathBuf::from),
                 "--log" => a.log = it.next().map(PathBuf::from),
                 "--app-id" => a.app_id = it.next(),
@@ -223,6 +231,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "shown",
         json!({ "theme": store.selected().to_string(), "page": page, "backdrop": format!("{:?}", store.resolved().backdrop), "quiet": quiet }),
     );
+    match args.control.as_deref() {
+        Some("stdin") if quiet => control::start(&app),
+        Some(other) => app.log("control-refused", json!({ "control": other, "quiet": quiet, "why": "only `--control stdin` together with `--quiet`" })),
+        None => {}
+    }
     slint::run_event_loop_until_quit()?;
     drop(tray);
     Ok(())
@@ -252,6 +265,33 @@ mod tests {
     #[test]
     fn unknown_and_incomplete_arguments_are_ignored() {
         assert_eq!(parse("--nope --pos 1 --page"), Args::default());
+    }
+
+    /// `themes-sample/broken.json` is the data of the manual "3 warnings" check: one unknown key, one number out of
+    /// range (clamped, so it still applies), one bad colour (the base value stays). Spec section 4.5, steps 4 and 5.
+    #[test]
+    fn broken_sample_has_its_three_warnings() {
+        use nuk::theme::{Severity, ThemeStatus};
+        let store = ThemeStore::new(ThemeStoreConfig::new("dev.nuk.gallery-tests").user_dir(UserDir::None).persist(Persist::None)).unwrap();
+        let base = store.kit();
+        let id = store.add_theme_json("broken", include_str!("../themes-sample/broken.json"));
+        assert_eq!(store.themes().iter().find(|t| t.id == id).map(|t| t.status), Some(ThemeStatus::Warnings(3)));
+        let diags = store.diagnostics(&id);
+        let get = |path: &str| diags.iter().find(|d| d.path == path).unwrap_or_else(|| panic!("no diagnostic for {path}: {diags:?}"));
+        assert!(diags.iter().all(|d| d.severity == Severity::Warning));
+        assert!(get("kit.acent").message.contains("unknown key 'kit.acent'"));
+        assert!(get("kit.radius.surface").message.contains("clamped to 32"));
+        assert!(get("kit.accent").message.contains("using the base value"));
+        store.select(&id).unwrap();
+        let kit = store.kit();
+        assert_eq!(kit.radius.surface, 32.0, "out of range: clamped, not dropped");
+        assert_eq!(kit.accent, base.accent, "bad colour: the base value stays");
+    }
+
+    #[test]
+    fn control_argument() {
+        assert_eq!(parse("--quiet --control stdin").control.as_deref(), Some("stdin"));
+        assert_eq!(parse("--quiet").control, None);
     }
 
     #[test]

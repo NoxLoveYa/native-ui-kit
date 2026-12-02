@@ -178,6 +178,11 @@ fn hwnd_of(w: &winit::window::Window) -> Option<HWND> {
     }
 }
 
+/// The native handle of a window (`None` before Slint has created the winit window). Only read, for pictures.
+pub(crate) fn hwnd_value(window: &slint::Window) -> Option<isize> {
+    window.with_winit_window(|w| hwnd_of(w).map(|h| h.0 as isize))?
+}
+
 /// Make sure the window has `WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW` and not `WS_EX_APPWINDOW` (winit sets that one to
 /// force a taskbar button). Returns the style value that is set now.
 fn assert_styles(hwnd: HWND) -> isize {

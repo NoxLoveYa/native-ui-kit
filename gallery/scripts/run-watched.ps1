@@ -2,6 +2,8 @@
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File gallery\scripts\run-watched.ps1 -Script check-themes.ps1
 #
+# -Script is a file name in this folder, or a full path.
+#
 # One run at a time. The watcher starts first (hidden, no window), the check runs, then the watcher is stopped through
 # its stop file and its summary is printed. Exit code: 0 = no foreground or cursor-clip change, 2 = a change (stop all
 # GUI runs and report), 1 = the check itself threw.
@@ -30,7 +32,7 @@ Start-Sleep -Milliseconds 1500    # a few rows before the gallery starts
 
 $code = 0
 try {
-    & (Join-Path $Here $Script)
+    & $(if ([IO.Path]::IsPathRooted($Script)) { $Script } else { Join-Path $Here $Script })
 } catch {
     "run-watched: the check threw: $_"
     $code = 1

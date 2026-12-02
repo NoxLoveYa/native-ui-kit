@@ -2805,6 +2805,7 @@ dependencies = [
  "nuk",
  "nuk-build",
  "nuk-shell",
+ "png",
  "serde_json",
  "slint",
  "windows",
