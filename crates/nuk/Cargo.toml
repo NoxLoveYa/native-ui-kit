@@ -25,6 +25,7 @@ notify = { workspace = true, optional = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
+i-slint-backend-testing = { workspace = true }    # event loop for tests/theme_watch.rs (invoke_from_event_loop)
 
 [lints]
 workspace = true

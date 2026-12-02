@@ -703,35 +703,32 @@ struct Prepared {
 
 /// The resolved user theme folder (creating it and writing `schema.json` is part of the scan).
 #[cfg(feature = "theme-files")]
-#[allow(unused_variables)]
 fn hook_user_dir(cfg: &ThemeStoreConfig) -> Option<PathBuf> {
-    None
+    files::user_dir(cfg)
 }
 
 /// First scan of the user folder, during `ThemeStore::new` (no events yet).
 #[cfg(feature = "theme-files")]
-#[allow(unused_variables)]
 fn hook_initial_scan(cfg: &ThemeStoreConfig) -> Vec<UserFile> {
-    Vec::new()
+    files::user_dir(cfg).map(|d| files::scan_dir(&d)).unwrap_or_default()
 }
 
 /// The persisted selection, when `Persist::KitFile`.
 #[cfg(feature = "theme-files")]
-#[allow(unused_variables)]
 fn hook_read_persisted(cfg: &ThemeStoreConfig) -> Option<ThemeId> {
-    None
+    files::read_persisted(cfg)
 }
 
 /// Persist an explicit `select()`, when `Persist::KitFile`. Atomic write; errors are logged, not returned.
 #[cfg(feature = "theme-files")]
-#[allow(unused_variables)]
-fn hook_write_persisted(cfg: &ThemeStoreConfig, id: &ThemeId) {}
+fn hook_write_persisted(cfg: &ThemeStoreConfig, id: &ThemeId) {
+    files::write_persisted(cfg, id);
+}
 
 /// A fresh scan for `reload()`: the complete current set, or `None` when there is no user folder.
 #[cfg(feature = "theme-files")]
-#[allow(unused_variables)]
 fn hook_rescan(cfg: &ThemeStoreConfig) -> Option<Vec<UserFile>> {
-    None
+    files::user_dir(cfg).map(|d| files::scan_dir(&d))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1085,6 +1082,12 @@ impl ThemeStore {
                 }
             }
             i.rebuild_user();
+            // The selected theme is gone: point at the default before any event goes out, so a listener of
+            // `ListChanged` that reads `kit()` never sees a selection without tokens. The windows are
+            // switched (and `Fallback` is sent) below.
+            if i.find(&selected_id).is_none() {
+                i.selected = i.default_id();
+            }
             (old_ids, old_selected, selected_id)
         };
 
