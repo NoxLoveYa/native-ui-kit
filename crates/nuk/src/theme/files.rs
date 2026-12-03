@@ -189,11 +189,37 @@ pub(crate) fn scan(dir: &Path) -> Vec<UserFile> {
     paths.into_iter().filter_map(|p| load_file(&p).ok()).collect()
 }
 
-/// Folder creation + schema copy + scan, for the first scan and for `reload()`.
+/// A `<name>.json.tmp` that is older than this is a leftover of a write that never finished.
+const STALE_TMP: Duration = Duration::from_secs(60);
+
+/// Remove the `<name>.json.tmp` files of a write that crashed ([`write_atomic`] removes its own on every path but a crash,
+/// and only the one of the theme it writes): the other themes' leftovers would stay forever. A recent one is left, it may
+/// be a write that is going on.
+pub(crate) fn remove_stale_temp_files(dir: &Path) {
+    let Ok(entries) = fs::read_dir(dir) else { return };
+    for e in entries.filter_map(Result::ok) {
+        if !e.file_name().to_string_lossy().to_lowercase().ends_with(".json.tmp") {
+            continue;
+        }
+        let stale = e
+            .metadata()
+            .ok()
+            .filter(fs::Metadata::is_file)
+            .and_then(|m| m.modified().ok())
+            .and_then(|t| t.elapsed().ok())
+            .is_some_and(|age| age > STALE_TMP);
+        if stale {
+            let _ = fs::remove_file(e.path());
+        }
+    }
+}
+
+/// Folder creation + schema copy + stale temp files + scan, for the first scan and for `reload()`.
 pub(crate) fn scan_dir(dir: &Path) -> Vec<UserFile> {
     if let Err(e) = ensure_dir(dir) {
         eprintln!("nuk: cannot prepare the theme folder {}: {e}", dir.display());
     }
+    remove_stale_temp_files(dir);
     scan(dir)
 }
 
@@ -245,7 +271,8 @@ pub(crate) fn theme_file_exists(dir: &Path, stem: &str) -> bool {
 /// Write `text` to `path` atomically: a stale `<name>.tmp` from a crash is removed, the text goes into
 /// `<name>.tmp` next to it (not a theme path, so the watcher ignores it), and `rename` replaces the target. A sharing
 /// violation on the rename is retried once after 100 ms; then the temp file is removed and the error is returned, and
-/// the old file is as it was.
+/// the old file is as it was. Only the temp file of `path` is cleaned here; [`remove_stale_temp_files`] (a folder scan)
+/// removes the leftovers of the other themes.
 #[cfg(feature = "theme-edit")]
 pub(crate) fn write_atomic(path: &Path, text: &str) -> Result<(), WriteError> {
     use std::io::Write;

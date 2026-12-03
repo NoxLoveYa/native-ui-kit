@@ -33,8 +33,8 @@ use super::contrast::{self, PairKind, PairResult};
 use super::parse::{self, Base, Header, Issues, Kind, LEAVES, LEVEL_NAMES, MAX_EXTENDS_DEPTH};
 use super::tokens::{GlassQuality, KitTokens, Rgba, WindowBackdrop};
 use super::{
-    BaseView, Diagnostic, DocView, Mode, Origin, Preview, SelectError, Severity, SystemOverrides, ThemeEvent, ThemeId,
-    ThemeStatus, ThemeStore, UserFile, files, resolve_with,
+    BaseView, Diagnostic, Listener as StoreListener, Mode, Origin, Preview, SelectError, Severity, SystemOverrides, ThemeEvent,
+    ThemeId, ThemeStatus, ThemeStore, UserFile, files, resolve_with,
 };
 use serde_json::{Map, Number, Value};
 use std::cell::RefCell;
@@ -298,6 +298,9 @@ pub enum EditError {
     Io(String),
     /// Another program holds the file.
     Busy,
+    /// The file on disk is not the one the draft was loaded from (another program wrote it): nothing was written. Keep
+    /// mine or Reload first (§7.3).
+    ChangedOnDisk,
 }
 
 impl fmt::Display for EditError {
@@ -317,6 +320,7 @@ impl fmt::Display for EditError {
             EditError::TooBig(n) => write!(f, "The theme file would be {} KiB, over the {} KiB limit.", n / 1024, files::MAX_FILE_BYTES / 1024),
             EditError::Io(m) => write!(f, "The file could not be written: {m}"),
             EditError::Busy => f.write_str("The file is in use by another program. Try again."),
+            EditError::ChangedOnDisk => f.write_str("The file changed on disk. Choose Keep mine or Reload before saving."),
         }
     }
 }
@@ -1336,10 +1340,17 @@ struct EditorInner {
     announce_seq: i32,
     /// Added to the clock (tests move time with it).
     skew: Duration,
+    /// The editor's listener in the store, taken off again when the editor is dropped.
+    store_listener: Option<StoreListener>,
+    /// The "unsaved" mark of the open theme in the theme list that was last built (see `after_edit`).
+    listed_dirty: std::cell::Cell<bool>,
 }
 
 impl Drop for EditorInner {
     fn drop(&mut self) {
+        if let Some(l) = self.store_listener.take() {
+            self.store.remove_listener(&l);
+        }
         // The preview ends when the editor is dropped (§6.6).
         if self.preview_live {
             let _ = self.store.set_preview(None);
@@ -1441,6 +1452,10 @@ impl EditorInner {
         if !d.editable {
             return Some("This theme has no file to save to.".to_string());
         }
+        // Another program wrote the file: Keep mine or Reload first (§7.3).
+        if d.external == ExternalState::ChangedWhileDirty {
+            return Some(EditError::ChangedOnDisk.to_string());
+        }
         if let Err(e) = self.check_name(d, &d.doc.name) {
             return Some(e.to_string());
         }
@@ -1479,11 +1494,11 @@ impl EditorInner {
         }
     }
 
-    fn can_save(&self) -> bool {
+    /// Save would write something: `blocked` is [`save_blocked`](Self::save_blocked), which builds the minimal file, so the
+    /// caller computes it once.
+    fn can_save(&self, blocked: &Option<String>) -> bool {
         let Some(d) = &self.draft else { return false };
-        d.editable
-            && self.save_blocked().is_none()
-            && (d.dirty() || !d.load_issues.is_empty() || d.external == ExternalState::Deleted)
+        d.editable && blocked.is_none() && (d.dirty() || !d.load_issues.is_empty() || d.external == ExternalState::Deleted)
     }
 
     fn state(&self) -> EditorState {
@@ -1503,21 +1518,25 @@ impl EditorInner {
                 external: ExternalState::None,
                 overrides: 0,
             },
-            Some(d) => EditorState {
-                open: Some(d.id.clone()),
-                name: d.doc.name.clone(),
-                mode: d.doc.mode,
-                extends: (!d.is_builtin()).then(|| d.doc.extends.clone()),
-                editable: d.editable,
-                dirty: d.dirty(),
-                can_undo: self.can_undo(),
-                can_redo: !self.redo.is_empty(),
-                can_save: self.can_save(),
-                save_blocked: self.save_blocked(),
-                preview: self.preview_on,
-                external: d.external,
-                overrides: d.overrides(),
-            },
+            Some(d) => {
+                // The minimal file is built once per state (it is the costly part of a drag's publish).
+                let save_blocked = self.save_blocked();
+                EditorState {
+                    open: Some(d.id.clone()),
+                    name: d.doc.name.clone(),
+                    mode: d.doc.mode,
+                    extends: (!d.is_builtin()).then(|| d.doc.extends.clone()),
+                    editable: d.editable,
+                    dirty: d.dirty(),
+                    can_undo: self.can_undo(),
+                    can_redo: !self.redo.is_empty(),
+                    can_save: self.can_save(&save_blocked),
+                    save_blocked,
+                    preview: self.preview_on,
+                    external: d.external,
+                    overrides: d.overrides(),
+                }
+            }
         }
     }
 
@@ -1546,14 +1565,17 @@ impl EditorInner {
             .map(|(worst, pass, _)| (worst, pass))
     }
 
-    fn issue_of(&self, path: &str) -> Option<String> {
-        if let Some(m) = self.row_errors.get(path) {
-            return Some(m.clone());
+    /// The problem of each row path: the last refused edit of the row, else the first diagnostic of the path. Built once per
+    /// list of rows (the diagnostics are gathered from the store).
+    fn issue_lookup(&self) -> HashMap<String, String> {
+        let mut found = self.row_errors.clone();
+        for i in self.issues() {
+            found.entry(i.path).or_insert(i.message);
         }
-        self.issues().into_iter().find(|i| i.path == path).map(|i| i.message)
+        found
     }
 
-    fn kit_row(&self, d: &Draft, e: &Effective, rel: &str, kind: Kind) -> TokenRow {
+    fn kit_row(&self, d: &Draft, e: &Effective, issues: &HashMap<String, String>, rel: &str, kind: Kind) -> TokenRow {
         let path = format!("kit.{rel}");
         let (_, heading) = kit_view(rel);
         let label = match rel.strip_prefix("glass.levels.") {
@@ -1567,8 +1589,6 @@ impl EditorInner {
         } else if is_level_group_path(rel) {
             // The level's own override in the base, else the shared value (with the draft's own shared override).
             let base_level = d.base.as_ref().and_then(|b| get_val(&b.kit_merged, rel));
-            let (group_key, _) = rel.rsplit_once('.').map_or(("", ""), |(g, k)| (g, k));
-            let _ = group_key;
             match base_level {
                 Some(v) => (edit_value(kind, v), d.provenance(rel).unwrap_or_default().to_string()),
                 None => {
@@ -1613,13 +1633,13 @@ impl EditorInner {
             inherited,
             inherited_from,
             editable: d.editable,
-            issue: self.issue_of(&path),
+            issue: issues.get(&path).cloned(),
             contrast: if matches!(kind, Kind::Colour) { Self::contrast_of(d, &path) } else { None },
             path,
         }
     }
 
-    fn app_rows(&self, d: &Draft, e: &Effective) -> Vec<TokenRow> {
+    fn app_rows(&self, d: &Draft, e: &Effective, issues: &HashMap<String, String>) -> Vec<TokenRow> {
         fn walk<'a>(v: &'a Value, prefix: &str, depth: usize, out: &mut Vec<(String, &'a Value)>) {
             let Value::Object(m) = v else { return };
             let mut keys: Vec<&String> = m.keys().collect();
@@ -1665,7 +1685,7 @@ impl EditorInner {
                     value,
                     min: -1e9,
                     max: 1e9,
-                    step: if kind == RowKind::Number && !integer { 0.0 } else if kind == RowKind::Number { 1.0 } else { 0.0 },
+                    step: if kind == RowKind::Number && integer { 1.0 } else { 0.0 },
                     unit: "",
                     options: Vec::new(),
                     overridden,
@@ -1675,7 +1695,7 @@ impl EditorInner {
                         str::to_string,
                     ),
                     editable: d.editable && kind != RowKind::ReadOnly,
-                    issue: self.issue_of(&path),
+                    issue: issues.get(&path).cloned(),
                     contrast: None,
                     path,
                 }
@@ -1688,15 +1708,16 @@ impl EditorInner {
         let Some(e) = &d.eff else { return Vec::new() };
         let needle = filter.trim().to_lowercase();
         let keep = |r: &TokenRow| needle.is_empty() || r.path.to_lowercase().contains(&needle);
+        let issues = self.issue_lookup();
         let mut rows: Vec<TokenRow> = match view {
-            View::App => self.app_rows(d, e),
+            View::App => self.app_rows(d, e, &issues),
             _ => {
                 let mut leaves: Vec<(String, Kind)> = expanded_kit_leaves().into_iter().filter(|(rel, _)| kit_view(rel).0 == view).collect();
                 if view == View::Colours {
                     let order = |rel: &str| SURFACES.iter().chain(&TEXTS).chain(&ACCENTS).position(|p| *p == rel).unwrap_or(usize::MAX);
                     leaves.sort_by_key(|(rel, _)| order(rel));
                 }
-                leaves.into_iter().map(|(rel, kind)| self.kit_row(d, e, &rel, kind)).collect()
+                leaves.into_iter().map(|(rel, kind)| self.kit_row(d, e, &issues, &rel, kind)).collect()
             }
         };
         rows.retain(keep);
@@ -1785,6 +1806,7 @@ impl EditorInner {
     fn themes_json(&self) -> Value {
         let selected = self.store.selected();
         let open = self.draft.as_ref().map(|d| (d.id.clone(), d.dirty()));
+        self.listed_dirty.set(open.as_ref().is_some_and(|(_, dirty)| *dirty));
         Value::Array(
             self.store
                 .themes()
@@ -1992,6 +2014,19 @@ fn no_draft() -> EditError {
     EditError::Unknown(ThemeId::user(""))
 }
 
+/// The hash the store keeps of a file's text (`DocView::hash`, `UserFile::hash`).
+fn text_hash(text: &str) -> u64 {
+    UserFile::new("", None, Ok(text.to_string())).hash
+}
+
+/// A dependant of a renamed theme: the file, and its text before and after the `extends` moved.
+struct Rewrite {
+    path: PathBuf,
+    stem: String,
+    before: String,
+    after: String,
+}
+
 impl ThemeEditor {
     /// An editor for the store's user theme folder, with the live preview on. `Err(NoUserDir)` without
     /// `UserDir::AppData` or `UserDir::Custom`. The editor listens to the store (the theme list, files that change on disk).
@@ -2017,13 +2052,16 @@ impl ThemeEditor {
             announce: String::new(),
             announce_seq: 0,
             skew: Duration::ZERO,
+            store_listener: None,
+            listed_dirty: std::cell::Cell::new(false),
         }));
         let weak = Rc::downgrade(&inner);
-        store.on_changed(move |ev| {
+        let listener = store.add_listener(move |ev| {
             if let Some(rc) = weak.upgrade() {
                 ThemeEditor(rc).on_store_event(ev);
             }
         });
+        inner.borrow_mut().store_listener = Some(listener);
         Ok(ThemeEditor(inner))
     }
 
@@ -2110,6 +2148,8 @@ impl ThemeEditor {
                 EditError::BadValue { path, message } => {
                     st.row_errors.insert(path.clone(), message.clone());
                 }
+                // The banner of the changed file (Reload, Keep mine) is the answer; a notice would hide it.
+                EditError::ChangedOnDisk => {}
                 other => st.notice = Some(("error", other.to_string())),
             }
             st.say(e.to_string());
@@ -2174,7 +2214,13 @@ impl ThemeEditor {
             EditPhase::Live => self.schedule_preview(),
             EditPhase::Commit => self.flush_preview(),
         }
-        self.publish(P_ROWS | P_PAIRS | P_ISSUES | P_STATE | P_THEMES | P_PRESETS);
+        // A drag changes the theme list only when the open theme's "unsaved" mark flips: no republish of the list otherwise.
+        let mark_flipped = {
+            let st = self.0.borrow();
+            st.draft.as_ref().is_some_and(Draft::dirty) != st.listed_dirty.get()
+        };
+        let themes = if phase == EditPhase::Commit || mark_flipped { P_THEMES } else { 0 };
+        self.publish(P_ROWS | P_PAIRS | P_ISSUES | P_STATE | P_PRESETS | themes);
     }
 
     /// Switch the preview on or off.
@@ -2190,7 +2236,11 @@ impl ThemeEditor {
         match ev {
             ThemeEvent::ListChanged => {
                 self.check_external();
-                self.publish(P_THEMES | P_ISSUES | P_STATE | P_EXTENDS | P_ROWS);
+                if self.refresh_base() {
+                    self.publish(P_ALL);
+                } else {
+                    self.publish(P_THEMES | P_ISSUES | P_STATE | P_EXTENDS | P_ROWS);
+                }
             }
             ThemeEvent::Applied { .. } => {
                 // The store's preview slot was cleared by someone's selection: the preview is over.
@@ -2211,6 +2261,32 @@ impl ThemeEditor {
             ThemeEvent::Fallback { .. } => self.publish(P_THEMES | P_STATE),
             _ => {}
         }
+    }
+
+    /// The theme the open draft extends (or one further down its chain) may have changed on disk: read the base again and keep
+    /// the overlay on top of it, so the rows, the contrast and the preview show what a save would give. `true` when the base
+    /// is not what it was. A base that broke is kept as it was (as an undo does).
+    fn refresh_base(&self) -> bool {
+        let store = self.store();
+        let changed = {
+            let mut st = self.0.borrow_mut();
+            let Some(d) = st.draft.as_mut().filter(|d| d.editable && d.broken.is_none()) else { return false };
+            let Some(old) = d.base.clone() else { return false };
+            if d.load_base(&store).is_err() {
+                return false; // `load_base` changes nothing when it fails
+            }
+            let moved = d.base.as_ref().is_some_and(|b| {
+                b.kit_merged != old.kit_merged || b.app != old.app || b.root != old.root || b.chain != old.chain
+            });
+            if moved {
+                d.recompute(&store);
+            }
+            moved
+        };
+        if changed {
+            self.flush_preview();
+        }
+        changed
     }
 
     /// Compare the open file with what the store holds (after a `ListChanged`): §7.3.
@@ -2249,7 +2325,7 @@ impl ThemeEditor {
             Some(_) if !dirty => {
                 if let Ok(draft) = self.load_draft(&id) {
                     let name = draft.doc.name.clone();
-                    self.install_draft(draft, false);
+                    self.install_draft(draft);
                     self.say(format!("{name} was changed on disk and reloaded"));
                     self.publish(P_STATE);
                     self.emit(&EditorEvent::Reloaded(id));
@@ -2266,13 +2342,19 @@ impl ThemeEditor {
         }
     }
 
-    /// Keep the draft after the file changed (or went away) on disk: the next save overwrites it.
+    /// Keep the draft after the file changed (or went away) on disk: the next save overwrites it. The file is read as it is
+    /// now (a save that was refused for a change the watcher had not reported yet has seen a newer file than the store has),
+    /// so the save that follows is the user's decision about exactly that file.
     pub fn keep_mine(&self) {
         let store = self.store();
         {
             let mut st = self.0.borrow_mut();
             let Some(d) = st.draft.as_mut() else { return };
-            d.loaded_hash = store.source_hash(d.id.stem());
+            d.loaded_hash = match d.file.as_deref().map(files::read_file) {
+                Some(Ok(text)) => Some(text_hash(&text)),
+                Some(Err(files::ReadError::Gone)) => None,
+                _ => store.source_hash(d.id.stem()),
+            };
             d.external = ExternalState::None;
         }
         self.publish(P_STATE);
@@ -2340,7 +2422,6 @@ impl ThemeEditor {
             eff: None,
         };
         if !id.is_builtin() {
-            let DocView { .. } = doc;
             d.load_base(&store).map_err(|_| EditError::Broken(d.doc.extends.clone()))?;
         }
         d.recompute(&store);
@@ -2348,7 +2429,7 @@ impl ThemeEditor {
     }
 
     /// Make `draft` the open one: the stacks and the dialog are cleared, the preview follows, the windows are told.
-    fn install_draft(&self, draft: Draft, _opened: bool) {
+    fn install_draft(&self, draft: Draft) {
         {
             let mut st = self.0.borrow_mut();
             st.gesture = None;
@@ -2367,7 +2448,7 @@ impl ThemeEditor {
     pub fn open(&self, id: &ThemeId) -> Result<(), EditError> {
         let draft = self.load_draft(id)?;
         let name = draft.doc.name.clone();
-        self.install_draft(draft, true);
+        self.install_draft(draft);
         self.say(format!("Opened {name}"));
         self.publish(P_STATE);
         self.emit(&EditorEvent::Opened(id.clone()));
@@ -2394,7 +2475,7 @@ impl ThemeEditor {
     pub fn revert(&self) -> Result<(), EditError> {
         let id = self.0.borrow().draft.as_ref().map(|d| d.id.clone()).ok_or_else(no_draft)?;
         let draft = self.load_draft(&id)?;
-        self.install_draft(draft, false);
+        self.install_draft(draft);
         self.say("Reverted to the file");
         self.publish(P_STATE);
         Ok(())
@@ -2457,7 +2538,7 @@ impl ThemeEditor {
         store.write_through(vec![UserFile::new(stem.clone(), Some(path), Ok(text))], Vec::new(), None);
         let new_id = ThemeId::user(&stem);
         let draft = self.load_draft(&new_id)?;
-        self.install_draft(draft, false);
+        self.install_draft(draft);
         self.say(format!("Duplicated as {name}"));
         self.publish(P_STATE);
         self.emit(&EditorEvent::Duplicated(new_id.clone()));
@@ -2480,20 +2561,29 @@ impl ThemeEditor {
         if path.parent() != Some(dir.as_path()) {
             return Err(EditError::NotATheme(path.display().to_string()));
         }
-        if store.selected() == *id {
+        let was_selected = store.selected() == *id;
+        if was_selected {
             let default_base = ThemeId::builtin(if info.mode == Mode::Dark { "liquid-dark" } else { "liquid-light" });
             let base = store.doc_of(id).and_then(|d| d.extends).filter(|b| store.base_view(b).is_ok()).unwrap_or(default_base);
-            store.select(&base).map_err(|e| match e {
+            self.select_own(&base).map_err(|e| match e {
                 SelectError::Unknown(i) => EditError::Unknown(i),
                 SelectError::Broken(i) => EditError::Broken(i),
                 SelectError::Apply(a) => EditError::Io(a.to_string()),
             })?;
         }
+        // The file goes before the draft closes: when it cannot be removed (another program holds it) nothing has changed
+        // for the user, so the selection is put back.
+        if let Err(e) = files::remove_file(path) {
+            if was_selected {
+                let _ = self.select_own(id);
+                self.publish(P_THEMES | P_STATE);
+            }
+            return Err(e.into());
+        }
         let open = self.0.borrow().draft.as_ref().is_some_and(|d| &d.id == id);
         if open {
             self.close();
         }
-        files::remove_file(path)?;
         store.write_through(Vec::new(), vec![id.stem().to_string()], None);
         self.say(format!("Deleted {}", info.name));
         self.emit(&EditorEvent::Deleted(id.clone()));
@@ -2501,15 +2591,32 @@ impl ThemeEditor {
         Ok(())
     }
 
-    /// Select the open theme for the whole app (persisted as any selection). This ends the live preview (the store clears
-    /// it for an explicit selection).
+    /// Select the open theme for the whole app (persisted as any selection). The store clears its preview slot for an
+    /// explicit selection; the editor pushes the draft again when the switch is on (the user turned Live preview off
+    /// themselves, or not at all).
     pub fn use_theme(&self) -> Result<(), SelectError> {
-        let (store, id) = {
-            let st = self.0.borrow();
-            (st.store.clone(), st.draft.as_ref().map(|d| d.id.clone()))
-        };
+        let id = self.0.borrow().draft.as_ref().map(|d| d.id.clone());
         let id = id.unwrap_or_else(|| ThemeId::user(""));
-        store.select(&id)
+        self.select_own(&id)
+    }
+
+    /// The editor's own `store.select`: the `Applied` it causes is not somebody else's selection, so the switch stays as
+    /// it is. The store clears its preview slot on success, and the editor shows the draft again when the switch is on.
+    fn select_own(&self, id: &ThemeId) -> Result<(), SelectError> {
+        let store = self.store();
+        self.0.borrow_mut().ending = true;
+        let r = store.select(id);
+        {
+            let mut st = self.0.borrow_mut();
+            st.ending = false;
+            if r.is_ok() {
+                st.preview_live = false;
+            }
+        }
+        if r.is_ok() {
+            self.flush_preview();
+        }
+        r
     }
 
     // -- editing ----------------------------------------------------------------------------
@@ -2523,8 +2630,7 @@ impl ThemeEditor {
         };
         match result {
             Ok(()) => {
-                let had_error = self.0.borrow_mut().row_errors.remove(path).is_some();
-                let _ = had_error;
+                self.0.borrow_mut().row_errors.remove(path);
                 self.after_edit(phase);
                 Ok(())
             }
@@ -2644,7 +2750,7 @@ impl ThemeEditor {
     }
 
     fn save_inner(&self) -> Result<(), EditError> {
-        let (store, dir, d, doc, from_hash) = {
+        let (store, dir, d, doc, loaded_hash, external) = {
             let st = self.0.borrow();
             let d = st.draft.as_ref().ok_or_else(no_draft)?;
             if d.is_builtin() || !d.editable {
@@ -2653,9 +2759,8 @@ impl ThemeEditor {
             if let Some(e) = st.check_name(d, &d.doc.name).err() {
                 return Err(e);
             }
-            (st.store.clone(), st.dir.clone(), (d.id.clone(), d.file.clone()), st.minimal_doc(d), d.loaded_hash)
+            (st.store.clone(), st.dir.clone(), (d.id.clone(), d.file.clone()), st.minimal_doc(d), d.loaded_hash, d.external)
         };
-        let _ = from_hash;
         let (id, file) = d;
         let text = write_theme(&doc);
         if text.len() as u64 > files::MAX_FILE_BYTES {
@@ -2666,6 +2771,33 @@ impl ThemeEditor {
         if old_path.parent() != Some(dir.as_path()) {
             return Err(EditError::NotATheme(old_path.display().to_string()));
         }
+        // §7.3: the file must still be the one the draft was loaded from. Another program may have written it since, and
+        // the watcher may not have said so yet (or theme-watch is off): a save never overwrites what it has not seen.
+        let disk = files::read_file(&old_path);
+        let changed = match (&disk, loaded_hash) {
+            (Err(files::ReadError::Busy), _) => return Err(EditError::Busy),
+            _ if external == ExternalState::ChangedWhileDirty => true,
+            (_, None) | (Err(files::ReadError::Gone), _) => false,
+            (Ok(t), Some(h)) => *t != text && text_hash(t) != h,
+            (Err(files::ReadError::Unreadable(_)), Some(_)) => true,
+        };
+        if changed {
+            let first = {
+                let mut st = self.0.borrow_mut();
+                let first = st.draft.as_ref().is_some_and(|d| d.external != ExternalState::ChangedWhileDirty);
+                if let Some(d) = st.draft.as_mut() {
+                    d.external = ExternalState::ChangedWhileDirty;
+                }
+                st.notice = None;
+                first
+            };
+            self.publish(P_STATE | P_ROWS);
+            if first {
+                self.emit(&EditorEvent::ExternalChange(id));
+            }
+            return Err(EditError::ChangedOnDisk);
+        }
+
         let saved_name = self.0.borrow().draft.as_ref().map(|d| d.saved.name.clone()).unwrap_or_default();
         let new_slug = slug(&doc.name);
         let renamed = !doc.name.eq_ignore_ascii_case(&saved_name) && new_slug != old_stem.to_lowercase();
@@ -2678,8 +2810,9 @@ impl ThemeEditor {
         let mut upserts = Vec::new();
         let mut removed = Vec::new();
         if renamed {
-            files::write_atomic(&new_path, &text)?;
-            upserts.push(UserFile::new(new_stem.clone(), Some(new_path.clone()), Ok(text.clone())));
+            // Everything that can be checked is checked before the first byte is written: the dependants are read and
+            // rewritten in memory first. A write that still fails (read-only, locked) is undone, so the folder is as it was.
+            let mut plan: Vec<Rewrite> = Vec::new();
             for dep in store.dependants(&id, true) {
                 let Some(dd) = store.doc_of(&dep) else { continue };
                 let Some(dep_path) = dd.path.clone() else { continue };
@@ -2690,16 +2823,35 @@ impl ThemeEditor {
                 let after = replace_extends(&before, &new_id).unwrap_or_else(|| {
                     write_theme(&ThemeDoc { name: dd.name.clone(), mode: dd.mode, extends: new_id.clone(), kit: dd.kit.clone(), app: dd.app.clone() })
                 });
-                if after != before {
-                    files::write_atomic(&dep_path, &after)?;
-                }
                 let stem = files::stem_of(&dep_path).unwrap_or_else(|| dep.stem().to_string());
-                upserts.push(UserFile::new(stem, Some(dep_path), Ok(after)));
+                plan.push(Rewrite { path: dep_path, stem, before, after });
             }
-            files::remove_file(&old_path)?;
+            let mut written: Vec<&Rewrite> = Vec::new();
+            let undo = |written: &[&Rewrite]| {
+                for r in written.iter().rev() {
+                    let _ = files::write_atomic(&r.path, &r.before);
+                }
+                let _ = files::remove_file(&new_path);
+            };
+            files::write_atomic(&new_path, &text)?;
+            for r in &plan {
+                if r.after != r.before {
+                    if let Err(e) = files::write_atomic(&r.path, &r.after) {
+                        undo(&written);
+                        return Err(e.into());
+                    }
+                    written.push(r);
+                }
+            }
+            if let Err(e) = files::remove_file(&old_path) {
+                undo(&written);
+                return Err(e.into());
+            }
+            upserts.push(UserFile::new(new_stem.clone(), Some(new_path.clone()), Ok(text.clone())));
+            upserts.extend(plan.into_iter().map(|r| UserFile::new(r.stem, Some(r.path), Ok(r.after))));
             removed.push(old_stem.clone());
         } else {
-            let same = files::read_file(&old_path).is_ok_and(|t| t == text);
+            let same = disk.as_ref().is_ok_and(|t| *t == text);
             if !same {
                 files::write_atomic(&old_path, &text)?;
             }

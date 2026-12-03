@@ -10,6 +10,12 @@ publish.workspace = true
 nuk = { workspace = true, features = ["theme-edit"] }
 slint = { workspace = true }
 serde_json = { workspace = true }
+# The kit's .slint files embed SVG icons; the code Slint generates for them calls `load_image_from_embedded_data`, which
+# exists only with core's `image-decoders`. A window backend (winit, with any renderer) or the testing backend switches it
+# on, and this crate has neither as a normal dependency (`nuk` is used without a renderer), so `cargo build -p nuk-tests`
+# alone failed to compile (`cargo test` worked: the dev-dependency below turns it on). `slint` has no public feature for it.
+# No new package: `image` and `clru` are what every backend already pulls in. An app has a backend, so it needs no such line.
+i-slint-core = { workspace = true, features = ["image-decoders"] }
 
 [dev-dependencies]
 i-slint-backend-testing = { workspace = true }

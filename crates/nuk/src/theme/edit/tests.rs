@@ -607,6 +607,13 @@ fn e9_a_stale_echo_is_dropped() {
     assert_eq!(r.window.applied.borrow().len(), applied, "A was applied zero times, B zero times more");
     assert_eq!(r.log.borrow().len(), log);
     assert_eq!(r.store.kit().accent.to_hex(), "#020202ff", "the store ends on B");
+
+    // B was the newest write and its echo has come: the ring is done. Another program that now writes A's bytes back
+    // (Notepad's undo, git checkout, a sync tool) is an outside edit and reaches the store; it is not a stale echo.
+    fs::write(r.dir.join("ocean.json"), &a).unwrap();
+    deliver(&r, "ocean", &a);
+    assert_eq!(r.store.kit().accent.to_hex(), "#010101ff", "an outside edit back to the first save's bytes must be taken");
+    assert_eq!(red(&r), 1);
 }
 
 // ---- E10: external changes ----------------------------------------------------------------------
@@ -638,8 +645,18 @@ fn e10_external_changes() {
     assert_eq!(hex(&row(&r.ed, "kit.accent")), "#445566");
     assert!(r.ed.state().dirty);
 
+    // Until the user picks Keep mine or Reload, a save is refused and writes nothing (§7.3).
+    let outside = on_disk(&r, "ocean");
+    assert!(!r.ed.state().can_save, "Save is off while the file changed on disk");
+    assert!(r.ed.state().save_blocked.is_some());
+    assert_eq!(r.ed.save(), Err(EditError::ChangedOnDisk));
+    assert_eq!(on_disk(&r, "ocean"), outside, "the outside edit is still there");
+    assert_eq!(r.ed.state().external, ExternalState::ChangedWhileDirty);
+    assert!(r.ed.state().dirty, "the draft is kept");
+
     // Keep mine, and the next save overwrites the file.
     r.ed.keep_mine();
+    assert!(r.ed.state().can_save, "Keep mine gives Save back");
     assert_eq!(r.ed.state().external, ExternalState::None);
     r.ed.save().unwrap();
     let h = parse::parse_header(&on_disk(&r, "ocean")).unwrap();
@@ -1366,7 +1383,7 @@ fn a_dead_window_is_dropped() {
 }
 
 #[test]
-fn use_this_theme_selects_the_draft_and_ends_the_preview() {
+fn use_this_theme_selects_the_draft_and_keeps_the_preview_switch() {
     let r = build(&[("ocean", ocean_text())], false, true);
     let cfg = r.store.inner.borrow().cfg.clone();
     r.ed.open(&id("user:ocean")).unwrap();
@@ -1374,8 +1391,43 @@ fn use_this_theme_selects_the_draft_and_ends_the_preview() {
     assert_eq!(r.store.selected().as_str(), "user:ocean");
     assert_eq!(files::read_persisted(&cfg), Some(id("user:ocean")));
     assert_eq!(red(&r), 0x3a);
-    assert!(!r.ed.state().preview);
+    // The editor's own selection is not somebody else's: the switch the user set stays on, and the draft is shown again.
+    assert!(r.ed.state().preview, "the editor's own Use this theme turned the preview switch off");
+    assert!(r.store.inner.borrow().preview.is_some(), "the draft is in the preview slot again");
+    r.ed.set("kit.accent", colour("#112233"), EditPhase::Commit).unwrap();
+    assert_eq!(red(&r), 0x11, "and a later edit is still shown");
     assert!(r.ed.use_theme().is_ok());
+
+    // A switch that was off stays off.
+    r.ed.set_preview(false);
+    r.ed.use_theme().unwrap();
+    assert!(!r.ed.state().preview);
+    assert!(r.store.inner.borrow().preview.is_none());
+}
+
+#[test]
+fn deleting_the_selected_theme_keeps_the_preview_of_the_open_draft() {
+    let r = rig(&[("ocean", ocean_text()), ("sea", theme("Sea", "builtin:liquid-dark", r##""accent": "#778899""##))]);
+    r.store.select(&id("user:sea")).unwrap();
+    r.ed.open(&id("user:ocean")).unwrap();
+    assert!(r.ed.state().preview);
+    assert_eq!(red(&r), 0x3a, "the draft is shown");
+    r.ed.delete(&id("user:sea")).unwrap();
+    assert!(r.ed.state().preview, "deleting the selected theme turned the preview of the open draft off");
+    assert!(r.store.inner.borrow().preview.is_some());
+    assert_eq!(red(&r), 0x3a, "the draft is still what the windows show");
+    assert_eq!(r.store.selected().as_str(), "builtin:liquid-dark");
+    r.ed.set("kit.accent", colour("#112233"), EditPhase::Commit).unwrap();
+    assert_eq!(red(&r), 0x11, "an edit is still shown after the delete");
+}
+
+#[test]
+fn a_selection_made_by_somebody_else_still_ends_the_preview() {
+    // The rule that the two tests above must not break: only the editor's own selections keep the switch.
+    let r = rig(&[("ocean", ocean_text())]);
+    r.ed.open(&id("user:ocean")).unwrap();
+    r.store.select(&ThemeId::builtin("liquid-light")).unwrap();
+    assert!(!r.ed.state().preview);
 }
 
 #[test]
@@ -1393,4 +1445,235 @@ fn opening_nothing_is_an_error_and_a_new_theme_is_listed() {
     r.store.reload();
     assert!(last(&parts, EditorPart::Themes).as_array().unwrap().iter().any(|t| t["id"] == "user:ocean"));
     let _ = NewFilePolicy::ListOnly;
+}
+
+// ---- the Phase 4 audit: saving over what changed on disk, rename and delete that fail, the base that moves ----------
+
+/// What another program writes over `<stem>.json` (the watcher has not said so).
+fn outside(r: &Rig, stem: &str, text: &str) {
+    fs::write(r.dir.join(format!("{stem}.json")), text).unwrap();
+}
+
+fn state_json_of(parts: &Parts) -> Value {
+    last(parts, EditorPart::State)
+}
+
+#[test]
+fn a_save_does_not_overwrite_an_outside_edit_the_watcher_has_not_delivered() {
+    let r = rig(&[("ocean", ocean_text())]);
+    let (parts, _) = attach_fake(&r.ed);
+    r.ed.open(&id("user:ocean")).unwrap();
+    r.ed.set("kit.radius.control", EditValue::Number(12.0), EditPhase::Commit).unwrap();
+    // Another program changes the file; nothing has told the store (the watcher is slow, or theme-watch is off).
+    let theirs = theme("Ocean", "builtin:liquid-dark", r##""accent": "#778899""##);
+    outside(&r, "ocean", &theirs);
+    assert!(r.ed.state().can_save, "the editor cannot know yet");
+
+    assert_eq!(r.ed.save(), Err(EditError::ChangedOnDisk));
+    assert_eq!(on_disk(&r, "ocean"), theirs, "the outside edit is untouched");
+    let s = r.ed.state();
+    assert_eq!(s.external, ExternalState::ChangedWhileDirty, "the changed-on-disk state is set");
+    assert!(!s.can_save, "and Save stays off until Keep mine or Reload");
+    assert!(s.dirty, "the draft is kept");
+    let state = state_json_of(&parts);
+    assert_eq!(state["external"], "changed");
+    assert_eq!(state["banner"], "Ocean changed on disk.", "the banner with Reload and Keep mine is shown, not an error notice");
+    assert_eq!(r.events.borrow().iter().filter(|e| matches!(e, EditorEvent::ExternalChange(_))).count(), 1);
+    assert_eq!(r.ed.save(), Err(EditError::ChangedOnDisk), "still refused");
+    assert_eq!(r.events.borrow().iter().filter(|e| matches!(e, EditorEvent::ExternalChange(_))).count(), 1, "said once");
+
+    // Keep mine reads the file as it is now, so the next save is the user's decision.
+    r.ed.keep_mine();
+    assert!(r.ed.state().can_save);
+    r.ed.save().unwrap();
+    let h = parse::parse_header(&on_disk(&r, "ocean")).unwrap();
+    assert_eq!(get_in(&h.kit, "radius.control"), Some(&Value::from(12.0)));
+    assert_eq!(get_in(&h.kit, "accent"), Some(&json("#3aa0ffff")), "the draft won, as the user chose");
+}
+
+#[test]
+fn reload_after_a_refused_save_takes_the_outside_edit() {
+    let r = rig(&[("ocean", ocean_text())]);
+    r.ed.open(&id("user:ocean")).unwrap();
+    r.ed.set("kit.radius.control", EditValue::Number(12.0), EditPhase::Commit).unwrap();
+    outside(&r, "ocean", &theme("Ocean", "builtin:liquid-dark", r##""accent": "#778899""##));
+    assert_eq!(r.ed.save(), Err(EditError::ChangedOnDisk));
+    r.store.reload();
+    r.ed.revert().unwrap();
+    assert_eq!(r.ed.state().external, ExternalState::None);
+    assert!(!r.ed.state().dirty);
+    assert_eq!(hex(&row(&r.ed, "kit.accent")), "#778899");
+}
+
+#[test]
+fn a_save_while_the_file_changed_on_disk_needs_keep_mine() {
+    let r = rig(&[("ocean", ocean_text())]);
+    r.ed.open(&id("user:ocean")).unwrap();
+    r.ed.set("kit.radius.control", EditValue::Number(12.0), EditPhase::Commit).unwrap();
+    let theirs = theme("Ocean", "builtin:liquid-dark", r##""accent": "#778899""##);
+    outside(&r, "ocean", &theirs);
+    let f = files::load_file(&r.dir.join("ocean.json")).unwrap().prepare();
+    r.store.apply_user_files(UserFilesChange::Delta { upserts: vec![f], removed: vec![] });
+    assert_eq!(r.ed.state().external, ExternalState::ChangedWhileDirty);
+    assert!(!r.ed.state().can_save);
+    assert!(r.ed.state().save_blocked.is_some_and(|m| m.contains("changed on disk")));
+    assert_eq!(r.ed.save(), Err(EditError::ChangedOnDisk));
+    assert_eq!(on_disk(&r, "ocean"), theirs, "a save without Keep mine writes nothing");
+}
+
+#[test]
+fn a_rename_save_does_not_overwrite_an_outside_edit_either() {
+    let child = theme("Child", "user:ocean", r##""danger": "#ff0000""##);
+    let r = rig(&[("ocean", ocean_text()), ("child", child.clone())]);
+    r.ed.open(&id("user:ocean")).unwrap();
+    r.ed.set_meta(MetaEdit::Name("Deep Sea".into())).unwrap();
+    let theirs = theme("Ocean", "builtin:liquid-dark", r##""accent": "#778899""##);
+    outside(&r, "ocean", &theirs);
+    assert_eq!(r.ed.save(), Err(EditError::ChangedOnDisk));
+    assert_eq!(on_disk(&r, "ocean"), theirs, "the old file is untouched");
+    assert!(!r.dir.join("deep-sea.json").exists(), "no new file");
+    assert_eq!(on_disk(&r, "child"), child, "the dependant is untouched");
+    assert_eq!(r.ed.state().name, "Deep Sea", "the draft keeps its name");
+    assert!(!r.ed.state().can_save);
+}
+
+#[test]
+fn a_file_that_was_deleted_under_the_draft_can_still_be_saved_again() {
+    let r = rig(&[("ocean", ocean_text())]);
+    r.ed.open(&id("user:ocean")).unwrap();
+    r.ed.set("kit.radius.control", EditValue::Number(12.0), EditPhase::Commit).unwrap();
+    fs::remove_file(r.dir.join("ocean.json")).unwrap();
+    r.ed.save().unwrap();
+    assert!(r.dir.join("ocean.json").exists(), "saving recreates a file that is gone (the watcher may not have said so yet)");
+}
+
+#[test]
+#[allow(clippy::permissions_set_readonly_false)]
+fn a_failed_rename_leaves_nothing_behind() {
+    let alpha = theme("Alpha", "user:ocean", r##""danger": "#ff0000""##);
+    let beta = theme("Beta", "user:ocean", r##""warn": "#ffaa00""##);
+    let r = rig(&[("ocean", ocean_text()), ("alpha", alpha.clone()), ("beta", beta.clone())]);
+    r.ed.open(&id("user:ocean")).unwrap();
+    r.ed.set_meta(MetaEdit::Name("Deep Sea".into())).unwrap();
+    // Alpha is rewritten first (the store lists by name); beta cannot be replaced (read-only).
+    let bp = r.dir.join("beta.json");
+    let mut p = fs::metadata(&bp).unwrap().permissions();
+    p.set_readonly(true);
+    fs::set_permissions(&bp, p.clone()).unwrap();
+    let res = r.ed.save();
+    p.set_readonly(false);
+    fs::set_permissions(&bp, p).unwrap();
+
+    assert!(matches!(res, Err(EditError::Io(_) | EditError::Busy)), "{res:?}");
+    assert!(!r.dir.join("deep-sea.json").exists(), "a failed rename left deep-sea.json behind");
+    assert_eq!(on_disk(&r, "ocean"), ocean_text(), "the old file is as it was");
+    assert_eq!(on_disk(&r, "alpha"), alpha, "the dependant that was already rewritten is restored");
+    assert_eq!(on_disk(&r, "beta"), beta);
+    let names: Vec<String> = fs::read_dir(&r.dir).unwrap().filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+    assert!(!names.iter().any(|n| n.ends_with(".tmp")), "temp files left: {names:?}");
+    // The store and the draft agree with the folder.
+    assert!(r.store.source_hash("deep-sea").is_none() && r.store.source_hash("ocean").is_some());
+    assert!(r.store.themes().iter().all(|t| t.id != id("user:deep-sea")));
+    assert_eq!(r.ed.state().open, Some(id("user:ocean")));
+    assert_eq!(r.ed.state().name, "Deep Sea");
+    assert!(r.ed.state().dirty);
+    assert_eq!(r.store.diagnostics(&id("user:alpha")), vec![]);
+
+    // The problem is gone, and the same save goes through.
+    r.ed.save().unwrap();
+    assert!(r.dir.join("deep-sea.json").exists() && !r.dir.join("ocean.json").exists());
+    assert!(on_disk(&r, "alpha").contains("user:deep-sea") && on_disk(&r, "beta").contains("user:deep-sea"));
+}
+
+#[cfg(windows)]
+#[test]
+fn a_rename_with_a_dependant_that_another_program_holds_changes_nothing() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let alpha = theme("Alpha", "user:ocean", r##""danger": "#ff0000""##);
+    let beta = theme("Beta", "user:ocean", r##""warn": "#ffaa00""##);
+    let r = rig(&[("ocean", ocean_text()), ("alpha", alpha.clone()), ("beta", beta.clone())]);
+    r.ed.open(&id("user:ocean")).unwrap();
+    r.ed.set_meta(MetaEdit::Name("Deep Sea".into())).unwrap();
+    // FILE_SHARE_READ: beta can be read but not replaced.
+    let held = fs::OpenOptions::new().read(true).share_mode(1).open(r.dir.join("beta.json")).unwrap();
+    let res = r.ed.save();
+    drop(held);
+    assert!(matches!(res, Err(EditError::Busy | EditError::Io(_))), "{res:?}");
+    assert!(!r.dir.join("deep-sea.json").exists(), "no orphan");
+    assert_eq!(on_disk(&r, "ocean"), ocean_text());
+    assert_eq!(on_disk(&r, "alpha"), alpha);
+    assert_eq!(on_disk(&r, "beta"), beta);
+    assert!(r.store.source_hash("deep-sea").is_none());
+}
+
+#[cfg(windows)]
+#[test]
+fn a_delete_that_cannot_remove_the_file_changes_nothing() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let r = rig(&[("ocean", ocean_text())]);
+    r.store.select(&id("user:ocean")).unwrap();
+    r.ed.open(&id("user:ocean")).unwrap();
+    let held = fs::OpenOptions::new().read(true).share_mode(1).open(r.dir.join("ocean.json")).unwrap();
+    let res = r.ed.delete(&id("user:ocean"));
+    assert!(matches!(res, Err(EditError::Busy | EditError::Io(_))), "{res:?}");
+    assert_eq!(r.store.selected().as_str(), "user:ocean", "the selection did not move");
+    assert_eq!(r.ed.state().open, Some(id("user:ocean")), "the draft is still open");
+    assert!(r.dir.join("ocean.json").exists());
+    assert!(r.store.themes().iter().any(|t| t.id == id("user:ocean")));
+    assert!(!r.events.borrow().iter().any(|e| matches!(e, EditorEvent::Deleted(_))));
+    assert!(r.ed.state().preview, "and the preview is still on");
+    drop(held);
+    // Without the lock it goes.
+    r.ed.delete(&id("user:ocean")).unwrap();
+    assert!(!r.dir.join("ocean.json").exists());
+}
+
+#[test]
+fn an_open_draft_follows_a_base_that_changes_on_disk() {
+    let child = theme("Child", "user:ocean", r##""danger": "#ff0000""##);
+    let r = rig(&[("ocean", ocean_text()), ("child", child)]);
+    r.ed.open(&id("user:child")).unwrap();
+    assert_eq!(hex(&row(&r.ed, "kit.accent")), "#3aa0ff");
+    assert_eq!(red(&r), 0x3a);
+    // The base theme is edited in another program; the watcher delivers it.
+    let text = theme("Ocean", "builtin:liquid-dark", r##""accent": "#445566""##);
+    outside(&r, "ocean", &text);
+    let f = files::load_file(&r.dir.join("ocean.json")).unwrap().prepare();
+    r.store.apply_user_files(UserFilesChange::Delta { upserts: vec![f], removed: vec![] });
+    let accent = row(&r.ed, "kit.accent");
+    assert_eq!(hex(&accent), "#445566", "the draft's base is read again");
+    assert!(!accent.overridden);
+    assert_eq!(accent.inherited, colour("#445566"));
+    assert_eq!(red(&r), 0x44, "and so is the preview");
+    assert_eq!(hex(&row(&r.ed, "kit.danger")), "#ff0000", "the draft's own override stays");
+    assert!(!r.ed.state().dirty, "a base that moved is not an edit of the draft");
+    // A save writes the minimal file over the new base.
+    r.ed.set("kit.warn", colour("#ffaa00"), EditPhase::Commit).unwrap();
+    assert!(!r.ed.draft_json().unwrap().contains("accent"));
+}
+
+#[test]
+fn dropping_the_editor_takes_its_listener_off_the_store() {
+    let r = rig(&[]);
+    let n = r.store.inner.borrow().listeners.len();
+    let Rig { ed, store, .. } = r;
+    drop(ed);
+    assert_eq!(store.inner.borrow().listeners.len(), n - 1, "the store still calls a dropped editor");
+}
+
+#[test]
+fn a_drag_republishes_the_theme_list_only_when_the_unsaved_mark_flips() {
+    let r = rig(&[("ocean", ocean_text())]);
+    r.ed.open(&id("user:ocean")).unwrap();
+    let (parts, _) = attach_fake(&r.ed);
+    let themes = |p: &Parts| p.borrow().iter().filter(|(k, _)| *k == EditorPart::Themes).count();
+    let before = themes(&parts);
+    r.ed.set("kit.accent", colour("#121212"), EditPhase::Live).unwrap();
+    assert_eq!(themes(&parts), before + 1, "the first live value makes the draft dirty: the list shows the mark");
+    assert_eq!(last(&parts, EditorPart::Themes)[2]["dirty"], true, "(ocean is the third theme of the list)");
+    r.ed.set("kit.accent", colour("#131313"), EditPhase::Live).unwrap();
+    r.ed.set("kit.accent", colour("#141414"), EditPhase::Live).unwrap();
+    assert_eq!(themes(&parts), before + 1, "a drag in progress does not rebuild the list");
+    r.ed.set("kit.accent", colour("#151515"), EditPhase::Commit).unwrap();
+    assert_eq!(themes(&parts), before + 2, "the finished change does");
 }

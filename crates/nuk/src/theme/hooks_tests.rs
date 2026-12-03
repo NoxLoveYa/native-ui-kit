@@ -93,15 +93,43 @@ fn stale_echoes_of_the_editors_own_writes_are_dropped() {
     // The watcher reports the first save, then the second (the debounce let both through).
     s.apply_user_files(delta(vec![a.clone()], &[]));
     assert_eq!(red(&window), 2, "the older bytes are not applied");
-    s.apply_user_files(delta(vec![b], &[]));
+    s.apply_user_files(delta(vec![b.clone()], &[]));
     assert!(events.borrow().is_empty(), "no event at all: {:?}", events.borrow());
     assert_eq!(window.applied.borrow().len(), applied, "the window was applied to zero times");
 
+    // The newest bytes have come back from the watcher: the ring is done. Older bytes that arrive now are written by
+    // somebody else (Notepad's undo, git checkout, a sync tool): an outside edit, not a stale echo.
+    s.apply_user_files(delta(vec![a.clone()], &[]));
+    assert_eq!(red(&window), 1, "older bytes after the newest echo are an outside edit");
+
     // An edit from outside is taken, and it forgets the ring: going back to older bytes is an edit too.
+    s.write_through(vec![a.clone()], vec![], None);
+    s.write_through(vec![b.clone()], vec![], None);
+    assert_eq!(red(&window), 2);
     s.apply_user_files(delta(vec![file("ocean", &theme("Ocean", None, "#030303"))], &[]));
     assert_eq!(red(&window), 3);
     s.apply_user_files(delta(vec![a], &[]));
     assert_eq!(red(&window), 1, "an outside edit back to older bytes is not an echo");
+}
+
+#[test]
+fn the_ring_is_kept_until_the_newest_echo_has_come() {
+    // Save A, save B: the watcher may report A first (stale, dropped) and B after; only B ends the ring.
+    let s = ThemeStore::new(config()).unwrap();
+    let window = Mock::new(false);
+    s.attach_inner(None, window.clone()).unwrap();
+    let (a, b) = (file("ocean", &theme("Ocean", None, "#010101")), file("ocean", &theme("Ocean", None, "#020202")));
+    s.apply_user_files(delta(vec![file("ocean", &theme("Ocean", None, "#000000"))], &[]));
+    s.select(&ThemeId::user("ocean")).unwrap();
+    s.write_through(vec![a.clone()], vec![], None);
+    s.write_through(vec![b.clone()], vec![], None);
+    s.apply_user_files(delta(vec![a.clone()], &[]));
+    assert_eq!(red(&window), 2, "A is stale while B has not come");
+    s.apply_user_files(delta(vec![a.clone()], &[]));
+    assert_eq!(red(&window), 2, "and still stale the second time");
+    s.apply_user_files(delta(vec![b], &[]));
+    s.apply_user_files(delta(vec![a], &[]));
+    assert_eq!(red(&window), 1, "B came, so A is an outside edit now");
 }
 
 #[test]

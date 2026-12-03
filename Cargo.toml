@@ -17,7 +17,7 @@ nuk-shell  = { path = "crates/nuk-shell" }
 slint      = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-18"] }
 slint-build = "=1.19.1"
 i-slint-backend-testing = "=1.19.1"     # tests only; internal Slint crate, pinned to the exact Slint version
-i-slint-core = { version = "=1.19.1", default-features = false }   # only to switch on `image-decoders` for nuk (see crates/nuk/Cargo.toml)
+i-slint-core = { version = "=1.19.1", default-features = false }   # only to switch on `image-decoders` for nuk-tests (see tests/Cargo.toml)
 serde      = { version = "1", features = ["derive"] }
 serde_json = "1"
 serde_path_to_error = "0.1"

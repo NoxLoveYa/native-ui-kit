@@ -409,3 +409,30 @@ fn locked_file_is_busy_not_broken() {
     assert!(read_file(&path).is_ok());
     assert_eq!(load_file(&tmp.path().join("nothing.json")).unwrap_err(), Skip::Gone);
 }
+
+#[test]
+fn a_scan_removes_stale_temp_files_of_any_theme_and_keeps_recent_ones() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir = tmp.path();
+    fs::write(dir.join("ocean.json"), theme("Ocean", "#3aa0ff")).unwrap();
+    // A crash in the middle of a write leaves `<name>.json.tmp` behind; `write_atomic` only cleans the one of the theme it
+    // writes, so the leftovers of other themes stayed for ever.
+    let old = std::time::SystemTime::now() - Duration::from_secs(3600);
+    let leftover = |name: &str, modified: std::time::SystemTime| {
+        let p = dir.join(name);
+        fs::write(&p, "half a theme").unwrap();
+        fs::File::options().write(true).open(&p).unwrap().set_modified(modified).unwrap();
+        p
+    };
+    let stale = leftover("crashed.json.tmp", old);
+    let stale_upper = leftover("OTHER.JSON.TMP", old);
+    let recent = leftover("writing.json.tmp", std::time::SystemTime::now());
+    let unrelated = leftover("notes.tmp", old);
+
+    let found = scan_dir(dir);
+    assert_eq!(found.iter().map(|f| f.stem.as_str()).collect::<Vec<_>>(), ["ocean"], "a temp file is never a theme");
+    assert!(!stale.exists() && !stale_upper.exists(), "the stale leftovers are gone");
+    assert!(recent.exists(), "a recent one may be a write that is going on");
+    assert!(unrelated.exists(), "only `.json.tmp` files are ours");
+    assert!(dir.join("ocean.json").exists());
+}

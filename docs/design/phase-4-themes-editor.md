@@ -298,11 +298,11 @@ What the shipped v0.1 values gave (typical / worst), for the record:
 
 `resolve_with` (WP1) applies the floor **before** the quality ladder:
 
-1. For each blurred level (`regular`, `thick`, `clear`): `floor = max(min_alpha(tint, backdrop, text-on-glass, 4.5), min_alpha(tint, backdrop, dim-on-glass, 4.5), min_alpha(tint, backdrop, focus, 3.0))`, where `min_alpha` scans α = 0…255 with the 8-bit `over` of 4.1 and returns the first α that reaches the target (`None` → 255 and "cannot reach").
+1. For each blurred level (`regular`, `thick`, `clear`): `floor = glass_floor(tint, backdrop, [(text-on-glass, 4.5), (dim-on-glass, 4.5), (focus, 3.0)])`: **one** scan for the three colours together, from α = 255 down with the 8-bit `over` of 4.1, stopping at the first α at which any of them fails; the floor is the last α that passed (`None` → 255 and "cannot reach", when even an opaque tint fails). So `floor` is the lowest α **from which every higher α passes**. (Phase 4 audit: the first draft took the highest of three `min_alpha` values, the *first* α at which each colour passes. The ratio of a colour over a tint is not monotone in the tint's alpha - a mid-grey `focus` over a black backdrop passes at a low α, fails higher, and passes again near opaque - so that "lowest passing alpha" could raise a tint onto a failing α, e.g. a light theme with `focus` `#6e6e6e` to `#757575`. `min_alpha` stays in the API as the first passing α of one pair, not as a floor. Test `the_legibility_floor_is_a_floor_for_every_focus_grey`. The page floor, 4.3, always scanned from the top.)
 2. `mode: enforce` → `tint.a = max(tint.a, floor)`. `mode: warn` → unchanged.
 3. `Resolved` gains `pub legibility: Vec<LevelLegibility>` with `{ level: &'static str, tint_alpha: u8, floor_alpha: u8, raised: bool, reachable: bool }` (additive; only the kit builds `Resolved`).
 
-The built-ins are not changed by it: dark floor α 195 (0.765) vs tints 199 / 217; light floor α 202 (0.792) vs 204 / 224 (computed; the same minima as liquid-glass §4.1). Cost: three levels × three colours × at most 256 `over` + luminance with a 256-entry linearisation table, under 0.1 ms per apply [U, measured in WP1 with the existing `apply` timing].
+The built-ins are not changed by it: dark floor α 195 (0.765) vs tints 199 / 217; light floor α 202 (0.792) vs 204 / 224 (computed; the same minima as liquid-glass §4.1; the single scan gives the same values, asserted). Cost: three levels × one scan of at most 256 steps × three colours (`over` + luminance with a 256-entry linearisation table), under 0.1 ms per apply [U, measured in WP1 with the existing `apply` timing].
 
 **What the floor does not cover:** app content inside a Popover in `dim` or `faint` (the floor is computed for the on-glass tokens). Those pass over the app's own page (dark `dim` on regular over the page 9.6:1, computed) but not over the white worst case (dark `dim` would need α 0.86, `faint` 0.93). The theming guide tells apps to use `text-on-glass` / `dim-on-glass` inside popovers; owner question 8.
 
@@ -605,9 +605,10 @@ The editor writes only inside `store.user_dir()`, only `<stem>.json` names it bu
 |---|---|
 | No wait, no flicker on Save | **Write-through:** right after the rename the editor hands the store the exact text it wrote (`UserFile::new(stem, Some(path), Ok(text))`, a `Delta` upsert). The store re-composes now and, if the theme is selected or previewed, applies once. |
 | No reload loop | **Echo suppression** in `apply_user_files` (8.3): an upsert whose `(path, hash)` equals the store's current source is dropped; a batch left empty (no upserts, no removals) returns **without any event**. The watcher's batch for the editor's own write arrives 150 ms later with the same bytes (F2), so it changes nothing and emits nothing. |
-| Stale echo (two saves in 150 ms) | The store keeps the last 4 hashes it was given by write-through per stem; a watcher upsert whose hash is one of those but not the newest is dropped as stale. The watcher reads at flush time, so its last batch carries the newest bytes. |
-| The editor never writes because of an event | The editor only writes on Save, Duplicate, Rename, Delete. It reacts to `ListChanged` by refreshing the list and, for the open draft, comparing hashes (next row). |
+| Stale echo (two saves in 150 ms) | The store keeps the last 4 hashes it was given by write-through per stem (the *ring*); a watcher upsert whose hash is one of those but not the newest is dropped as stale. The watcher reads at flush time, so its last batch carries the newest bytes. **The ring is cleared** (for that stem) when a watcher upsert **carries the newest remembered hash** (the echo of the last write: after it nothing older can follow from the watcher), and when any other watcher upsert or a removal for the stem is accepted. Older bytes that arrive after that are somebody else's write (Notepad's undo, `git checkout`, a sync tool) and are taken: a ring that outlived the newest echo dropped them for good (audit; tests E9 and `the_ring_is_kept_until_the_newest_echo_has_come`). |
+| The editor never writes because of an event | The editor only writes on Save, Duplicate, Rename, Delete. It reacts to `ListChanged` by refreshing the list and, for the open draft, comparing hashes (next row), and by reading the base of the open draft again when a theme in its `extends` chain changed. |
 | External change of the open file | The store's source hash for the stem ≠ the hash the editor loaded or saved. Draft clean → reload it silently (announce "Ocean was changed on disk and reloaded"). Draft dirty → a `Banner` (warn) "Ocean changed on disk." with actions "Reload" (discard my changes) and "Keep mine" (the next Save overwrites). External deletion → banner "Ocean was deleted on disk." with "Save again" / "Close". |
+| **Save never overwrites a file it has not seen** | The watcher may be late, or `theme-watch` off. Before it writes, Save reads the file and hashes it: when the hash is not the one the draft was loaded from or last wrote (and the text is not what Save would write anyway), nothing is written, `EditError::ChangedOnDisk` is returned and the same state as above is set (`ExternalState::ChangedWhileDirty`, the "changed on disk" banner, one `ExternalChange` event). While it is set, `can_save` is false (`save_blocked` says why) and a save is refused, until the user picks **Keep mine** (which reads the file as it is now, so the next Save is a decision about exactly that file) or **Reload**. The rename path checks the old file the same way, before anything is written. A file that is gone is not a conflict: Save recreates it. (audit; tests `a_save_does_not_overwrite_an_outside_edit_the_watcher_has_not_delivered`, E10) |
 | Without `theme-watch` | Write-through alone keeps the store right; external changes are not seen until `reload()`. |
 | Preview vs a store re-apply | The preview slot is part of `apply_all`, so a watcher re-apply of the selected theme while previewing applies the preview again (no flash back). |
 
@@ -627,8 +628,9 @@ The editor writes only inside `store.user_dir()`, only `<stem>.json` names it bu
 All three are **one store batch** each (`write_through` with an optional rename pair), so the store never sees a half state.
 
 - **Duplicate:** write the new file (7.2), write-through an upsert. Never changes the selection.
-- **Rename** (at Save, when the name's slug differs from the stem): write `<new>.json`; rewrite `extends` in every user theme that names `user:<old>` (each atomic; those files are minimal already, so only that key changes); delete `<old>.json`; one batch `{ upserts: new + dependants, removed: [old], rename: (user:old, user:new) }`. The store then, before its "selected theme gone" check: if `selected == user:old` → `selected = user:new` and the persisted file is rewritten (only if it held `user:old`); fixed windows wanting `user:old` now want `user:new`. No `Fallback` is sent. Undo does not reverse a rename on disk (the name edit itself is undoable before saving).
-- **Delete:** if the theme is selected, first `select(extends)` (the base; persisted), then delete the file, then write-through a removal. No `Fallback` event. Themes extending it become Broken (the dialog said so). Built-ins: refused.
+- **Rename** (at Save, when the name's slug differs from the stem): read every dependant and compute its new text first (a file that cannot be read stops the save before the first byte is written); then write `<new>.json`; rewrite `extends` in every user theme that names `user:<old>` (each atomic; those files are minimal already, so only that key changes); delete `<old>.json`. **All or nothing on disk:** when a write or the delete fails (a read-only or locked file), the dependants already rewritten are put back, `<new>.json` is removed, nothing is handed to the store, the draft keeps its name and stays dirty, and the error is shown (no orphan file, the store and the draft agree with the folder; audit). On success, one batch `{ upserts: new + dependants, removed: [old], rename: (user:old, user:new) }`. The store then, before its "selected theme gone" check: if `selected == user:old` → `selected = user:new` and the persisted file is rewritten (only if it held `user:old`); fixed windows wanting `user:old` now want `user:new`. No `Fallback` is sent. Undo does not reverse a rename on disk (the name edit itself is undoable before saving).
+- **Delete:** if the theme is selected, first `select(extends)` (the base; persisted), then delete the file, then close the draft and write-through a removal. No `Fallback` event. When the file cannot be removed (another program holds it), nothing has changed for the user: the selection is put back (`select` of the theme again), the draft stays open, the error is shown (audit). Themes extending it become Broken (the dialog said so). Built-ins: refused.
+- **The editor's own selections** (`select(extends)` of a Delete, "Use this theme") are not somebody else's: the `Applied` they cause does not turn Live preview off. The store clears its preview slot for an explicit selection, and the editor pushes the draft again when the switch is on (audit).
 - **Persisted selection:** unchanged mechanism (`%APPDATA%\<app-id>\nuk\theme.json`, written on explicit `select` only, `files.rs:215-233` [V]). Preview never writes it; "Use this theme" does (it is `select`).
 
 ---
@@ -641,7 +643,8 @@ All three are **one store batch** each (`write_through` with an optional rename 
 pub fn relative_luminance(c: Rgba) -> f32;                       // alpha ignored
 pub fn ratio(a: Rgba, b: Rgba) -> f32;                           // of two opaque colours, ≥ 1
 pub fn over(top: Rgba, under: Rgba) -> Rgba;                     // 8-bit source-over, rounded, opaque result
-pub fn min_alpha(tint: Rgba, backdrop: Rgba, fg: Rgba, target: f32) -> Option<u8>;
+pub fn min_alpha(tint: Rgba, backdrop: Rgba, fg: Rgba, target: f32) -> Option<u8>;   // the FIRST α that passes one pair: not a floor (4.6)
+pub fn glass_floor(tint: Rgba, backdrop: Rgba, fg: &[(Rgba, f32)]) -> Option<u8>;      // the floor of 4.6: lowest α from which every higher α passes all
 pub const MICA_DARK: [Rgba; 3];  pub const MICA_LIGHT: [Rgba; 3];   // typical first (4.1)
 #[derive(Clone, Copy, Debug, PartialEq, Eq)] pub enum PairKind { Text, Ui, Advisory }
 #[derive(Clone, Debug, PartialEq)]
@@ -651,7 +654,7 @@ pub struct PairResult {
     pub fg: Rgba, pub bg: Rgba,                                   // typical composites, for swatches
     pub typical: f32, pub worst: f32, pub pass: bool,
 }
-pub fn check(kit: &KitTokens, mode: Mode) -> Vec<PairResult>;   // the table of 4.1, in its order
+pub fn check(kit: &KitTokens, mode: Mode) -> Vec<PairResult>;   // the table of 4.1, in its order; the theme at its own `glass.quality` (`off` has no backdrop: judged as `none`)
 ```
 
 The pair table is data (`const PAIRS: &[PairSpec]` with small `Fg` / `Bg` enums: token, token over page, token over track, fill at α 0.9, level tint over the backdrop), so the editor, test C3 and the docs list the same pairs.
@@ -688,7 +691,8 @@ pub enum EditorEvent { Opened(ThemeId), Saved { id: ThemeId, bytes: usize }, Dup
                        Deleted(ThemeId), ExternalChange(ThemeId), Reloaded(ThemeId),
                        Reveal(PathBuf) /* the ABSOLUTE path of the open user theme's file; see 8.5 */ }
 pub enum EditError { NoUserDir, ReadOnly, Unknown(ThemeId), Broken(ThemeId), NotATheme(String /* path */), BadValue { path: String, message: String },
-                     NameInvalid(String), NameTaken(String), FolderFull, TooBig(usize), Io(String), Busy }
+                     NameInvalid(String), NameTaken(String), FolderFull, TooBig(usize), Io(String), Busy,
+                     ChangedOnDisk /* the file is not the one the draft was loaded from: Keep mine or Reload first (7.3) */ }
 
 impl ThemeEditor {
     pub fn new(store: &ThemeStore) -> Result<ThemeEditor, EditError>;        // NoUserDir without UserDir::AppData/Custom
@@ -759,7 +763,8 @@ pub(crate) struct BaseView { pub kit_merged: Value, pub app: Value, pub depth: u
 impl ThemeStore {
     pub(crate) fn base_view(&self, id: &ThemeId) -> Result<BaseView, String>;
     pub(crate) fn source_hash(&self, stem: &str) -> Option<u64>;
-    pub(crate) fn overlay_of(&self, id: &ThemeId) -> Option<Map<String, Value>>;      // sanitized kit overlay (provenance)
+    pub(crate) fn add_listener(&self, f: impl FnMut(&ThemeEvent) + 'static) -> Listener;  // `on_changed`, taken off again with `remove_listener` (the editor's drop)
+    pub(crate) fn remove_listener(&self, l: &Listener);
     pub(crate) fn set_preview(&self, p: Option<Preview>) -> Result<(), ApplyError>;   // applies at once; None re-applies the selection
     pub(crate) fn write_through(&self, upserts: Vec<UserFile>, removed: Vec<String>, rename: Option<(ThemeId, ThemeId)>);
 }
@@ -767,7 +772,7 @@ pub(crate) struct Preview { pub id: ThemeId, pub kit: KitTokens, pub app: Value,
 ```
 
 - `apply_all` uses `preview` (when set) for windows that follow the selection and for windows fixed to `preview.id`; `resolved()` reports what was applied; `switch_to` sends `Previewed` instead of `Applied` while a preview is set and the call is not an explicit `select`.
-- `select()` during a preview: commits the selection as today and clears the preview (the editor's "Use this theme" relies on this).
+- `select()` during a preview: commits the selection as today and clears the preview. The editor's own selections ("Use this theme", the base selected by Delete) mark themselves (`ending`), so the editor does not take the `Applied` for somebody else's selection, and push the draft again when Live preview is on.
 - Echo suppression and the stale-hash ring (7.3) live in `apply_user_files`; `write_through` records the hash and calls the same path.
 - The gallery's `match` on `ThemeEvent` gets a `_ => {}` arm (WP3 edits that one line of `gallery/src/app.rs`).
 
@@ -861,8 +866,8 @@ WP4 measures, as Phase 3 WP6 did: release exe of a one-Button app (`size-a`) vs 
 | E6 | WP3 | Duplicate a built-in → the file is `{$schema, schema-version, name "Liquid Dark copy", mode, extends}` only; duplicate a user theme → same overrides; the folder at 64 theme files → `FolderFull` |
 | E7 | WP3 | Undo/redo: Live then Commit = one step; key steps on one path within 600 ms = one step; reset and reset-view undo; redo cleared by a new edit; limit 200 |
 | E8 | WP3 | Save write-through: `store.kit()` of the selected edited theme changes before `save` returns; then the watcher's identical batch (a `start_with_sink` channel on a temp dir, the `watch_real_fs` pattern) produces **no** `ListChanged`, no `Applied`, no second compose (count events and the cache generation) |
-| E9 | WP3 | Stale echo: save A, save B, deliver A then B → the store ends on B, A applied 0 times |
-| E10 | WP3 | External change: clean draft → `Reloaded`; dirty → `ExternalChange`, draft kept; `keep_mine` + save overwrites; external delete → `ExternalState::Deleted` |
+| E9 | WP3 | Stale echo: save A, save B, deliver A then B → the store ends on B, A applied 0 times; then A's bytes from outside → the store takes them (the ring ends with the newest echo, 7.3) |
+| E10 | WP3 | External change: clean draft → `Reloaded`; dirty → `ExternalChange`, draft kept, **`can_save` off and `save()` refused (`ChangedOnDisk`, file untouched)**; `keep_mine` + save overwrites; external delete → `ExternalState::Deleted` |
 | E11 | WP3 | Preview: `set_preview(on)` → `Previewed` events, `selected()` unchanged, persisted file untouched, a fixed window untouched; `close()` → `Applied` of the selection; `select()` during preview clears it |
 | E12 | WP3 | Rename of the selected theme: new file, old file gone, a dependant's `extends` rewritten, `selected()` = new id, persisted file = new id, **no** `Fallback` event |
 | E13 | WP3 | Delete of the selected theme: the base is selected first, the file is gone, no `Fallback`; a built-in → `ReadOnly` |

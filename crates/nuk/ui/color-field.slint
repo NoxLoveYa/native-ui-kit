@@ -635,6 +635,9 @@ component ColorPanel inherits Rectangle {
                 placeholder: root.alpha ? "#rrggbbaa" : "#rrggbb";
                 text <=> root.hex-text;
                 error: root.hex-error;
+                // Ctrl+S applies a typed colour as Enter does (the key stops at the panel, which is a popup, so a Save
+                // command outside it does not run: the next Ctrl+S, from the field, saves).
+                accept-on-save: true;
                 horizontal-stretch: 1;
                 edited(t) => {
                     root.hex-typed(t);
@@ -818,8 +821,9 @@ export component ColorField inherits Rectangle {
     min-width: skin.min-width;
     preferred-width: skin.preferred-width;
 
-    // A colour into the state. The hue stays when the colour has none (a grey or a black); alpha is taken only when the
-    // field edits it.
+    // A colour into the state. The hue stays when the colour has none (a grey or a black). Alpha is always taken from the
+    // colour, also when the field does not edit it (`alpha: false` only hides the alpha slider and the alpha digits): a
+    // translucent value that the user moves the hue of stays as translucent as it was.
     function seed(c: color, keep-hue: bool) {
         let t = c.to-hsv();
         if (!keep-hue || (t.saturation > 0 && t.value > 0)) {
@@ -827,9 +831,7 @@ export component ColorField inherits Rectangle {
         }
         root.s = t.saturation;
         root.v = t.value;
-        if (root.alpha) {
-            root.a = t.alpha;
-        }
+        root.a = t.alpha;
     }
     // The state is the colour now: write it, tell the owner (when it changed), and show it in the hex field unless the
     // user is typing there.

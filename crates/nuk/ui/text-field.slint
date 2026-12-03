@@ -72,6 +72,10 @@ export component TextField inherits Rectangle {
     in property <bool> enabled: true;
     // SC search: Escape clears the text first; with no text (or off) it goes on to the parent.
     in property <bool> clear-on-escape: false;
+    // For a field whose text is applied by Enter (`accepted`) while a Save command sits above it: Ctrl+S applies a text
+    // the user typed and Enter has not applied yet (`accepted` is called, as for Enter), and the key then goes on to the
+    // Save command, which finds the applied value. Without it Ctrl+S saves what the field held before the typing.
+    in property <bool> accept-on-save: false;
     in property <string> focus-id;
     out property <bool> has-focus: ti.has-focus;
     // Enter.
@@ -81,6 +85,8 @@ export component TextField inherits Rectangle {
 
     private property <int> request-seq: KitFocus.seq;
     private property <bool> focused: ti.has-focus;
+    // The user typed since the last Enter or the last time the field had the focus (what `accept-on-save` applies).
+    private property <bool> typed;
 
     forward-focus: ti;
     preferred-height: col.preferred-height;
@@ -92,6 +98,7 @@ export component TextField inherits Rectangle {
         if (root.focused) {
             KitFocus.begin-edit();
         } else {
+            root.typed = false;
             KitFocus.end-edit();
         }
     }
@@ -129,6 +136,7 @@ export component TextField inherits Rectangle {
                 // The same rule as typing: not into a read-only or a disabled field.
                 if (root.enabled && !root.read-only) {
                     ti.text = v;
+                    root.typed = true;
                     root.edited(v);
                 }
             }
@@ -190,16 +198,23 @@ export component TextField inherits Rectangle {
                         }
                     }
                     accepted => {
+                        root.typed = false;
                         root.accepted(self.text);
                     }
                     edited => {
+                        root.typed = true;
                         root.edited(self.text);
                     }
                     key-pressed(event) => {
                         if (event.text == Key.Escape && root.clear-on-escape && self.text != "") {
                             self.text = "";
+                            root.typed = true;
                             root.edited("");
                             return accept;
+                        }
+                        if (root.accept-on-save && root.typed && event.modifiers.control && event.text.to-lowercase() == "s") {
+                            root.typed = false;
+                            root.accepted(self.text);
                         }
                         reject
                     }

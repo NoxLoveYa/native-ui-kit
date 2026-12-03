@@ -2783,7 +2783,6 @@ name = "nuk"
 version = "0.1.0"
 dependencies = [
  "i-slint-backend-testing",
- "i-slint-core",
  "notify",
  "png",
  "serde",
@@ -2830,6 +2829,7 @@ name = "nuk-tests"
 version = "0.1.0"
 dependencies = [
  "i-slint-backend-testing",
+ "i-slint-core",
  "nuk",
  "nuk-build",
  "serde_json",

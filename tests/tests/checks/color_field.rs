@@ -1,4 +1,4 @@
-//! CF1 to CF9: the ColorField (phase-4-themes-editor.md section 10.2): a trigger button and a Popover with a hex field,
+//! CF1 to CF10: the ColorField (phase-4-themes-editor.md section 10.2): a trigger button and a Popover with a hex field,
 //! an SV area, hue and alpha sliders and presets. CF9 records the [U] of F7 (what `hsv()` takes and `to-hsv()` gives).
 //!
 //! The probe has the field at (16, 16), 28 px high, so the popup starts at (16, 50): positions inside a popup are
@@ -24,6 +24,7 @@ pub fn checks() -> Vec<Entry> {
         ("CF7", "presets: a click sets and commits; Was restores the value at open", cf7_presets),
         ("CF8", "Escape closes without applying typed text; focus back; a disabled field neither takes focus nor opens", cf8_escape),
         ("CF9", "F7: hsv() takes degrees and 0..1, to-hsv() gives degrees and 0..1", cf9_hsv_ranges),
+        ("CF10", "alpha off: a translucent value keeps its alpha when the hue or the brightness moves (the alpha is only hidden)", cf10_alpha_off_keeps_alpha),
     ]
 }
 
@@ -547,4 +548,29 @@ fn cf9_hsv_ranges() -> Check {
     ui.set_hsv_in(color(0x808080ff));
     settle();
     ensure(ui.get_to_hue() == 0.0 && ui.get_to_saturation() == 0.0, || format!("a grey has hue {}, saturation {}", ui.get_to_hue(), ui.get_to_saturation()))
+}
+
+/// CF10: with `alpha: false` the field hides the alpha slider and digits, but the value keeps its alpha: moving the hue (or
+/// the brightness) of a translucent value must not make it opaque. (The state was seeded from the colour only with
+/// `alpha: true`, so the first move published `hsv(h, s, v, 1)`.)
+fn cf10_alpha_off_keeps_alpha() -> Check {
+    let ui = probe()?;
+    ui.set_value(color(0x2ee6d680));
+    ui.set_alpha(false);
+    settle();
+    open_by_key(&ui)?;
+    ensure(find(&ui, "Alpha").is_none(), || "an alpha slider with alpha off".into())?;
+    tabs(&ui, 5); // hex, Was, Now, SV area, hue
+    let before = ui.get_value();
+    press(&ui, Key::RightArrow);
+    let after = ui.get_value();
+    ensure(rgba(after) != rgba(before), || format!("the hue key changed nothing: {:?}", rgba(after)))?;
+    ensure(after.alpha() == 0x80, || format!("the hue moved a translucent value and made it alpha {}: {:?} -> {:?}", after.alpha(), rgba(before), rgba(after)))?;
+    // The SV area (one Shift+Tab back from the hue slider): move the brightness.
+    ui.window().dispatch_event(WindowEvent::KeyPressed { text: Key::Shift.into() });
+    key(&ui, Key::Tab);
+    ui.window().dispatch_event(WindowEvent::KeyReleased { text: Key::Shift.into() });
+    settle();
+    press(&ui, Key::DownArrow);
+    ensure(ui.get_value().alpha() == 0x80, || format!("the brightness moved a translucent value and made it alpha {}", ui.get_value().alpha()))
 }

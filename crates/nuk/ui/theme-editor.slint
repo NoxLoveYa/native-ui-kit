@@ -21,7 +21,8 @@
 // mode, extends, live preview, undo, redo, revert, save, use this theme), one banner, tabs (Colours, Glass, Layout, Type,
 // Motion, App, Check, Issues), a filter, and rows with a control per kind. Every colour row is a ColorField; length, float
 // and duration rows are a Slider and a number field; booleans a Switch; enums a Segmented; strings a TextField.
-// Keys: Ctrl+S save, Ctrl+Z undo, Ctrl+Y and Ctrl+Shift+Z redo (a text field keeps its own Ctrl+Z).
+// Keys: Ctrl+S save (a name, a number or a text that is typed and not yet accepted with Enter is applied first: the fields
+// have `accept-on-save`), Ctrl+Z undo, Ctrl+Y and Ctrl+Shift+Z redo (a text field keeps its own Ctrl+Z).
 //
 // Binding trap (phase-4-notes-wp2.md): Slider, Switch, Select, Segmented, TextField and ColorField write their own value
 // when the user acts, which ends a one-way binding. Every control here is wrapped in a small component that keeps a
@@ -120,11 +121,14 @@ export global KitThemeEditor {
 }
 
 // What the component keeps between its parts (not part of the contract): which colour field to open (the gallery's
-// `colour-open` state), and which row control takes the focus after a jump from the Check tab.
+// `colour-open` state), which row control takes the focus after a jump from the Check tab, and whether a Duplicate is on
+// its way (every Duplicate - the list's button, the More menu, the banner - sets it, and the name field of the copy takes
+// the focus when the copy opens so it can be renamed at once).
 global EditorUi {
     in-out property <string> field-path;
     in-out property <int> field-seq;
     in-out property <string> jump-path;
+    in-out property <bool> dup-pending;
 }
 
 global EditorFmt {
@@ -318,6 +322,30 @@ component ThemeList inherits Rectangle {
     private property <int> focus-target;
     private property <bool> builtin-open: KitThemeEditor.state.open.starts-with("builtin:");
     private property <bool> none-open: KitThemeEditor.state.open == "";
+    // The Delete key on a row asks first (the Delete dialog). When the dialog is answered, the focus goes back to the row
+    // that had it - and when Delete removed that row, to the row that took its place (or the last one): the dialog can only
+    // give the focus back to a control that still exists.
+    private property <int> delete-from: -1;
+    private property <int> delete-count;
+    private property <bool> delete-settle;
+    private property <string> dialog-now: KitThemeEditor.state.dialog;
+    changed dialog-now => {
+        if (root.dialog-now == "" && root.delete-from >= 0) {
+            root.delete-settle = true;
+        }
+    }
+    // After the dialog has closed and the model has changed (both land in the turns after the answer).
+    Timer {
+        interval: 80ms;
+        running: root.delete-settle;
+        triggered => {
+            root.delete-settle = false;
+            if (KitThemeEditor.themes.length < root.delete-count) {
+                root.pick(Math.min(root.delete-from, KitThemeEditor.themes.length - 1));
+            }
+            root.delete-from = -1;
+        }
+    }
 
     function pick(i: int) {
         if (i >= 0 && i < KitThemeEditor.themes.length) {
@@ -382,6 +410,8 @@ component ThemeList inherits Rectangle {
                     root.navigate(i, key);
                 }
                 remove => {
+                    root.delete-from = i;
+                    root.delete-count = KitThemeEditor.themes.length;
                     KitThemeEditor.delete(t.id);
                 }
             }
@@ -395,6 +425,7 @@ component ThemeList inherits Rectangle {
                 enabled: !root.none-open;
                 tooltip: root.none-open ? @tr("Open a theme first") : @tr("Make an editable copy of this theme");
                 clicked => {
+                    EditorUi.dup-pending = true;
                     KitThemeEditor.duplicate(KitThemeEditor.state.open);
                 }
             }
@@ -459,6 +490,7 @@ component NarrowBar inherits HorizontalLayout {
             ];
             activated(id) => {
                 if (id == "duplicate") {
+                    EditorUi.dup-pending = true;
                     KitThemeEditor.duplicate(KitThemeEditor.state.open);
                 } else if (id == "rename") {
                     KitFocus.request("te-name");
@@ -563,6 +595,7 @@ component NumberControl inherits HorizontalLayout {
         input-type: InputType.decimal;
         label: EditorFmt.row-label(root.r.path, root.r.label) + (root.bounded ? @tr(" (exact value)") : "");
         focus-id: root.bounded ? "" : "te:" + root.r.path;
+        accept-on-save: true;
         accepted(t) => {
             if (!t.is-float()) {
                 root.err = @tr("Enter a number");
@@ -634,6 +667,7 @@ component TextControl inherits HorizontalLayout {
         text: root.r.text;
         label: EditorFmt.row-label(root.r.path, root.r.label);
         focus-id: "te:" + root.r.path;
+        accept-on-save: true;
         accepted(t) => {
             KitThemeEditor.set-text(root.r.path, t);
         }
@@ -1212,7 +1246,6 @@ export component ThemeEditor inherits Rectangle {
     private property <string> name-now: KitThemeEditor.state.name;
     private property <bool> name-focus: name-field.has-focus;
     private property <string> dialog-now: KitThemeEditor.state.dialog;
-    private property <bool> dup-pending;
     private property <string> open-id: KitThemeEditor.state.open;
     private property <bool> dark-now: KitThemeEditor.state.dark;
     private property <string> extends-now: KitThemeEditor.state.extends;
@@ -1245,18 +1278,19 @@ export component ThemeEditor inherits Rectangle {
             confirm.close();
         }
     }
-    // A duplicate opens the copy: the name field takes the focus so it can be renamed at once.
+    // A duplicate opens the copy: the name field takes the focus so it can be renamed at once. Every Duplicate path sets
+    // `EditorUi.dup-pending`; a Duplicate that never opens a copy (refused, or asked for after the Unsaved dialog) drops it.
     changed open-id => {
-        if (root.dup-pending) {
-            root.dup-pending = false;
+        if (EditorUi.dup-pending) {
+            EditorUi.dup-pending = false;
             KitFocus.request("te-name");
         }
     }
     Timer {
         interval: 400ms;
-        running: root.dup-pending;
+        running: EditorUi.dup-pending;
         triggered => {
-            root.dup-pending = false;
+            EditorUi.dup-pending = false;
         }
     }
 
@@ -1342,6 +1376,7 @@ export component ThemeEditor inherits Rectangle {
                         text: KitThemeEditor.state.name;
                         enabled: KitThemeEditor.state.editable;
                         focus-id: "te-name";
+                        accept-on-save: true;
                         accepted(t) => {
                             KitThemeEditor.set-name(t);
                             self.text = KitThemeEditor.state.name;
@@ -1488,7 +1523,7 @@ export component ThemeEditor inherits Rectangle {
                         } else if (KitThemeEditor.state.external == "deleted") {
                             KitThemeEditor.save();
                         } else if (root.builtin-open) {
-                            root.dup-pending = true;
+                            EditorUi.dup-pending = true;
                             KitThemeEditor.duplicate(KitThemeEditor.state.open);
                         } else {
                             KitThemeEditor.delete(KitThemeEditor.state.open);

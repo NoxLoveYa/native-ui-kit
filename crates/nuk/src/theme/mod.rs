@@ -711,7 +711,7 @@ impl Compiler<'_> {
     }
 }
 
-type Listener = Rc<RefCell<Box<dyn FnMut(&ThemeEvent)>>>;
+pub(crate) type Listener = Rc<RefCell<Box<dyn FnMut(&ThemeEvent)>>>;
 
 /// A draft that the windows show instead of the selection (the theme editor's live preview). Held by the store, set
 /// with [`ThemeStore::set_preview`]; the selection and the persisted file never change because of it.
@@ -1323,6 +1323,21 @@ impl ThemeStore {
         self.inner.borrow_mut().listeners.push(listener);
     }
 
+    /// [`on_changed`](Self::on_changed) for a listener that is taken off again with [`remove_listener`](Self::remove_listener)
+    /// (the theme editor's, when it is dropped).
+    #[cfg_attr(not(feature = "theme-edit"), allow(dead_code))]
+    pub(crate) fn add_listener(&self, f: impl FnMut(&ThemeEvent) + 'static) -> Listener {
+        let listener: Listener = Rc::new(RefCell::new(Box::new(f)));
+        self.inner.borrow_mut().listeners.push(listener.clone());
+        listener
+    }
+
+    /// Take a listener of [`add_listener`](Self::add_listener) off. A listener that is running now finishes its event.
+    #[cfg_attr(not(feature = "theme-edit"), allow(dead_code))]
+    pub(crate) fn remove_listener(&self, listener: &Listener) {
+        self.inner.borrow_mut().listeners.retain(|l| !Rc::ptr_eq(l, listener));
+    }
+
     /// Add a user theme from a string, as if a file `<stem>.json` existed (no disk). Returns its id; check
     /// [`themes`](Self::themes) and [`diagnostics`](Self::diagnostics) for the outcome. Replaces an earlier
     /// theme with the same stem. With [`NewFilePolicy::Select`] it is selected, but never persisted: it has no
@@ -1379,6 +1394,9 @@ impl ThemeStore {
     ///   so its last batch carries the newest bytes.
     /// - A watcher upsert that is accepted is a change from outside: it forgets the remembered hashes of its stem, so
     ///   an outside edit back to older bytes is not taken for an echo.
+    /// - A watcher upsert that carries the newest remembered bytes (the echo of the last write, dropped by the first rule)
+    ///   forgets them too: the watcher reads at flush time, so after the newest bytes nothing older can be a stale echo,
+    ///   and older bytes that arrive later come from outside.
     /// - A removal of a stem the store does not list (the echo of the editor's own delete or rename).
     fn drop_echoes(&self, upserts: Vec<UserFile>, removed: Vec<String>, write_through: bool) -> (Vec<UserFile>, Vec<String>) {
         let mut i = self.inner.borrow_mut();
@@ -1386,6 +1404,11 @@ impl ThemeStore {
         for f in upserts {
             let key = f.stem.to_lowercase();
             if i.user_sources.get(&key).is_some_and(|s| s.hash == f.hash && same_path(&s.path, &f.path)) {
+                // The echo of the newest write has arrived: nothing older can follow it from the watcher, so the ring is
+                // done. Older bytes that show up after this are somebody else's write.
+                if !write_through && i.recent_writes.get(&key).is_some_and(|r| r.back() == Some(&f.hash)) {
+                    i.recent_writes.remove(&key);
+                }
                 continue;
             }
             if !write_through {
@@ -1795,13 +1818,6 @@ impl ThemeStore {
     #[cfg_attr(not(feature = "theme-edit"), allow(dead_code))]
     pub(crate) fn source_hash(&self, stem: &str) -> Option<u64> {
         self.inner.borrow().user_sources.get(&stem.to_lowercase()).map(|s| s.hash)
-    }
-
-    /// The sanitized `kit` overlay of a theme (what its own file sets; the whole file for a built-in): provenance for
-    /// "inherited from". `None` for an unknown or unreadable theme.
-    #[allow(dead_code)]
-    pub(crate) fn overlay_of(&self, id: &ThemeId) -> Option<Map<String, Value>> {
-        self.doc_of(id).map(|d| d.kit)
     }
 
     /// A theme file as the store parsed it (see [`DocView`]). `None` for an unknown theme, or one whose file could not

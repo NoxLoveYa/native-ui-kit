@@ -1,6 +1,6 @@
 //! WCAG 2.x contrast arithmetic and the table of required pairs (phase-4-themes-editor.md §4.1, §8.1).
 //!
-//! The resolver uses [`min_alpha`] for the legibility floor of the glass levels and [`page_floor`] for the page's
+//! The resolver uses [`glass_floor`] for the legibility floor of the glass levels and [`page_floor`] for the page's
 //! window material; the theme editor's Check tab and the test `builtins_meet_contrast_floors` use [`check`]. All read the
 //! same data, [`PAIRS`].
 //!
@@ -17,7 +17,7 @@
 //! A page pair is computed over every reference colour of the material and reports the typical (first) and the worst
 //! ratio. A glass pair is computed over `glass.legibility.backdrop` only (its own worst case).
 
-use super::tokens::{KitTokens, LegibilityMode, Rgba, WindowBackdrop};
+use super::tokens::{GlassQuality, KitTokens, LegibilityMode, Rgba, WindowBackdrop};
 use super::Mode;
 use std::sync::LazyLock;
 
@@ -90,13 +90,33 @@ pub fn over(top: Rgba, under: Rgba) -> Rgba {
     Rgba { r: mix(top.r, under.r), g: mix(top.g, under.g), b: mix(top.b, under.b), a: 255 }
 }
 
-/// The lowest alpha (0 to 255) at which `tint` over `backdrop` gives `fg` at least `target`:1, or `None` when
+/// The first alpha (0 to 255, counting up) at which `tint` over `backdrop` gives `fg` at least `target`:1, or `None` when
 /// even an opaque tint does not. `fg` is composited over the result first, so a translucent `fg` counts.
+///
+/// This is one point of one pair, **not** a floor: the ratio does not have to grow with the alpha (a mid-grey `fg` over a
+/// black backdrop passes at a low alpha, fails above it, and passes again near opaque), so alphas above it may fail. The
+/// resolver's legibility floor is [`glass_floor`].
 pub fn min_alpha(tint: Rgba, backdrop: Rgba, fg: Rgba, target: f32) -> Option<u8> {
     (0..=255u8).find(|&a| {
         let bg = over(Rgba { a, ..tint }, backdrop);
         ratio(over(fg, bg), bg) >= target
     })
+}
+
+/// The legibility floor of a glass tint: the lowest alpha from which **every** alpha up to opaque gives every `(fg, target)`
+/// at least its ratio over `backdrop`, or `None` when even an opaque tint fails one. It scans from 255 down and stops at
+/// the first alpha that fails (the way [`page_floor`] does), so a tint raised to the floor can never land on a failing alpha,
+/// whatever the shape of the ratio curves. `fg` is composited over the result first, as in [`min_alpha`].
+pub fn glass_floor(tint: Rgba, backdrop: Rgba, fg: &[(Rgba, f32)]) -> Option<u8> {
+    let mut found = None;
+    for a in (0..=255u8).rev() {
+        let bg = over(Rgba { a, ..tint }, backdrop);
+        if !fg.iter().all(|&(c, target)| ratio(over(c, bg), bg) >= target) {
+            break;
+        }
+        found = Some(a);
+    }
+    found
 }
 
 /// How strictly a pair is judged.
@@ -404,9 +424,14 @@ pub fn page_floor(kit: &KitTokens, mode: Mode, material: WindowBackdrop) -> Page
 /// (`window-backdrop`): page pairs use `bg` as the page floor leaves it ([`page_floor`]) over the material's reference
 /// colours (see the module docs); glass pairs use `glass.legibility.backdrop`. The glass tints are the theme's own (before
 /// the resolver's glass floor).
+///
+/// It judges the theme at its own `glass.quality`: `off` has no backdrop (the resolver draws an opaque page), so it is
+/// judged like `none`. The app's ceiling and the system overrides are not known here; the editor passes the material the
+/// windows really have in `window_backdrop` (`ThemeStore::effective_backdrop`).
 pub fn check(kit: &KitTokens, mode: Mode) -> Vec<PairResult> {
-    let page = page_grounds(kit.window_backdrop, mode);
-    let bg = Rgba { a: page_floor(kit, mode, kit.window_backdrop).alpha(), ..kit.bg };
+    let material = if kit.glass.quality == GlassQuality::Off { WindowBackdrop::None } else { kit.window_backdrop };
+    let page = page_grounds(material, mode);
+    let bg = Rgba { a: page_floor(kit, mode, material).alpha(), ..kit.bg };
     PAIRS
         .iter()
         .map(|p| {

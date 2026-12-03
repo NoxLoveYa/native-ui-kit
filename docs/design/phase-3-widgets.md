@@ -804,6 +804,7 @@ export component TextField {
     in property <InputType> input-type: InputType.text;                   // Slint's TextInput type: text, password, number, decimal, search
     in property <bool> read-only;  in property <bool> enabled: true;
     in property <bool> clear-on-escape: false;                            // SC search: Escape clears first
+    in property <bool> accept-on-save: false;                             // Phase 4 audit: Ctrl+S calls `accepted` first for text typed and not yet accepted, then the key goes on (a Save command above sees the applied value)
     in property <string> focus-id;
     out property <bool> has-focus;
     callback edited(string);  callback accepted(string);                  // accepted: Enter

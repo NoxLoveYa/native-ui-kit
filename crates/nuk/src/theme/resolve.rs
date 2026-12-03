@@ -6,9 +6,11 @@
 //! (transparency off means `off`).
 //!
 //! Phase 4: the legibility floor (liquid-glass §4.1, phase-4-themes-editor.md §4.6) comes first. For the
-//! `regular`, `thick` and `clear` levels, the lowest tint alpha at which `text-on-glass` and `dim-on-glass` reach
-//! 4.5:1 and `focus` 3:1 over `glass.legibility.backdrop`; `enforce` raises the tint to it, `warn` only reports it
-//! in [`Resolved::legibility`]. High contrast stays unused. (WP1c: `clear` is floored too, by owner decision; WP1
+//! `regular`, `thick` and `clear` levels, the lowest tint alpha from which every higher alpha (up to opaque) gives
+//! `text-on-glass` and `dim-on-glass` 4.5:1 and `focus` 3:1 over `glass.legibility.backdrop` (one scan for the three,
+//! from opaque down, stopping at the first failure: the ratios are not monotone in the alpha, so the lowest passing
+//! alpha of each colour is not a floor); `enforce` raises the tint to it, `warn` only reports it in
+//! [`Resolved::legibility`]. High contrast stays unused. (WP1c: `clear` is floored too, by owner decision; WP1
 //! had left it exempt as the lens material.)
 //!
 //! The page has a floor too, by window material (`window-backdrop`, after the quality ladder: glass `off` has no
@@ -16,7 +18,7 @@
 //! until the page pairs pass over their worst-case backdrop
 //! ([`contrast::page_floor`](super::contrast::page_floor)). The report is [`Resolved::page`].
 
-use super::contrast::{PageLegibility, min_alpha, page_floor};
+use super::contrast::{PageLegibility, glass_floor, page_floor};
 use super::tokens::{
     GlassQuality, GlassTokens, KitTokens, Legibility, LegibilityMode, Level, Motion, Rgba, Rim, Shadow, SlintGlass,
     SlintGlassLevel, SlintKit, SlintRim, SlintShadow, SlintSpecular, Specular, WindowBackdrop,
@@ -78,7 +80,7 @@ pub struct LevelLegibility {
     pub level: &'static str,
     /// The theme's own tint alpha (before the floor).
     pub tint_alpha: u8,
-    /// The lowest alpha that meets the floor (255 when `reachable` is `false`).
+    /// The lowest alpha from which every higher alpha meets the floor (255 when `reachable` is `false`).
     pub floor_alpha: u8,
     /// The tint was raised to `floor_alpha`: `mode: enforce` and `tint_alpha < floor_alpha`.
     pub raised: bool,
@@ -86,19 +88,11 @@ pub struct LevelLegibility {
     pub reachable: bool,
 }
 
-/// The floor of one level: the highest of the three minima (`None` when one of them cannot be reached).
+/// The floor of one level: one scan for the three colours together ([`glass_floor`]), from opaque down to the first alpha
+/// at which one of them fails. `reachable` is `false` when even an opaque tint fails one (the floor is then 255).
 fn floor(level: &'static str, tint: Rgba, leg: &Legibility, fg: [(Rgba, f32); 3]) -> LevelLegibility {
-    let mut floor_alpha = 0;
-    let mut reachable = true;
-    for (colour, target) in fg {
-        match min_alpha(tint, leg.backdrop, colour, target) {
-            Some(a) => floor_alpha = floor_alpha.max(a),
-            None => reachable = false,
-        }
-    }
-    if !reachable {
-        floor_alpha = 255;
-    }
+    let found = glass_floor(tint, leg.backdrop, &fg);
+    let (floor_alpha, reachable) = (found.unwrap_or(255), found.is_some());
     let raised = leg.mode == LegibilityMode::Enforce && tint.a < floor_alpha;
     LevelLegibility { level, tint_alpha: tint.a, floor_alpha, raised, reachable }
 }

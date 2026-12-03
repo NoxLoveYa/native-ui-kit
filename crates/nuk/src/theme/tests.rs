@@ -1048,6 +1048,99 @@ fn contrast_arithmetic() {
     assert_eq!(contrast::min_alpha(black, white, black, 4.5), Some(0));
 }
 
+/// Every `(fg, target)` holds over `tint` at `a` on `backdrop`.
+fn passes_at(tint: Rgba, backdrop: Rgba, a: u8, fg: &[(Rgba, f32)]) -> bool {
+    let bg = contrast::over(Rgba { a, ..tint }, backdrop);
+    fg.iter().all(|&(c, target)| contrast::ratio(contrast::over(c, bg), bg) >= target)
+}
+
+/// The ratio of a colour over a tint is not monotone in the tint's alpha, so the first alpha that passes (`min_alpha`) is not
+/// a floor; `glass_floor` is the lowest alpha from which every higher one passes.
+#[test]
+fn glass_floor_is_the_lowest_alpha_from_which_everything_passes() {
+    let (white, black) = (opaque(255, 255, 255), opaque(0, 0, 0));
+    // A mid grey over a white tint on black: it passes while the backdrop is dark, fails where the tint reaches its own
+    // brightness, and passes again near opaque (the tint is whiter than the grey is dark).
+    let mut non_monotone = 0;
+    for g in 0..=255u8 {
+        let fg = [(opaque(g, g, g), 3.0)];
+        let first = contrast::min_alpha(white, black, fg[0].0, 3.0);
+        let floor = contrast::glass_floor(white, black, &fg);
+        let Some(floor) = floor else {
+            assert!(!passes_at(white, black, 255, &fg), "grey {g:#04x}: no floor, yet an opaque tint passes");
+            continue;
+        };
+        let first = first.expect("an alpha at or above the floor passes");
+        assert!(floor >= first, "grey {g:#04x}: the floor {floor} is below the first passing alpha {first}");
+        assert!((floor..=255).all(|a| passes_at(white, black, a, &fg)), "grey {g:#04x}: an alpha above the floor {floor} fails");
+        assert!(floor == 0 || !passes_at(white, black, floor - 1, &fg), "grey {g:#04x}: the floor {floor} is not the lowest");
+        non_monotone += usize::from(floor > first);
+    }
+    assert!(non_monotone > 0, "no grey shows the non-monotone case: the test lost its point");
+    // Several colours together: the floor is one scan for all of them.
+    let fg = [(white, 4.5), (opaque(0x70, 0x70, 0x70), 3.0)];
+    if let Some(f) = contrast::glass_floor(black, white, &fg) {
+        assert!((f..=255).all(|a| passes_at(black, white, a, &fg)));
+    }
+    // None when even opaque fails.
+    assert_eq!(contrast::glass_floor(black, white, &[(opaque(0x80, 0x80, 0x80), 21.0)]), None);
+}
+
+/// The resolver's legibility floor holds at its alpha and at every alpha above it, for every focus grey of both built-in
+/// themes (a Light theme over its black backdrop is the case where `focus` alone is not monotone: `#6e6e6e` to `#757575`),
+/// and it is the lowest such alpha.
+#[test]
+fn the_legibility_floor_is_a_floor_for_every_focus_grey() {
+    let mut reached = 0;
+    for (id, mode) in [("liquid-light", Mode::Light), ("liquid-dark", Mode::Dark)] {
+        let base = builtin_kit(id);
+        let backdrop = base.glass.legibility.backdrop;
+        for g in 0..=255u8 {
+            let mut k = base.clone();
+            k.focus = opaque(g, g, g);
+            let fg = [(k.text_on_glass, 4.5), (k.dim_on_glass, 4.5), (k.focus, 3.0)];
+            let r = resolve_with(&k, mode, &SystemOverrides::default(), GlassQuality::Full);
+            let tints = [k.glass.levels.regular.tint, k.glass.levels.thick.tint, k.glass.levels.clear.tint];
+            for (lv, tint) in r.legibility.iter().zip(tints) {
+                if !lv.reachable {
+                    assert_eq!(lv.floor_alpha, 255);
+                    assert!(!passes_at(tint, backdrop, 255, &fg), "{id} grey {g:#04x} {}: reported unreachable but opaque passes", lv.level);
+                    continue;
+                }
+                reached += 1;
+                let from = lv.floor_alpha;
+                assert!(
+                    (from..=255).all(|a| passes_at(tint, backdrop, a, &fg)),
+                    "{id} grey {g:#04x} {}: the floor {from} leaves a failing alpha above it",
+                    lv.level
+                );
+                assert!(from == 0 || !passes_at(tint, backdrop, from - 1, &fg), "{id} grey {g:#04x} {}: {from} is not the lowest floor", lv.level);
+                // A tint raised to the floor never lands on a failing alpha.
+                if lv.raised {
+                    assert!(passes_at(tint, backdrop, lv.floor_alpha, &fg), "{id} grey {g:#04x} {}: raised onto a failing alpha", lv.level);
+                }
+            }
+        }
+    }
+    assert!(reached > 400, "the sweep reached the floor only {reached} times");
+}
+
+/// The page is opaque under glass `off` (no backdrop), and the Check tab judges it that way.
+#[test]
+fn check_judges_the_page_of_a_theme_whose_glass_is_off_as_opaque() {
+    for (id, mode) in [("liquid-dark", Mode::Dark), ("liquid-light", Mode::Light)] {
+        let acrylic = with_material(id, WindowBackdrop::Acrylic);
+        let none = with_material(id, WindowBackdrop::None);
+        let mut off = acrylic.clone();
+        off.glass.quality = GlassQuality::Off;
+        assert_eq!(contrast::check(&off, mode), contrast::check(&none, mode), "{id}: glass off is judged like no material");
+        assert_ne!(contrast::check(&off, mode), contrast::check(&acrylic, mode), "{id}: and not like Acrylic");
+        // What the resolver draws: the same material.
+        let r = resolve_with(&off, mode, &SystemOverrides::default(), GlassQuality::Full);
+        assert_eq!(r.page.material, WindowBackdrop::None);
+    }
+}
+
 /// A user theme (extends the default) whose regular tint is α 0x80, with the legibility mode `mode`.
 fn hazy(s: &ThemeStore, mode: &str) -> ThemeId {
     let kit = format!(r##"{{ "glass": {{ "legibility": {{ "mode": "{mode}" }}, "levels": {{ "regular": {{ "tint": "#12182180" }} }} }} }}"##);
@@ -1236,7 +1329,7 @@ fn print_glass_floors() {
     }
 }
 
-/// Times the legibility floor (nine `min_alpha` scans) and a whole `resolve` (floor included) of the dark theme.
+/// Times the legibility floor (one `glass_floor` scan per level) and a whole `resolve` (floor included) of the dark theme.
 /// Run: `cargo test -p nuk --release -- --ignored print_floor_timing --nocapture`.
 #[test]
 #[ignore = "helper: times the legibility floor"]
@@ -1247,10 +1340,9 @@ fn print_floor_timing() {
     let n = 2000;
     let t = Instant::now();
     let mut sink = 0u32;
+    let fg = [(k.text_on_glass, 4.5), (k.dim_on_glass, 4.5), (k.focus, 3.0)];
     for _ in 0..n {
-        for fg in [k.text_on_glass, k.dim_on_glass, k.focus] {
-            sink += u32::from(std::hint::black_box(contrast::min_alpha(tint, backdrop, fg, 4.5)).unwrap_or(0));
-        }
+        sink += u32::from(std::hint::black_box(contrast::glass_floor(tint, backdrop, &fg)).unwrap_or(0));
     }
     let one_level = t.elapsed().as_secs_f64() * 1e3 / f64::from(n);
     let t = Instant::now();
@@ -1258,7 +1350,7 @@ fn print_floor_timing() {
         sink += resolve(std::hint::black_box(&k), Mode::Dark, &SystemOverrides::default()).legibility.len() as u32;
     }
     let whole = t.elapsed().as_secs_f64() * 1e3 / f64::from(n);
-    println!("floor of one level (3 scans): {one_level:.4} ms; both levels ≈ {:.4} ms; resolve() total: {whole:.4} ms ({sink})", one_level * 2.0);
+    println!("floor of one level (one scan): {one_level:.4} ms; both levels ≈ {:.4} ms; resolve() total: {whole:.4} ms ({sink})", one_level * 2.0);
     // the Acrylic page floor (up to ~20 steps of every page pair from alpha 255 down), per resolve of an Acrylic theme
     for id in ["liquid-dark", "liquid-light"] {
         let k = with_material(id, WindowBackdrop::Acrylic);

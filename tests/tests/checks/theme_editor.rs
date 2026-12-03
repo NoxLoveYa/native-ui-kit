@@ -1,14 +1,18 @@
-//! TE1 to TE11: the theme editor (phase-4-themes-editor.md section 10.2), on the testing backend. A real `ThemeStore` on a
+//! TE1 to TE11: the theme editor (phase-4-themes-editor.md section 10.2), and AX1 to AX4 (the Phase 4 audit: Ctrl+S with
+//! text still being typed, the focus after a Duplicate), on the testing backend. A real `ThemeStore` on a
 //! scratch folder (`UserDir::Custom`, `Persist::None`: nothing of the user's is touched), the real edit model
 //! (`nuk::theme::edit::ThemeEditor`, attached with `theme_editor_glue!`) and the `ThemeEditorProbe` window of
 //! `ui/p-theme-editor.slint` (the ThemeEditor in a 880 px wide window, narrowed by `editor-width`).
 //!
-//! What a check cannot read: the testing backend has no focus query, so the Tab order (TE6) is checked as the order of the
-//! focusable elements in the tree (Slint's Tab order is the tree order), plus `KitFocus.last-acked` where a focus request
-//! must have landed (TE5, TE7).
+//! What has the focus: the testing backend has no focus query, but the window's focus item is public
+//! (`i_slint_core::window::WindowInner::focus_item`), so [`focused`] names the smallest focusable-looking element that
+//! contains it. TE1, TE6, TE8, TE9 and the AX checks press real keys and read where the focus lands; `KitFocus.last-acked`
+//! still tells where a focus request landed (TE5, TE7). Not for the inside of a popup: positions there are popup-relative.
 
-use super::{Check, Entry, advance, chord, color, ensure, key, settle, type_text};
+use super::{Check, Entry, advance, chord, click_at, color, ensure, key, settle, type_text};
 use i_slint_backend_testing::{AccessibleRole, ElementHandle, ElementQuery};
+use i_slint_core::lengths::LogicalPoint;
+use i_slint_core::window::WindowInner;
 use nuk::color::ColorTarget;
 use nuk::theme::edit::{EditPhase, EditValue, EditorEvent, ThemeEditor};
 use nuk::theme::{Persist, Rgba, ThemeId, ThemeStore, ThemeStoreConfig, UserDir};
@@ -31,6 +35,10 @@ pub fn checks() -> Vec<Entry> {
         ("TE9", "narrow layout (below 760 px): the list is a Select labelled Theme, a More menu has Duplicate, Rename, Delete", te9_narrow),
         ("TE10", "end to end on a scratch folder: duplicate, set accent through the ColorField hex, save; the file is the minimal JSON", te10_end_to_end),
         ("TE11", "Open the file in its folder: fires reveal for a user theme (absolute path), disabled for a built-in; the More menu and the problem banner offer it", te11_reveal),
+        ("AX1", "audit: Ctrl+S applies a name that is still being typed, then saves", ax1_name_ctrl_s),
+        ("AX2", "audit: Ctrl+S applies an exact value (slider's number field, free number) and a text row that is still being typed", ax2_number_ctrl_s),
+        ("AX3", "audit: Ctrl+S applies a typed hex in the colour panel; the next Ctrl+S saves", ax3_hex_ctrl_s),
+        ("AX4", "audit: every Duplicate path (list button, More menu, banner) puts the focus in the copy's name field", ax4_duplicate_focus),
     ]
 }
 
@@ -120,6 +128,39 @@ fn labels(ui: &ThemeEditorProbe, role: AccessibleRole) -> Vec<String> {
     all(ui, role).iter().filter_map(|e| e.accessible_label().map(|l| l.to_string())).collect()
 }
 
+/// What has the keyboard focus, as `Role: label` of the smallest focusable-looking element that contains the focus item of the
+/// window, `nothing` when no item has it. Not for the inside of a popup (positions there are relative to the popup).
+fn focused(ui: &ThemeEditorProbe) -> String {
+    let Some(item) = WindowInner::from_pub(ui.window()).focus_item.borrow().upgrade() else { return "nothing".to_string() };
+    let g = item.geometry();
+    let c = item.map_to_window(LogicalPoint::new(g.origin.x + g.size.width / 2.0, g.origin.y + g.size.height / 2.0));
+    let roles = [
+        AccessibleRole::ListItem,
+        AccessibleRole::Button,
+        AccessibleRole::TextInput,
+        AccessibleRole::RadioGroup,
+        AccessibleRole::Combobox,
+        AccessibleRole::Switch,
+        AccessibleRole::Tab,
+        AccessibleRole::Slider,
+    ];
+    let contains = |e: &ElementHandle| {
+        let (p, s) = (e.absolute_position(), e.size());
+        c.x >= p.x && c.x <= p.x + s.width && c.y >= p.y && c.y <= p.y + s.height
+    };
+    let area = |e: &ElementHandle| e.size().width * e.size().height;
+    let found = ElementQuery::from_root(ui)
+        .match_predicate(move |e| e.accessible_role().is_some_and(|r| roles.contains(&r)))
+        .find_all()
+        .into_iter()
+        .filter(contains)
+        .min_by(|a, b| area(a).total_cmp(&area(b)));
+    match found {
+        Some(e) => format!("{:?}: {}", e.accessible_role().unwrap_or(AccessibleRole::None), e.accessible_label().unwrap_or_default()),
+        None => format!("an item at ({:.0}, {:.0}) that is no known control", c.x, c.y),
+    }
+}
+
 /// The Reset buttons of rows ("Reset accent to the inherited value"), not the group's "Reset group".
 fn resets(ui: &ThemeEditorProbe) -> Vec<String> {
     labels(ui, AccessibleRole::Button).into_iter().filter(|l| l.starts_with("Reset ") && l.ends_with(" to the inherited value")).collect()
@@ -176,7 +217,45 @@ fn te1_list() -> Check {
     ensure(r.global().get_state().open == "user:liquid-dark-copy" && r.global().get_state().editable, || {
         format!("after Duplicate: open {:?}", r.global().get_state().open)
     })?;
-    ensure(with(&r.ui, "accent: #2ee6d6", AccessibleRole::Button).is_some(), || "the copy has no ColorField for accent".to_string())
+    ensure(with(&r.ui, "accent: #2ee6d6", AccessibleRole::Button).is_some(), || "the copy has no ColorField for accent".to_string())?;
+
+    // The list by keyboard, on a fresh window (above, Duplicate moved the focus into the name field). The list is one Tab
+    // stop, after the file button of its heading: the second Tab lands on the open row.
+    let r = rig_with_copy()?;
+    let (dark, light, copy) = ("ListItem: Liquid Dark, built-in theme, selected", "ListItem: Liquid Light, built-in theme", "ListItem: Liquid Dark copy, user theme");
+    let at = |want: &str, after: &str| {
+        let got = focused(&r.ui);
+        ensure(got == want, || format!("after {after} the focus is on {got:?}, wanted {want:?}"))
+    };
+    r.tabs(2);
+    at(copy, "two Tabs")?;
+    r.press(Key::Home);
+    at(dark, "Home")?;
+    r.press(Key::UpArrow);
+    at(dark, "Up on the first row")?;
+    r.press(Key::DownArrow);
+    at(light, "Down")?;
+    r.press(Key::End);
+    at(copy, "End")?;
+    r.press(Key::DownArrow);
+    at(copy, "Down on the last row")?;
+    r.press(Key::UpArrow);
+    at(light, "Up")?;
+    // The Delete key: nothing on a built-in; on a user theme it asks (the Delete dialog), and Escape answers it.
+    r.press(Key::Delete);
+    ensure(r.global().get_state().dialog.is_empty(), || format!("Delete on a built-in row opened the dialog {:?}", r.global().get_state().dialog))?;
+    ensure(r.theme_file("liquid-dark-copy").exists(), || "Delete on a built-in removed a file".to_string())?;
+    r.press(Key::DownArrow);
+    at(copy, "Down to the user theme")?;
+    r.press(Key::Delete);
+    advance(50);
+    ensure(r.global().get_state().dialog == "delete", || format!("Delete on a user row: dialog {:?}", r.global().get_state().dialog))?;
+    ensure(r.theme_file("liquid-dark-copy").exists(), || "the file went before the user said yes".to_string())?;
+    key(&r.ui, Key::Escape);
+    settle();
+    advance(50);
+    ensure(r.global().get_state().dialog.is_empty() && r.theme_file("liquid-dark-copy").exists(), || "Escape did not cancel the Delete dialog".to_string())?;
+    at(copy, "Escape on the Delete dialog")
 }
 
 /// TE2: the control of each kind. Colours: a ColorField trigger (a button, expandable). Layout: a Slider and its number
@@ -361,10 +440,40 @@ fn te6_order() -> Check {
         };
         at += p + 1;
     }
-    // The real Tab key: the first Tab goes to the open row of the list (the list is one Tab stop).
-    r.press(Key::Tab);
-    r.press(Key::DownArrow);
-    Ok(())
+    // The real Tab key. With unsaved changes Undo, Revert and Save are enabled, Redo and Use this theme are not (a disabled
+    // control is not a Tab stop); the list is one stop (its open row), and a Segmented or the tab bar is one stop each.
+    r.set_colour("kit.accent", 0x3aa0ffff)?;
+    let stops = [
+        "Button: Open the file in its folder",
+        "ListItem: Liquid Dark copy, user theme, unsaved changes",
+        "Button: Duplicate",
+        "Button: Delete",
+        "TextInput: Theme name",
+        "RadioGroup: Mode",
+        "Combobox: Extends",
+        "Switch: Live preview",
+        "Button: Undo",
+        "Button: Revert",
+        "Button: Save",
+        "Tab: Colours",
+        "TextInput: Filter tokens",
+        "Button: Reset group",
+        "Button: bg:",
+    ];
+    let mut seen = Vec::new();
+    for _ in 0..stops.len() {
+        r.press(Key::Tab);
+        seen.push(focused(&r.ui));
+    }
+    let ok = seen.iter().zip(stops).all(|(got, want)| got.starts_with(want));
+    ensure(ok, || format!("Tab walked through\n  {seen:#?}\nwanted\n  {stops:#?}"))?;
+    // And back: Shift+Tab from the first row control lands on the stop before it.
+    r.ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressed { text: Key::Shift.into() });
+    key(&r.ui, Key::Tab);
+    r.ui.window().dispatch_event(slint::platform::WindowEvent::KeyReleased { text: Key::Shift.into() });
+    settle();
+    let back = focused(&r.ui);
+    ensure(back == "Button: Reset group", || format!("Shift+Tab from the first row landed on {back:?}"))
 }
 
 /// TE7: a focused slider keeps the focus when its own row changes in place (an edit made by the editor, not by the
@@ -446,7 +555,84 @@ fn te8_unsaved() -> Check {
     advance(50);
     let text = std::fs::read_to_string(r.theme_file("liquid-dark-copy")).map_err(|e| e.to_string())?;
     ensure(text.contains("\"accent\": \"#3aa0ff\""), || format!("the dialog's Save did not write:\n{text}"))?;
-    ensure(r.global().get_state().open == "builtin:liquid-light", || format!("after Save: open {:?}", r.global().get_state().open))
+    ensure(r.global().get_state().open == "builtin:liquid-light", || format!("after Save: open {:?}", r.global().get_state().open))?;
+    te8_focus_returns()
+}
+
+/// TE8, the focus: the dialog gives it back to the control that had it, whichever button answered. Here the list row of
+/// Liquid Dark has it (Tab, Tab, Home) when Enter on it asks; and after Delete removes the focused row the focus is not lost.
+fn te8_focus_returns() -> Check {
+    const DARK: &str = "ListItem: Liquid Dark, built-in theme, selected";
+    let r = rig_with_copy()?;
+    r.set_colour("kit.accent", 0x3aa0ffff)?;
+    // The first Tab is the file button of the list, the second the open row; Home moves to Liquid Dark; Enter asks.
+    r.tabs(2);
+    r.press(Key::Home);
+    let on = focused(&r.ui);
+    ensure(on == DARK, || format!("before the dialog the focus is on {on:?}"))?;
+    let ask = |r: &Rig| -> Check {
+        r.press(Key::Return);
+        advance(50);
+        ensure(r.global().get_state().dialog == "unsaved", || format!("Enter on a row of a dirty draft: dialog {:?}", r.global().get_state().dialog))
+    };
+    let answer = |r: &Rig, label: &str| -> Check {
+        need(&r.ui, label, AccessibleRole::Button)?.invoke_accessible_default_action();
+        settle();
+        advance(50);
+        Ok(())
+    };
+
+    ask(&r)?;
+    answer(&r, "Cancel")?;
+    let got = focused(&r.ui);
+    ensure(got == DARK, || format!("after Cancel the focus is on {got:?}, wanted {DARK:?}"))?;
+    ensure(r.global().get_state().open == "user:liquid-dark-copy", || "Cancel opened the other theme".to_string())?;
+
+    ask(&r)?;
+    key(&r.ui, Key::Escape);
+    settle();
+    advance(50);
+    let got = focused(&r.ui);
+    ensure(got == DARK, || format!("after Escape the focus is on {got:?}, wanted {DARK:?}"))?;
+
+    ask(&r)?;
+    answer(&r, "Discard changes")?;
+    let got = focused(&r.ui);
+    ensure(r.global().get_state().open == "builtin:liquid-dark", || "Discard did not open the theme".to_string())?;
+    ensure(got == DARK, || format!("after Discard the focus is on {got:?}, wanted {DARK:?}"))?;
+
+    // Save: another dirty draft, the dialog's Save is the last "Save" in the tree (a popup).
+    r.global().invoke_open("user:liquid-dark-copy".into());
+    settle();
+    r.set_colour("kit.accent", 0x3aa0ffff)?;
+    ask(&r)?;
+    let saves = ElementQuery::from_root(&r.ui).match_accessible_label("Save").match_accessible_role(AccessibleRole::Button).find_all();
+    saves.last().ok_or("no Save in the dialog")?.invoke_accessible_default_action();
+    settle();
+    advance(50);
+    let got = focused(&r.ui);
+    ensure(r.theme_file("liquid-dark-copy").exists() && r.global().get_state().open == "builtin:liquid-dark", || {
+        format!("Save: open {:?}", r.global().get_state().open)
+    })?;
+    ensure(got == DARK, || format!("after Save the focus is on {got:?}, wanted {DARK:?}"))?;
+
+    // Delete: the focused row is the user theme; the dialog's Delete removes it, and the row is gone.
+    r.global().invoke_open("user:liquid-dark-copy".into());
+    settle();
+    r.press(Key::End);
+    let got = focused(&r.ui);
+    ensure(got.starts_with("ListItem: Liquid Dark copy"), || format!("End did not reach the copy: {got:?}"))?;
+    r.press(Key::Delete);
+    advance(50);
+    ensure(r.global().get_state().dialog == "delete", || format!("Delete key: dialog {:?}", r.global().get_state().dialog))?;
+    let deletes = ElementQuery::from_root(&r.ui).match_accessible_label("Delete").match_accessible_role(AccessibleRole::Button).find_all();
+    deletes.last().ok_or("no Delete in the dialog")?.invoke_accessible_default_action();
+    settle();
+    advance(50);
+    ensure(!r.theme_file("liquid-dark-copy").exists(), || "the dialog's Delete did not remove the file".to_string())?;
+    advance(150); // the list gives the focus to the row that took its place once the dialog has closed
+    let got = focused(&r.ui);
+    ensure(got == "ListItem: Liquid Light, built-in theme", || format!("after Delete removed the focused (last) row the focus is on {got:?}, wanted the row now last"))
 }
 
 /// TE9: below 760 px the list is a Select labelled "Theme" and the list actions are a More menu with Duplicate, Rename and
@@ -475,6 +661,21 @@ fn te9_narrow() -> Check {
     key(&r.ui, Key::Escape);
     settle();
     advance(50);
+
+    // Rename: the name field takes the focus (the focus was nowhere near it).
+    ensure(focused(&r.ui) != "TextInput: Theme name", || "the name field already has the focus".to_string())?;
+    r.ui.global::<KitFocus>().set_last_acked("".into());
+    need(&r.ui, "More theme actions", AccessibleRole::Button)?.invoke_accessible_default_action();
+    settle();
+    advance(50);
+    need(&r.ui, "Rename", AccessibleRole::Button)?.invoke_accessible_default_action();
+    settle();
+    advance(120);
+    ensure(r.ui.global::<KitFocus>().get_last_acked() == "te-name", || {
+        format!("Rename: the name field did not answer the focus request (acked {:?})", r.ui.global::<KitFocus>().get_last_acked())
+    })?;
+    let got = focused(&r.ui);
+    ensure(got == "TextInput: Theme name", || format!("after Rename the focus is on {got:?}"))?;
 
     r.ui.set_editor_width(880.0);
     settle();
@@ -590,4 +791,167 @@ fn te10_end_to_end() -> Check {
     let text = std::fs::read_to_string(r.theme_file("liquid-dark-copy")).map_err(|e| format!("no file: {e}"))?;
     ensure(text == expected, || format!("the saved file is not the minimal JSON:\n{text}"))?;
     ensure(!r.global().get_state().dirty, || "still dirty after Ctrl+S".to_string())
+}
+
+// ---- the Phase 4 audit: Ctrl+S with text still being typed, and the focus after a Duplicate ----------------------------
+
+/// The text a field shows (the accessible value of the named text input).
+fn field_text(ui: &ThemeEditorProbe, label: &str) -> Result<String, String> {
+    Ok(need(ui, label, AccessibleRole::TextInput)?.accessible_value().map(|v| v.to_string()).unwrap_or_default())
+}
+
+/// Replace the text of the field that has the focus (Ctrl+A, then the new text) and check that nothing has been applied yet.
+fn retype(r: &Rig, label: &str, text: &str) -> Check {
+    chord(&r.ui, &[Key::Control], "a");
+    type_text(&r.ui, text);
+    settle();
+    let shown = field_text(&r.ui, label)?;
+    ensure(shown == text, || format!("{label}: Ctrl+A and typing left {shown:?}, wanted {text:?}"))
+}
+
+/// AX1: the name is applied by Enter or by leaving the field; Ctrl+S while the name is still being typed must apply it first
+/// (the file is then the renamed one), not save the old name and drop the typing.
+fn ax1_name_ctrl_s() -> Check {
+    let r = rig_with_copy()?;
+    r.set_colour("kit.danger", 0xff0000ff)?;
+    r.ui.global::<KitFocus>().invoke_request("te-name".into());
+    settle();
+    ensure(r.ui.global::<KitFocus>().get_last_acked() == "te-name", || "the name field did not take the focus".to_string())?;
+    retype(&r, "Theme name", "Ocean")?;
+    ensure(r.editor.state().name == "Liquid Dark copy", || "the name was applied before Enter, Tab or Ctrl+S".to_string())?;
+    chord(&r.ui, &[Key::Control], "s");
+    settle();
+    let (old, new) = (r.theme_file("liquid-dark-copy"), r.theme_file("ocean"));
+    ensure(new.exists() && !old.exists(), || format!("Ctrl+S did not save the renamed theme: ocean.json {}, liquid-dark-copy.json {}", new.exists(), old.exists()))?;
+    let text = std::fs::read_to_string(&new).map_err(|e| e.to_string())?;
+    ensure(text.contains("\"name\": \"Ocean\"") && text.contains("\"danger\": \"#ff0000\""), || format!("the saved file:\n{text}"))?;
+    ensure(!r.editor.state().dirty && r.editor.state().name == "Ocean", || format!("state after Ctrl+S: {:?}", r.editor.state()))
+}
+
+/// AX2: the exact-value field of a slider row (clicked into), a free number (the App tab) and a text row (the Type tab): the
+/// value typed and not yet applied by Enter is applied by Ctrl+S, which then saves it.
+fn ax2_number_ctrl_s() -> Check {
+    // The number field of a slider row.
+    let r = rig_with_copy()?;
+    r.ui.invoke_show_tab("layout".into(), "shared".into());
+    settle();
+    let field = need(&r.ui, "radius.control (exact value)", AccessibleRole::TextInput)?;
+    let (x, y) = super::centre(&field);
+    click_at(&r.ui, x, y);
+    settle();
+    let on = focused(&r.ui);
+    ensure(on == "TextInput: radius.control (exact value)", || format!("a click on the exact-value field put the focus on {on:?}"))?;
+    retype(&r, "radius.control (exact value)", "14")?;
+    ensure(!r.editor.state().dirty, || "typing in the number field applied the value before Enter".to_string())?;
+    chord(&r.ui, &[Key::Control], "s");
+    settle();
+    let text = std::fs::read_to_string(r.theme_file("liquid-dark-copy")).map_err(|e| format!("no file after Ctrl+S: {e}"))?;
+    ensure(text.contains("\"control\": 14") && !r.editor.state().dirty, || format!("the number typed in the field was not saved:\n{text}"))?;
+
+    // A free number (an app value has no range, so the field stands alone and takes the focus by id).
+    let r = rig_with_copy()?;
+    r.ui.invoke_show_tab("app".into(), "shared".into());
+    settle();
+    r.ui.global::<KitFocus>().invoke_request("te:app.gap".into());
+    settle();
+    ensure(r.ui.global::<KitFocus>().get_last_acked() == "te:app.gap", || "the app.gap field did not take the focus".to_string())?;
+    retype(&r, "gap", "13")?;
+    ensure(!r.editor.state().dirty, || "typing in app.gap applied the value before Enter".to_string())?;
+    chord(&r.ui, &[Key::Control], "s");
+    settle();
+    let text = std::fs::read_to_string(r.theme_file("liquid-dark-copy")).map_err(|e| format!("no file after Ctrl+S: {e}"))?;
+    ensure(text.contains("\"gap\": 13"), || format!("app.gap typed and saved with Ctrl+S:\n{text}"))?;
+
+    // A text row.
+    let r = rig_with_copy()?;
+    r.ui.invoke_show_tab("type".into(), "shared".into());
+    settle();
+    r.ui.global::<KitFocus>().invoke_request("te:kit.font.family".into());
+    settle();
+    ensure(r.ui.global::<KitFocus>().get_last_acked() == "te:kit.font.family", || "the font.family field did not take the focus".to_string())?;
+    retype(&r, "font.family", "Arial")?;
+    ensure(!r.editor.state().dirty, || "typing in font.family applied the value before Enter".to_string())?;
+    chord(&r.ui, &[Key::Control], "s");
+    settle();
+    let text = std::fs::read_to_string(r.theme_file("liquid-dark-copy")).map_err(|e| format!("no file after Ctrl+S: {e}"))?;
+    ensure(text.contains("\"family\": \"Arial\""), || format!("font.family typed and saved with Ctrl+S:\n{text}"))
+}
+
+/// AX3: a hex typed in the colour panel in a short form waits for Enter; Ctrl+S applies it as Enter does. The panel is a popup,
+/// which keys do not leave, so the Save command above it may need the next Ctrl+S (from the field, where the focus is back).
+fn ax3_hex_ctrl_s() -> Check {
+    let r = rig_with_copy()?;
+    r.ui.global::<KitFocus>().invoke_request("te:kit.accent".into());
+    settle();
+    ensure(r.ui.global::<KitFocus>().get_last_acked() == "te:kit.accent", || "the accent field did not take the focus".to_string())?;
+    r.press(Key::Return);
+    advance(50);
+    r.tabs(1); // the hex field of the panel
+    chord(&r.ui, &[Key::Control], "a");
+    type_text(&r.ui, "f00");
+    settle();
+    ensure(!r.editor.state().dirty, || "a short hex was applied before Enter".to_string())?;
+    chord(&r.ui, &[Key::Control], "s");
+    settle();
+    advance(50);
+    let accent = row(&r.global(), "kit.accent")?.colour;
+    ensure(accent == color(0xff0000ff), || format!("Ctrl+S did not apply the typed #f00: the accent is {accent:?}"))?;
+    if !r.theme_file("liquid-dark-copy").exists() || r.editor.state().dirty {
+        chord(&r.ui, &[Key::Control], "s");
+        settle();
+    }
+    let text = std::fs::read_to_string(r.theme_file("liquid-dark-copy")).map_err(|e| format!("no file: {e}"))?;
+    ensure(text.contains("\"accent\": \"#ff0000\"") && !r.editor.state().dirty, || format!("the colour typed in the panel was not saved:\n{text}"))
+}
+
+/// AX4: Duplicate from the list's button, from the More menu and from the banner of a built-in all open the copy with the name
+/// field focused, so it can be renamed at once.
+fn ax4_duplicate_focus() -> Check {
+    let name = "TextInput: Theme name";
+    let landed = |r: &Rig, how: &str| -> Check {
+        advance(120);
+        let (acked, on) = (r.ui.global::<KitFocus>().get_last_acked(), focused(&r.ui));
+        ensure(acked == "te-name" && on == name, || format!("after Duplicate from {how}: the name field answered {acked:?}, the focus is on {on:?}"))
+    };
+    let reset = |r: &Rig| {
+        r.ui.global::<KitFocus>().set_last_acked("".into());
+    };
+
+    // The list's button.
+    let r = rig()?;
+    r.global().invoke_open("builtin:liquid-dark".into());
+    settle();
+    reset(&r);
+    need(&r.ui, "Duplicate", AccessibleRole::Button)?.invoke_accessible_default_action();
+    settle();
+    ensure(r.global().get_state().open == "user:liquid-dark-copy", || format!("open {:?}", r.global().get_state().open))?;
+    landed(&r, "the list's button")?;
+
+    // The More menu of the narrow layout (the focus is moved off the name field first).
+    r.tabs(1);
+    ensure(focused(&r.ui) != name, || "Tab did not leave the name field".to_string())?;
+    r.ui.set_editor_width(600.0);
+    settle();
+    reset(&r);
+    need(&r.ui, "More theme actions", AccessibleRole::Button)?.invoke_accessible_default_action();
+    settle();
+    advance(50);
+    need(&r.ui, "Duplicate", AccessibleRole::Button)?.invoke_accessible_default_action();
+    settle();
+    ensure(r.global().get_state().open == "user:liquid-dark-copy-copy", || format!("open {:?}", r.global().get_state().open))?;
+    landed(&r, "the More menu")?;
+
+    // The banner of a built-in (the list's Duplicate comes first in the tree, the banner's last).
+    r.ui.set_editor_width(880.0);
+    settle();
+    r.global().invoke_open("builtin:liquid-light".into());
+    settle();
+    r.tabs(1);
+    reset(&r);
+    let buttons = ElementQuery::from_root(&r.ui).match_accessible_label("Duplicate").match_accessible_role(AccessibleRole::Button).find_all();
+    ensure(buttons.len() == 2, || format!("{} Duplicate buttons next to a built-in, wanted the list's and the banner's", buttons.len()))?;
+    buttons.last().ok_or("no banner button")?.invoke_accessible_default_action();
+    settle();
+    ensure(r.global().get_state().open == "user:liquid-light-copy", || format!("open {:?}", r.global().get_state().open))?;
+    landed(&r, "the banner")
 }
