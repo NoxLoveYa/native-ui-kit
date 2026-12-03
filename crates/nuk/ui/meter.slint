@@ -1,6 +1,215 @@
-// STUB (WP2): this file is replaced by the real widget. The exported names are final (phase-3-widgets.md section 4.1);
-// the body is empty so that check P0 compiles the whole kit.
+// Meter, MeterScale and ProgressBar (phase-3-widgets.md section 5.14). Display only, flat (meters and plots stay
+// flat, liquid-glass section 2): no focus, no pointer.
+//
+// Meter: the grid `28px | 1fr | 52px` of Better-Mic's `.meter`: a label, a 6 px `track` with the lit part clipped
+// to `value`, a 3 px peak marker, and the value text. Zones are fractions (BM: -20 dB and -9 dB of a -60..0 scale):
+// the lit part and the peak marker take `warn-color` from `warn-at` and `danger-color` from `danger-at`.
+import { Theme } from "tokens.slint";
+
+// `at` is a fraction 0..1 of the track.
 export struct MeterTick { at: float, label: string }
-export component Meter inherits Rectangle { }
-export component MeterScale inherits Rectangle { }
-export component ProgressBar inherits Rectangle { }
+
+export component Meter inherits Rectangle {
+    // The lit part, a fraction 0..1 (BM rms).
+    in property <float> value;
+    // The peak marker, a fraction; below 0 it is hidden.
+    in property <float> peak: -1;
+    // Where the zones start, as fractions; more than 1 means never.
+    in property <float> warn-at: 2;
+    in property <float> danger-at: 2;
+    in property <color> normal-color: Theme.t.accent;
+    in property <color> warn-color: Theme.t.warn;
+    in property <color> danger-color: Theme.t.danger;
+    in property <string> label;
+    // "-12 dB"; also the accessible value.
+    in property <string> value-text;
+    in property <length> label-width: 28px;
+    in property <length> value-width: 52px;
+    in property <length> gap: 12px;
+    // The colour of the peak marker: the zone the peak is in.
+    out property <color> peak-color: root.peak >= root.danger-at ? root.danger-color : (root.peak >= root.warn-at ? root.warn-color : root.normal-color);
+
+    private property <float> v: Math.clamp(root.value, 0, 1);
+    private property <float> w: Math.clamp(root.warn-at, 0, 1);
+    private property <float> d: Math.clamp(root.danger-at, 0, 1);
+    private property <length> tw: bar.width;
+
+    height: 16px;
+    accessible-role: progress-indicator;
+    accessible-label: root.label;
+    accessible-value: root.value-text != "" ? root.value-text : "\{Math.round(root.v * 100)}%";
+    accessible-value-minimum: 0;
+    accessible-value-maximum: 1;
+
+    HorizontalLayout {
+        spacing: root.gap;
+
+        Text {
+            width: root.label-width;
+            text: root.label;
+            color: Theme.t.dim;
+            font-size: Theme.t.font.body;
+            vertical-alignment: center;
+            overflow: elide;
+            accessible-role: none;
+        }
+
+        Rectangle {
+            horizontal-stretch: 1;
+            min-width: 24px;
+
+            bar := Rectangle {
+                y: (parent.height - self.height) / 2;
+                width: parent.width;
+                height: 6px;
+                border-radius: 3px;
+                background: Theme.t.track;
+                clip: true;
+
+                // The zones show faintly in the empty track (BM: the dim zone colours).
+                Rectangle {
+                    x: root.w * root.tw;
+                    width: (root.d - root.w) * root.tw;
+                    visible: root.warn-at <= 1;
+                    background: root.warn-color.with-alpha(0.25);
+                }
+                Rectangle {
+                    x: root.d * root.tw;
+                    width: (1 - root.d) * root.tw;
+                    visible: root.danger-at <= 1;
+                    background: root.danger-color.with-alpha(0.25);
+                }
+
+                // The lit part: normal, then warn, then danger, each clipped to the value.
+                Rectangle {
+                    x: 0px;
+                    width: min(root.v, root.w) * root.tw;
+                    background: root.normal-color;
+                }
+                Rectangle {
+                    x: root.w * root.tw;
+                    width: max(min(root.v, root.d) - root.w, 0) * root.tw;
+                    background: root.warn-color;
+                }
+                Rectangle {
+                    x: root.d * root.tw;
+                    width: max(root.v - root.d, 0) * root.tw;
+                    background: root.danger-color;
+                }
+
+                // The peak marker: its right edge is at the peak.
+                Rectangle {
+                    visible: root.peak >= 0;
+                    x: Math.clamp(root.peak, 0, 1) * root.tw - 3px;
+                    width: 3px;
+                    background: root.peak-color;
+                }
+            }
+        }
+
+        Text {
+            width: root.value-width;
+            text: root.value-text;
+            color: Theme.t.dim;
+            font-size: Theme.t.font.body;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+            overflow: elide;
+            accessible-role: none;
+        }
+    }
+}
+
+// The tick row under meters, on the same grid as Meter (set the same widths when they are not the defaults).
+export component MeterScale inherits Rectangle {
+    in property <[MeterTick]> ticks;
+    in property <length> label-width: 28px;
+    in property <length> value-width: 52px;
+    in property <length> gap: 12px;
+
+    height: 14px;
+
+    Rectangle {
+        x: root.label-width + root.gap;
+        width: root.width - root.label-width - root.value-width - 2 * root.gap;
+
+        for tick in root.ticks: Text {
+            x: parent.width * tick.at - self.width / 2;
+            width: 36px;
+            height: parent.height;
+            text: tick.label;
+            color: Theme.t.dim;
+            font-size: Theme.t.font.caption;
+            horizontal-alignment: center;
+            accessible-role: none;
+        }
+    }
+}
+
+// The moving segment of an indeterminate bar: a 30 % piece sliding 0 to 70 % and back over 1100 ms each way,
+// repeating (BM `slide`: ease-in-out, alternate). It exists only while the bar is indeterminate, so a static screen
+// runs no animation. The position is computed from `animation-tick()` (a smoothstep on a triangle wave) instead of an
+// infinite `animate`, which would need a state flip to start and runs from the moment it is created either way.
+component Sweep inherits Rectangle {
+    in property <length> track-width;
+    in property <color> fill;
+    callback moved(length);
+
+    // 0..2 over one 2200 ms period; the bar is going out in the first half and coming back in the second.
+    private property <float> phase: Math.mod(animation-tick() / 1ms, 2200) / 1100;
+    private property <float> triangle: root.phase <= 1 ? root.phase : 2 - root.phase;
+
+    width: root.track-width * 0.3;
+    height: 100%;
+    x: root.track-width * 0.7 * root.triangle * root.triangle * (3 - 2 * root.triangle);
+    background: root.fill;
+    init => {
+        root.moved(self.x);
+    }
+    changed x => {
+        root.moved(self.x);
+    }
+}
+
+export component ProgressBar inherits Rectangle {
+    // 0..1; ignored while `indeterminate`.
+    in property <float> value;
+    in property <bool> indeterminate;
+    in property <string> label;
+    in property <length> bar-height: 4px;
+    // Where the sliding segment is now (tests read it).
+    out property <length> segment-x;
+
+    // The animation also stops when the OS says "no animation": a still segment stands in.
+    private property <bool> animated: Theme.t.motion.fast > 0ms;
+
+    height: root.bar-height;
+    border-radius: root.bar-height / 2;
+    background: Theme.t.track;
+    clip: true;
+    accessible-role: progress-indicator;
+    accessible-label: root.label;
+    accessible-value: root.indeterminate ? "" : "\{Math.round(Math.clamp(root.value, 0, 1) * 100)}";
+    accessible-value-minimum: 0;
+    accessible-value-maximum: 100;
+
+    if !root.indeterminate: Rectangle {
+        x: 0px;
+        width: parent.width * Math.clamp(root.value, 0, 1);
+        background: Theme.t.accent;
+        // The app drives the value; the width eases over 200 ms (BM `.progress`).
+        animate width { duration: 200ms; easing: linear; }
+    }
+    if root.indeterminate && root.animated: Sweep {
+        track-width: root.width;
+        fill: Theme.t.accent;
+        moved(x) => {
+            root.segment-x = x;
+        }
+    }
+    if root.indeterminate && !root.animated: Rectangle {
+        x: parent.width * 0.35;
+        width: parent.width * 0.3;
+        background: Theme.t.accent;
+    }
+}

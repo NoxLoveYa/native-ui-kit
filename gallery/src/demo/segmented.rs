@@ -1,14 +1,25 @@
-//! STUB (WP2): the demo of the Segmented page (`Gallery.demo` states, `demo-cmd` commands, `demo-event` lines).
-//! Replace this file; keep the two functions.
+//! The Segmented page: the live group reports `selected` events (`mode:<value>`); `demo-cmd segmented select
+//! <auto|low|high>` chooses a segment from code.
 
 use crate::app::App;
-use serde_json::Value;
+use crate::ui::{DemoSegmented, GalleryWindow};
+use serde_json::{Value, json};
+use slint::ComponentHandle;
 use std::rc::Rc;
 
-/// Wire the page's callbacks into the window of `ui`. Called once per window.
-pub(crate) fn wire(_app: &Rc<App>, _ui: &crate::ui::GalleryWindow) {}
+/// Nothing to wire: the page reports through `Gallery.demo-event` itself.
+pub(crate) fn wire(_app: &Rc<App>, _ui: &GalleryWindow) {}
 
-/// `demo-cmd segmented <args>`.
-pub(crate) fn command(_app: &Rc<App>, _args: &[&str]) -> Result<Value, String> {
-    Err("not implemented".into())
+/// `demo-cmd segmented select <auto|low|high>`.
+pub(crate) fn command(app: &Rc<App>, args: &[&str]) -> Result<Value, String> {
+    match args {
+        ["select", value @ ("auto" | "low" | "high")] => {
+            let ui = app.main_window().ok_or("no main window")?;
+            let d = ui.global::<DemoSegmented>();
+            d.set_select_value((*value).into());
+            d.set_select_seq(d.get_select_seq() + 1);
+            Ok(json!({ "selected": value }))
+        }
+        _ => Err("segmented: demo-cmd segmented select <auto|low|high>".into()),
+    }
 }

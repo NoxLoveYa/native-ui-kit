@@ -1,17 +1,153 @@
-// STUB (WP2): the Slider page. Replace with the state matrix and the live demo (phase-3-widgets.md section 8.3); keep the
-// exported names: SliderPage and DemoSlider.
-import { PageHeader } from "../parts/page-header.slint";
+// Slider: the state matrix (drawn with SliderSkin) and a live demo. Demo states: default, disabled (the live
+// sliders are disabled). `demo-cmd slider set <gain|mix> <value>` sets a live slider.
 import { Theme } from "@nuk/tokens.slint";
+import { Slider, SliderSkin } from "@nuk/slider.slint";
+import { PageHeader } from "../parts/page-header.slint";
+import { Gallery } from "../state.slint";
 
-export global DemoSlider { }
+export global DemoSlider {
+    in-out property <string> set-target;
+    in-out property <float> set-value;
+    in-out property <int> set-seq;
+}
+
+// One row of the matrix: a fraction in every state.
+component StateRow inherits Rectangle {
+    in property <string> name;
+    in property <float> fraction: 0.35;
+
+    height: 32px;
+
+    HorizontalLayout {
+        spacing: Theme.t.space.s;
+        alignment: start;
+        Text {
+            width: 72px;
+            text: root.name;
+            color: Theme.t.dim;
+            font-size: Theme.t.font.small;
+            vertical-alignment: center;
+        }
+        for s[i] in ["rest", "hover", "pressed", "focus", "disabled"]: Rectangle {
+            width: 100px;
+            SliderSkin {
+                y: (parent.height - self.height) / 2;
+                width: parent.width - 8px;
+                fraction: root.fraction;
+                hovered: i == 1;
+                pressed: i == 2;
+                focus-visible: i == 3;
+                enabled: i != 4;
+                opacity: i == 4 ? 0.45 : 1;
+            }
+        }
+    }
+}
 
 export component SliderPage inherits Rectangle {
-    VerticalLayout {
-        alignment: start;
-        padding: Theme.t.space.xl;
-        PageHeader {
-            title: "Slider";
-            subtitle: "In progress (WP2).";
+    private property <int> seq: DemoSlider.set-seq;
+    private property <bool> live-enabled: Gallery.demo != "disabled";
+    private property <float> gain: 12;
+    private property <float> mix: 0.5;
+    private property <float> pan: 20;
+
+    changed seq => {
+        if (DemoSlider.set-target == "gain") {
+            root.gain = DemoSlider.set-value;
+            Gallery.demo-event("slider", "set", "gain:" + gain-slider.shown-text);
+        } else if (DemoSlider.set-target == "mix") {
+            root.mix = DemoSlider.set-value;
+            Gallery.demo-event("slider", "set", "mix:" + mix-slider.shown-text);
+        }
+    }
+
+    Flickable {
+        VerticalLayout {
+            alignment: start;
+            padding: Theme.t.space.xl;
+            spacing: Theme.t.space.m;
+
+            PageHeader {
+                title: "Slider";
+                subtitle: "A 4 px track filled with the accent and a 14 px thumb. Arrows step, PageUp and PageDown move 10 %, Home and End jump to the ends; a press on the track jumps there, a double-click resets to the default.";
+            }
+
+            StateRow { name: "35 %"; fraction: 0.35; }
+            StateRow { name: "empty"; fraction: 0; }
+            StateRow { name: "full"; fraction: 1; }
+
+            Text {
+                text: "Live";
+                color: Theme.t.dim;
+                font-size: Theme.t.font.small;
+            }
+            HorizontalLayout {
+                alignment: start;
+                live := VerticalLayout {
+                    width: 360px;
+                    spacing: Theme.t.space.m;
+                    gain-slider := Slider {
+                        label: "Gain";
+                        show-label: true;
+                        unit: "dB";
+                        minimum: -20;
+                        maximum: 20;
+                        step: 1;
+                        has-default: true;
+                        default-value: 0;
+                        value <=> root.gain;
+                        enabled: root.live-enabled;
+                        focus-id: "demo-gain";
+                        changed(v) => {
+                            Gallery.demo-event("slider", "changed", "gain:" + self.shown-text);
+                        }
+                        released(v) => {
+                            Gallery.demo-event("slider", "released", "gain:" + self.shown-text);
+                        }
+                    }
+                    // Without the label above: the value sits in a column at the right.
+                    HorizontalLayout {
+                        spacing: Theme.t.space.m;
+                        Text {
+                            text: "Mix";
+                            color: Theme.t.dim;
+                            vertical-alignment: center;
+                            width: 56px;
+                            accessible-role: none;
+                        }
+                        mix-slider := Slider {
+                            label: "Mix";
+                            minimum: 0;
+                            maximum: 1;
+                            step: 0.1;
+                            value <=> root.mix;
+                            enabled: root.live-enabled;
+                            changed(v) => {
+                                Gallery.demo-event("slider", "changed", "mix:" + self.shown-text);
+                            }
+                        }
+                    }
+                    Slider {
+                        label: "Pan";
+                        show-label: true;
+                        minimum: -50;
+                        maximum: 50;
+                        step: 5;
+                        value-text: root.pan < 0 ? "Left" : (root.pan > 0 ? "Right" : "Centre");
+                        value: root.pan;
+                        enabled: root.live-enabled;
+                        changed(v) => {
+                            root.pan = v;
+                        }
+                    }
+                    Slider {
+                        label: "Locked";
+                        show-label: true;
+                        value: 30;
+                        enabled: false;
+                    }
+                }
+            }
         }
     }
 }

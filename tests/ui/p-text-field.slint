@@ -1,2 +1,75 @@
-// STUB (WP2): the probe window of the text-field checks. Replace with the real probe; keep the exported name.
-export component TextFieldProbe inherits Window { }
+// Probe of the text-field checks (TF1 to TF5): a search field that clears on Escape, a field with an error, a read-only
+// field with a hint, and a button, all inside a FocusScope that counts the Escape keys that reach it.
+import { TextField } from "@nuk/text-field.slint";
+import { Button } from "@nuk/button.slint";
+import { KitFocus } from "@nuk/focus.slint";
+import { Icons } from "@nuk/icon.slint";
+
+export component TextFieldProbe inherits Window {
+    width: 400px;
+    height: 320px;
+    in-out property <string> search;
+    in-out property <string> name;
+    in-out property <string> last-edited;
+    in-out property <int> edits;
+    in-out property <string> last-accepted;
+    in-out property <int> accepts;
+    in-out property <int> escapes;
+    out property <bool> search-focus: f1.has-focus;
+    out property <bool> name-focus: f2.has-focus;
+    out property <bool> editing: KitFocus.text-editing;
+    public function focus-search() {
+        f1.focus();
+    }
+    public function focus-name() {
+        f2.focus();
+    }
+    public function focus-button() {
+        btn.focus();
+    }
+
+    FocusScope {
+        focus-on-tab-navigation: false;
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.escapes += 1;
+                return accept;
+            }
+            reject
+        }
+
+        VerticalLayout {
+            padding: 16px;
+            spacing: 8px;
+            alignment: start;
+            f1 := TextField {
+                label: "Search settings";
+                placeholder: "Search";
+                icon: Icons.search;
+                clear-on-escape: true;
+                text <=> root.search;
+                edited(s) => {
+                    root.edits += 1;
+                    root.last-edited = s;
+                }
+                accepted(s) => {
+                    root.accepts += 1;
+                    root.last-accepted = s;
+                }
+            }
+            f2 := TextField {
+                label: "Preset name";
+                placeholder: "Name";
+                error: "Name already used";
+                text <=> root.name;
+            }
+            TextField {
+                label: "Notes";
+                hint: "Optional";
+                read-only: true;
+                text: "fixed";
+            }
+            btn := Button { text: "After"; }
+        }
+    }
+}

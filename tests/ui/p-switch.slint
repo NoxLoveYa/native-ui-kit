@@ -1,2 +1,51 @@
-// STUB (WP2): the probe window of the switch checks. Replace with the real probe; keep the exported name.
-export component SwitchProbe inherits Window { }
+// Probe of the switch and toggle-row checks (SW1, SW2, TR1, TR2): a switch with a description, a disabled one, and a
+// toggle row. The window is a plain column, so Tab goes switch, (disabled skipped), row switch.
+import { Switch, ToggleRow } from "@nuk/switch.slint";
+
+export component SwitchProbe inherits Window {
+    width: 420px;
+    height: 220px;
+    in-out property <bool> on;
+    in-out property <int> toggles;
+    in-out property <bool> last;
+    in-out property <int> disabled-toggles;
+    in-out property <bool> row-on;
+    in-out property <int> row-toggles;
+    out property <bool> switch-focus: sw.has-focus;
+    out property <bool> switch-visible: sw.focus-visible;
+    out property <bool> off-focus: off.has-focus;
+    out property <bool> row-focus: row.has-focus;
+    public function focus-switch() {
+        sw.focus();
+    }
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 12px;
+        alignment: start;
+        sw := Switch {
+            label: "Denoise enabled";
+            description: "Removes background noise";
+            checked <=> root.on;
+            toggled(v) => {
+                root.toggles += 1;
+                root.last = v;
+            }
+        }
+        off := Switch {
+            label: "Disabled switch";
+            enabled: false;
+            toggled(v) => {
+                root.disabled-toggles += 1;
+            }
+        }
+        row := ToggleRow {
+            label: "Launch on Windows startup";
+            hint: "Starts in the tray";
+            checked <=> root.row-on;
+            toggled(v) => {
+                root.row-toggles += 1;
+            }
+        }
+    }
+}

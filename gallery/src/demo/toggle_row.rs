@@ -1,14 +1,25 @@
-//! STUB (WP2): the demo of the ToggleRow page (`Gallery.demo` states, `demo-cmd` commands, `demo-event` lines).
-//! Replace this file; keep the two functions.
+//! The ToggleRow page: the live rows report `toggled` events (`<name>:<on|off>`); `demo-cmd toggle-row flip
+//! <startup|tray>` flips one from code.
 
 use crate::app::App;
-use serde_json::Value;
+use crate::ui::{DemoToggleRow, GalleryWindow};
+use serde_json::{Value, json};
+use slint::ComponentHandle;
 use std::rc::Rc;
 
-/// Wire the page's callbacks into the window of `ui`. Called once per window.
-pub(crate) fn wire(_app: &Rc<App>, _ui: &crate::ui::GalleryWindow) {}
+/// Nothing to wire: the page reports through `Gallery.demo-event` itself.
+pub(crate) fn wire(_app: &Rc<App>, _ui: &GalleryWindow) {}
 
-/// `demo-cmd toggle-row <args>`.
-pub(crate) fn command(_app: &Rc<App>, _args: &[&str]) -> Result<Value, String> {
-    Err("not implemented".into())
+/// `demo-cmd toggle-row flip <startup|tray>`.
+pub(crate) fn command(app: &Rc<App>, args: &[&str]) -> Result<Value, String> {
+    match args {
+        ["flip", name @ ("startup" | "tray")] => {
+            let ui = app.main_window().ok_or("no main window")?;
+            let d = ui.global::<DemoToggleRow>();
+            d.set_flip_target((*name).into());
+            d.set_flip_seq(d.get_flip_seq() + 1);
+            Ok(json!({ "flipped": name }))
+        }
+        _ => Err("toggle-row: demo-cmd toggle-row flip <startup|tray>".into()),
+    }
 }

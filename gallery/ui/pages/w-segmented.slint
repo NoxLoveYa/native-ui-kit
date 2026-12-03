@@ -1,17 +1,114 @@
-// STUB (WP2): the Segmented page. Replace with the state matrix and the live demo (phase-3-widgets.md section 8.3); keep the
-// exported names: SegmentedPage and DemoSegmented.
-import { PageHeader } from "../parts/page-header.slint";
+// Segmented: the state matrix (drawn with SegmentedSkin) and a live demo. Demo states: default, disabled (the live
+// group is disabled). `demo-cmd segmented select <auto|low|high>` chooses a segment of the live group.
 import { Theme } from "@nuk/tokens.slint";
+import { Segmented, SegmentedSkin, SegmentItem } from "@nuk/segmented.slint";
+import { PageHeader } from "../parts/page-header.slint";
+import { Gallery } from "../state.slint";
 
-export global DemoSegmented { }
+export global DemoSegmented {
+    in-out property <string> select-value;
+    in-out property <int> select-seq;
+}
+
+component MatrixRow inherits HorizontalLayout {
+    in property <string> name;
+    spacing: Theme.t.space.s;
+    alignment: start;
+    Text {
+        width: 72px;
+        text: root.name;
+        color: Theme.t.dim;
+        font-size: Theme.t.font.small;
+        vertical-alignment: center;
+    }
+    @children
+}
 
 export component SegmentedPage inherits Rectangle {
-    VerticalLayout {
-        alignment: start;
-        padding: Theme.t.space.xl;
-        PageHeader {
-            title: "Segmented";
-            subtitle: "In progress (WP2).";
+    private property <int> seq: DemoSegmented.select-seq;
+    private property <bool> live-enabled: Gallery.demo != "disabled";
+    private property <string> mode: "auto";
+    private property <[SegmentItem]> modes: [
+        { value: "auto", label: "Auto", tooltip: "Match the levels automatically", state-only: false },
+        { value: "low", label: "Low", tooltip: "", state-only: false },
+        { value: "high", label: "High", tooltip: "", state-only: false },
+        { value: "custom", label: "Custom", tooltip: "Set by hand; it cannot be chosen here", state-only: true },
+    ];
+
+    changed seq => {
+        root.mode = DemoSegmented.select-value;
+        Gallery.demo-event("segmented", "selected", "mode:" + root.mode);
+    }
+
+    Flickable {
+        VerticalLayout {
+            alignment: start;
+            padding: Theme.t.space.xl;
+            spacing: Theme.t.space.s;
+
+            PageHeader {
+                title: "Segmented";
+                subtitle: "A lite capsule with a raised thumb under the chosen segment; the thumb slides. Arrows move the choice and wrap, Tab goes in at the chosen segment and out of the group. A state-only segment shows a state but cannot be chosen.";
+            }
+
+            MatrixRow {
+                name: "rest";
+                SegmentedSkin { items: root.modes; value: "auto"; }
+            }
+            MatrixRow {
+                name: "hover";
+                SegmentedSkin { items: root.modes; value: "auto"; hovered-index: 1; }
+            }
+            MatrixRow {
+                name: "focus";
+                SegmentedSkin { items: root.modes; value: "low"; focus-visible: true; }
+            }
+            MatrixRow {
+                name: "state-only";
+                SegmentedSkin { items: root.modes; value: "custom"; }
+            }
+            MatrixRow {
+                name: "disabled";
+                SegmentedSkin { items: root.modes; value: "high"; enabled: false; }
+            }
+            MatrixRow {
+                name: "two";
+                SegmentedSkin {
+                    items: [{ value: "a", label: "Camera", tooltip: "", state-only: false }, { value: "b", label: "Screen", tooltip: "", state-only: false }];
+                    value: "b";
+                }
+            }
+            MatrixRow {
+                name: "five";
+                SegmentedSkin {
+                    items: [
+                        { value: "a", label: "1x", tooltip: "", state-only: false }, { value: "b", label: "2x", tooltip: "", state-only: false },
+                        { value: "c", label: "4x", tooltip: "", state-only: false }, { value: "d", label: "8x", tooltip: "", state-only: false },
+                        { value: "e", label: "16x", tooltip: "", state-only: false },
+                    ];
+                    value: "c";
+                }
+            }
+
+            Text {
+                text: "Live";
+                color: Theme.t.dim;
+                font-size: Theme.t.font.small;
+            }
+            HorizontalLayout {
+                alignment: start;
+                Segmented {
+                    label: "Mode";
+                    description: "How levels are matched";
+                    items: root.modes;
+                    value <=> root.mode;
+                    enabled: root.live-enabled;
+                    focus-id: "demo-mode";
+                    selected(v) => {
+                        Gallery.demo-event("segmented", "selected", "mode:" + v);
+                    }
+                }
+            }
         }
     }
 }

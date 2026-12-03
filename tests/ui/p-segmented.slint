@@ -1,2 +1,42 @@
-// STUB (WP2): the probe window of the segmented checks. Replace with the real probe; keep the exported name.
-export component SegmentedProbe inherits Window { }
+// Probe of the segmented checks (SG1 to SG3): four segments, one of them state-only, between two buttons (to see the
+// Tab stops).
+import { Segmented, SegmentItem } from "@nuk/segmented.slint";
+import { Button } from "@nuk/button.slint";
+
+export component SegmentedProbe inherits Window {
+    width: 420px;
+    height: 160px;
+    in-out property <string> mode: "auto";
+    in-out property <string> picked;
+    in-out property <int> picks;
+    out property <int> focused-index: seg.focused-index;
+    out property <bool> seg-focus: seg.has-focus;
+    out property <bool> before-focus: before.has-focus;
+    out property <bool> after-focus: after.has-focus;
+    public function focus-before() {
+        before.focus();
+    }
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 12px;
+        alignment: start;
+        before := Button { text: "Before"; }
+        seg := Segmented {
+            label: "Mode";
+            description: "How levels are matched";
+            items: [
+                { value: "auto", label: "Auto", tooltip: "Pick automatically", state-only: false },
+                { value: "low", label: "Low", tooltip: "", state-only: false },
+                { value: "custom", label: "Custom", tooltip: "Set by hand", state-only: true },
+                { value: "high", label: "High", tooltip: "", state-only: false },
+            ];
+            value <=> root.mode;
+            selected(v) => {
+                root.picks += 1;
+                root.picked = v;
+            }
+        }
+        after := Button { text: "After"; }
+    }
+}

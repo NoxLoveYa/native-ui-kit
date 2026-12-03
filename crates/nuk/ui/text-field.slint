@@ -1,4 +1,214 @@
-// STUB (WP2): this file is replaced by the real widget. The exported names are final (phase-3-widgets.md section 4.1);
-// the body is empty so that check P0 compiles the whole kit.
-export component TextField inherits Rectangle { }
-export component TextFieldSkin inherits Rectangle { }
+// TextField (phase-3-widgets.md section 5.15): a 32 px field, `field` fill (opaque enough for text, liquid-glass section
+// 2), 1 px `line-strong`, an `accent` border and the focus ring while it has the focus (the reference's `:focus-within`),
+// a `danger` border and message on error, an optional leading icon, a label above and a hint below.
+//
+// TextFieldSkin draws the box, the icon and (for the gallery) the text; TextField puts Slint's TextInput over it.
+// The TextInput is the focus item. The wrapper element carries the accessibility (role text-input, name, placeholder,
+// description) and the TextInput inside it is `accessible-role: none`.
+import { Theme } from "tokens.slint";
+import { FocusRing, KitFocus } from "focus.slint";
+import { Icon } from "icon.slint";
+
+export component TextFieldSkin inherits Rectangle {
+    in property <string> text;
+    in property <string> placeholder;
+    in property <bool> focused;
+    in property <bool> hovered;
+    in property <bool> error;
+    in property <bool> enabled: true;
+    in property <image> icon;
+    // false: the TextInput of the widget draws the text; the skin still draws the placeholder.
+    in property <bool> draw-text: true;
+    // Where the text starts and its right padding.
+    out property <length> text-x: Theme.t.space.m - Theme.t.space.xxs + (root.icon.width > 0 ? Theme.t.size.icon + Theme.t.space.s : 0px);
+    out property <length> text-pad: Theme.t.space.m - Theme.t.space.xxs;
+
+    height: Theme.t.size.control;
+    border-radius: Theme.t.radius.control;
+    background: Theme.t.field;
+    border-width: 1px;
+    border-color: root.error ? Theme.t.danger : (root.focused ? Theme.t.accent : (root.hovered && root.enabled ? Theme.t.faint : Theme.t.line-strong));
+    opacity: root.enabled ? 1 : 0.45;
+    animate border-color { duration: Theme.t.motion.fast; }
+
+    if root.icon.width > 0: Icon {
+        x: root.text-pad;
+        y: (parent.height - self.height) / 2;
+        source: root.icon;
+        tint: Theme.t.faint;
+    }
+    Text {
+        x: root.text-x;
+        width: parent.width - root.text-x - root.text-pad;
+        height: parent.height;
+        text: root.draw-text && root.text != "" ? root.text : root.placeholder;
+        color: root.draw-text && root.text != "" ? Theme.t.text : Theme.t.faint;
+        font-size: Theme.t.font.body;
+        vertical-alignment: center;
+        overflow: elide;
+        visible: root.text != "" ? root.draw-text : root.placeholder != "";
+        accessible-role: none;
+    }
+
+    FocusRing {
+        show: root.focused && root.enabled;
+        shape-radius: root.border-radius;
+    }
+}
+
+export component TextField inherits Rectangle {
+    in-out property <string> text <=> ti.text;
+    in property <string> placeholder;
+    // The accessible name; drawn above the field with `show-label`.
+    in property <string> label;
+    in property <bool> show-label: false;
+    // A leading icon (`Icons.search` for a search field, SC).
+    in property <image> icon;
+    in property <string> hint;
+    // A message that replaces the hint and turns the border red.
+    in property <string> error;
+    in property <InputType> input-type: InputType.text;
+    in property <bool> read-only: false;
+    in property <bool> enabled: true;
+    // SC search: Escape clears the text first; with no text (or off) it goes on to the parent.
+    in property <bool> clear-on-escape: false;
+    in property <string> focus-id;
+    out property <bool> has-focus: ti.has-focus;
+    // Enter.
+    callback accepted(string);
+    // Every edit by the user (and a clear by Escape or the accessibility set-value action).
+    callback edited(string);
+
+    private property <int> request-seq: KitFocus.seq;
+    private property <bool> focused: ti.has-focus;
+
+    forward-focus: ti;
+    preferred-height: col.preferred-height;
+    min-height: col.min-height;
+
+    changed focused => {
+        // Ctrl+Z belongs to the field while it has the focus, not to the toast's undo.
+        KitFocus.text-editing = root.focused;
+    }
+    changed request-seq => {
+        if (root.focus-id != "" && KitFocus.target == root.focus-id && root.enabled) {
+            ti.focus();
+            KitFocus.ack(root.focus-id);
+        }
+    }
+
+    col := VerticalLayout {
+        spacing: Theme.t.space.xs;
+
+        if root.show-label: Text {
+            text: root.label;
+            color: Theme.t.dim;
+            font-size: Theme.t.font.small;
+            accessible-role: none;
+        }
+
+        box := Rectangle {
+            height: Theme.t.size.control;
+
+            accessible-role: text-input;
+            accessible-label: root.label;
+            accessible-placeholder-text: root.placeholder;
+            accessible-description: root.error != "" ? root.error : root.hint;
+            accessible-read-only: root.read-only;
+            accessible-enabled: root.enabled;
+            accessible-value: ti.text;
+            accessible-action-set-value(v) => {
+                ti.text = v;
+                root.edited(v);
+            }
+
+            skin := TextFieldSkin {
+                text: ti.text;
+                placeholder: ti.preedit-text == "" ? root.placeholder : "";
+                focused: ti.has-focus;
+                hovered: pad-touch.has-hover;
+                error: root.error != "";
+                enabled: root.enabled;
+                icon: root.icon;
+                draw-text: false;
+            }
+
+            // The padding and the icon take a press too (the TextInput covers the rest). Hover is only seen here: the
+            // TextInput takes the pointer over its own area.
+            pad-touch := TouchArea {
+                enabled: root.enabled;
+                mouse-cursor: MouseCursor.text;
+                pointer-event(event) => {
+                    if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
+                        ti.focus();
+                    }
+                }
+            }
+
+            // Clips the text; the TextInput inside scrolls to keep the cursor in sight (as the std LineEdit does).
+            Rectangle {
+                x: skin.text-x;
+                width: parent.width - skin.text-x - skin.text-pad;
+                height: parent.height;
+                clip: true;
+                opacity: root.enabled ? 1 : 0.45;
+
+                ti := TextInput {
+                    property <length> computed-x;
+
+                    x: min(0px, max(parent.width - self.width - self.text-cursor-width, self.computed-x));
+                    width: max(parent.width - self.text-cursor-width, self.preferred-width);
+                    height: 100%;
+                    vertical-alignment: center;
+                    font-size: Theme.t.font.body;
+                    color: Theme.t.text;
+                    selection-background-color: Theme.t.accent.with-alpha(0.35);
+                    selection-foreground-color: Theme.t.text;
+                    input-type: root.input-type;
+                    read-only: root.read-only;
+                    enabled: root.enabled;
+                    single-line: true;
+                    // The wrapper takes the accessibility role.
+                    accessible-role: none;
+
+                    cursor-position-changed(cursor-position) => {
+                        if (cursor-position.x + self.computed-x < 0) {
+                            self.computed-x = -cursor-position.x;
+                        } else if (cursor-position.x + self.computed-x > parent.width - self.text-cursor-width) {
+                            self.computed-x = parent.width - cursor-position.x - self.text-cursor-width;
+                        }
+                    }
+                    accepted => {
+                        root.accepted(self.text);
+                    }
+                    edited => {
+                        root.edited(self.text);
+                    }
+                    key-pressed(event) => {
+                        if (event.text == Key.Escape && root.clear-on-escape && self.text != "") {
+                            self.text = "";
+                            root.edited("");
+                            return accept;
+                        }
+                        reject
+                    }
+                }
+            }
+        }
+
+        if root.error != "": Text {
+            text: root.error;
+            color: Theme.t.danger;
+            font-size: Theme.t.font.small;
+            wrap: word-wrap;
+            accessible-role: none;
+        }
+        if root.error == "" && root.hint != "": Text {
+            text: root.hint;
+            color: Theme.t.faint;
+            font-size: Theme.t.font.small;
+            wrap: word-wrap;
+            accessible-role: none;
+        }
+    }
+}

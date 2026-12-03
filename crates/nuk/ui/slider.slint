@@ -1,4 +1,258 @@
-// STUB (WP2): this file is replaced by the real widget. The exported names are final (phase-3-widgets.md section 4.1);
-// the body is empty so that check P0 compiles the whole kit.
-export component Slider inherits Rectangle { }
-export component SliderSkin inherits Rectangle { }
+// Slider (phase-3-widgets.md section 5.5): a 4 px `track` with an `accent` fill up to the value and a 14 px thumb,
+// optionally with "Label   12 dB" above it, or the value in a 46 px column at the right (SC `.slider`).
+//
+// SliderSkin draws the track and the thumb from plain flags; Slider adds the value, the pointer, the keys and the
+// accessibility. Values snap to `step` and clamp to `minimum`..`maximum`.
+import { Theme } from "tokens.slint";
+import { FocusRing, Focusable } from "focus.slint";
+
+export component SliderSkin inherits Rectangle {
+    // 0..1
+    in property <float> fraction;
+    in property <bool> hovered;
+    in property <bool> pressed;
+    in property <bool> focus-visible;
+    in property <bool> enabled: true;
+
+    private property <length> thumb-size: 14px;
+    private property <length> travel: max(root.width - root.thumb-size, 0px);
+    private property <float> f: Math.clamp(root.fraction, 0, 1);
+
+    height: root.thumb-size;
+
+    Rectangle {
+        y: (parent.height - self.height) / 2;
+        width: parent.width;
+        height: 4px;
+        border-radius: 2px;
+        background: Theme.t.track;
+
+        // The filled part ends under the thumb's centre.
+        Rectangle {
+            x: 0px;
+            width: root.thumb-size / 2 + root.travel * root.f;
+            border-radius: 2px;
+            background: Theme.t.accent;
+        }
+    }
+
+    // The ring belongs to the box that does not scale; the thumb grows a little under the pointer.
+    Rectangle {
+        x: root.travel * root.f;
+        width: root.thumb-size;
+        height: root.thumb-size;
+
+        Rectangle {
+            border-radius: self.width / 2;
+            background: Theme.t.text-on-glass;
+            border-width: 1px;
+            border-color: Theme.t.line-strong;
+            transform-scale: root.pressed && root.enabled ? 1.2 : (root.hovered && root.enabled ? 1.12 : 1.0);
+            animate transform-scale { duration: Theme.t.motion.fast; }
+        }
+        FocusRing {
+            show: root.focus-visible && root.enabled;
+            shape-radius: root.thumb-size / 2;
+        }
+    }
+}
+
+export component Slider inherits Rectangle {
+    in-out property <float> value;
+    in property <float> minimum: 0;
+    in property <float> maximum: 100;
+    in property <float> step: 1;
+    // Double-click resets to `default-value` when `has-default` (BM, WG).
+    in property <float> default-value;
+    in property <bool> has-default: false;
+    // The accessible name; drawn above the track with `show-label` (WG, BM: "Label   12 dB").
+    in property <string> label;
+    in property <bool> show-label: false;
+    // Empty: the value with 0, 1 or 2 decimals by `step` (the reference's toFixed rule), then a space and `unit`.
+    in property <string> value-text;
+    in property <string> unit;
+    in property <bool> show-value: true;
+    in property <string> description;
+    in property <bool> enabled: true;
+    in property <string> focus-id;
+    out property <bool> has-focus: fs.has-focus;
+    out property <bool> focus-visible: fs.focus-visible;
+    out property <bool> pressed: touch.pressed;
+    // The text shown and spoken.
+    out property <string> shown-text: root.value-text != "" ? root.value-text : root.formatted + (root.unit != "" ? " " + root.unit : "");
+    // Every move, as the reference's onChange.
+    callback changed(float);
+    // Pointer up, and after each key step that moved the value.
+    callback released(float);
+
+    private property <int> decimals: root.step >= 1 ? 0 : (root.step >= 0.1 ? 1 : 2);
+    private property <string> formatted: root.value.to-fixed(root.decimals);
+    private property <float> range: root.maximum - root.minimum;
+    private property <float> fraction: root.range > 0 ? (root.value - root.minimum) / root.range : 0;
+
+    forward-focus: fs;
+    preferred-height: col.preferred-height;
+    min-height: col.min-height;
+    opacity: root.enabled ? 1 : 0.45;
+
+    // The nearest step, clamped.
+    function snap(v: float) -> float {
+        if (root.step <= 0) {
+            return Math.clamp(v, root.minimum, root.maximum);
+        }
+        return Math.clamp(root.minimum + Math.round((v - root.minimum) / root.step) * root.step, root.minimum, root.maximum);
+    }
+    // A change the user made: snapped, clamped, reported when it differs.
+    function move-to(v: float) {
+        let n = root.snap(v);
+        if (n != root.value) {
+            root.value = n;
+            root.changed(n);
+        }
+    }
+    // A key step or an accessibility action: a change that ends at once.
+    function nudge(to: float) {
+        let before = root.value;
+        root.move-to(to);
+        if (root.value != before) {
+            root.released(root.value);
+        }
+    }
+    function large-step() -> float {
+        return Math.max(root.step, root.range / 10);
+    }
+    function from-x(x: length) {
+        let travel = max(box.width - 14px, 1px);
+        root.move-to(root.minimum + root.range * Math.clamp((x - 7px) / travel, 0, 1));
+    }
+
+    col := VerticalLayout {
+        spacing: Theme.t.space.xxs;
+
+        if root.show-label: HorizontalLayout {
+            spacing: Theme.t.space.s;
+            Text {
+                text: root.label;
+                color: Theme.t.dim;
+                font-size: Theme.t.font.body;
+                overflow: elide;
+                horizontal-stretch: 1;
+                min-width: 0px;
+                accessible-role: none;
+            }
+            if root.show-value: Text {
+                text: root.shown-text;
+                color: Theme.t.text;
+                font-size: Theme.t.font.body;
+                horizontal-alignment: right;
+                accessible-role: none;
+            }
+        }
+
+        HorizontalLayout {
+            spacing: Theme.t.space.s + Theme.t.space.xxs;
+
+            box := Rectangle {
+                horizontal-stretch: 1;
+                min-width: 48px;
+                height: 24px;
+
+                skin := SliderSkin {
+                    y: (parent.height - self.height) / 2;
+                    width: parent.width;
+                    fraction: root.fraction;
+                    hovered: touch.has-hover;
+                    pressed: touch.pressed;
+                    focus-visible: fs.focus-visible;
+                    enabled: root.enabled;
+                }
+
+                fs := Focusable {
+                    enabled: root.enabled;
+                    focus-id: root.focus-id;
+                    accessible-role: slider;
+                    accessible-label: root.label;
+                    accessible-description: root.description;
+                    accessible-enabled: root.enabled;
+                    accessible-value: root.shown-text;
+                    accessible-value-minimum: root.minimum;
+                    accessible-value-maximum: root.maximum;
+                    accessible-value-step: root.step;
+                    accessible-action-increment => {
+                        root.nudge(root.value + root.step);
+                    }
+                    accessible-action-decrement => {
+                        root.nudge(root.value - root.step);
+                    }
+                    accessible-action-set-value(v) => {
+                        if (v.is-float()) {
+                            root.nudge(v.to-float());
+                        }
+                    }
+                    key-pressed(event) => {
+                        if (event.text == Key.LeftArrow || event.text == Key.DownArrow) {
+                            root.nudge(root.value - root.step);
+                            return accept;
+                        }
+                        if (event.text == Key.RightArrow || event.text == Key.UpArrow) {
+                            root.nudge(root.value + root.step);
+                            return accept;
+                        }
+                        if (event.text == Key.PageDown) {
+                            root.nudge(root.value - root.large-step());
+                            return accept;
+                        }
+                        if (event.text == Key.PageUp) {
+                            root.nudge(root.value + root.large-step());
+                            return accept;
+                        }
+                        if (event.text == Key.Home) {
+                            root.nudge(root.minimum);
+                            return accept;
+                        }
+                        if (event.text == Key.End) {
+                            root.nudge(root.maximum);
+                            return accept;
+                        }
+                        reject
+                    }
+                }
+
+                touch := TouchArea {
+                    enabled: root.enabled;
+                    mouse-cursor: pointer;
+                    pointer-event(event) => {
+                        if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
+                            fs.focus-by-pointer();
+                            root.from-x(self.mouse-x);
+                        }
+                        if (event.button == PointerEventButton.left && event.kind == PointerEventKind.up) {
+                            root.released(root.value);
+                        }
+                    }
+                    moved => {
+                        if (self.pressed) {
+                            root.from-x(self.mouse-x);
+                        }
+                    }
+                    double-clicked => {
+                        if (root.has-default) {
+                            root.move-to(root.default-value);
+                            root.released(root.value);
+                        }
+                    }
+                }
+            }
+
+            if root.show-value && !root.show-label: Text {
+                text: root.shown-text;
+                color: Theme.t.text;
+                font-size: Theme.t.font.body;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+                width: 46px;
+                accessible-role: none;
+            }
+        }
+    }
+}

@@ -1,17 +1,134 @@
-// STUB (WP2): the Switch page. Replace with the state matrix and the live demo (phase-3-widgets.md section 8.3); keep the
-// exported names: SwitchPage and DemoSwitch.
-import { PageHeader } from "../parts/page-header.slint";
+// Switch: the state matrix (drawn with SwitchSkin, so a quiet window that cannot hover or focus still shows every
+// state) and a live demo. Demo states: default, disabled (the live switches are disabled).
+// `demo-cmd switch flip <denoise|gate>` flips a live switch.
 import { Theme } from "@nuk/tokens.slint";
+import { Switch, SwitchSkin } from "@nuk/switch.slint";
+import { PageHeader } from "../parts/page-header.slint";
+import { Gallery } from "../state.slint";
 
-export global DemoSwitch { }
+export global DemoSwitch {
+    // `demo-cmd switch flip <name>`: Rust names the switch and bumps the counter, the page flips it.
+    in-out property <string> flip-target;
+    in-out property <int> flip-seq;
+}
+
+// One row of the matrix: off or on in every state.
+component StateRow inherits Rectangle {
+    in property <string> name;
+    in property <bool> checked;
+
+    height: 40px;
+
+    HorizontalLayout {
+        spacing: Theme.t.space.xs;
+        alignment: start;
+        Text {
+            width: 72px;
+            text: root.name;
+            color: Theme.t.dim;
+            font-size: Theme.t.font.small;
+            vertical-alignment: center;
+        }
+        for s[i] in ["rest", "hover", "focus", "disabled"]: Rectangle {
+            width: 88px;
+            SwitchSkin {
+                x: 12px;
+                y: (parent.height - self.height) / 2;
+                checked: root.checked;
+                hovered: i == 1;
+                focus-visible: i == 2;
+                enabled: i != 3;
+            }
+        }
+    }
+}
+
+// A label drawn next to a live switch (the switch itself has the accessible name).
+component LiveSwitch inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+    in-out property <bool> checked;
+    in property <string> focus-id;
+    callback toggled(bool);
+    public function flip() {
+        sw.flip();
+    }
+
+    height: 32px;
+    HorizontalLayout {
+        spacing: Theme.t.space.m;
+        alignment: start;
+        sw := Switch {
+            y: (parent.height - self.height) / 2;
+            label: root.text;
+            checked <=> root.checked;
+            enabled: root.enabled;
+            focus-id: root.focus-id;
+            toggled(on) => {
+                root.toggled(on);
+            }
+        }
+        Text {
+            text: root.text;
+            color: Theme.t.text;
+            vertical-alignment: center;
+            opacity: root.enabled ? 1 : 0.45;
+            accessible-role: none;
+        }
+    }
+}
 
 export component SwitchPage inherits Rectangle {
-    VerticalLayout {
-        alignment: start;
-        padding: Theme.t.space.xl;
-        PageHeader {
-            title: "Switch";
-            subtitle: "In progress (WP2).";
+    private property <int> seq: DemoSwitch.flip-seq;
+    private property <bool> live-enabled: Gallery.demo != "disabled";
+
+    changed seq => {
+        if (DemoSwitch.flip-target == "denoise") {
+            denoise.flip();
+        } else if (DemoSwitch.flip-target == "gate") {
+            gate.flip();
+        }
+    }
+
+    Flickable {
+        VerticalLayout {
+            alignment: start;
+            padding: Theme.t.space.xl;
+            spacing: Theme.t.space.m;
+
+            PageHeader {
+                title: "Switch";
+                subtitle: "A 32 by 18 capsule: off is a quiet track, on is the accent with a 1 px ring; the knob slides 14 px. Space and Enter flip it. Rows are off and on; columns are rest, hover, keyboard focus, disabled.";
+            }
+
+            StateRow { name: "off"; checked: false; }
+            StateRow { name: "on"; checked: true; }
+
+            Text {
+                text: "Live";
+                color: Theme.t.dim;
+                font-size: Theme.t.font.small;
+            }
+            denoise := LiveSwitch {
+                text: "Denoise enabled";
+                focus-id: "demo-denoise";
+                enabled: root.live-enabled;
+                toggled(on) => {
+                    Gallery.demo-event("switch", "toggled", "denoise:" + (on ? "on" : "off"));
+                }
+            }
+            gate := LiveSwitch {
+                text: "Noise gate";
+                checked: true;
+                enabled: root.live-enabled;
+                toggled(on) => {
+                    Gallery.demo-event("switch", "toggled", "gate:" + (on ? "on" : "off"));
+                }
+            }
+            LiveSwitch {
+                text: "Always disabled";
+                enabled: false;
+            }
         }
     }
 }

@@ -1,17 +1,136 @@
-// STUB (WP2): the TextField page. Replace with the state matrix and the live demo (phase-3-widgets.md section 8.3); keep the
-// exported names: TextFieldPage and DemoTextField.
-import { PageHeader } from "../parts/page-header.slint";
+// TextField: the state matrix (drawn with TextFieldSkin) and a live demo. Demo states: default, disabled (the live
+// fields are disabled). `demo-cmd text-field set <search|name> <text>` sets the text of a live field.
 import { Theme } from "@nuk/tokens.slint";
+import { TextField, TextFieldSkin } from "@nuk/text-field.slint";
+import { Icons } from "@nuk/icon.slint";
+import { PageHeader } from "../parts/page-header.slint";
+import { Gallery } from "../state.slint";
 
-export global DemoTextField { }
+export global DemoTextField {
+    in-out property <string> set-target;
+    in-out property <string> set-text;
+    in-out property <int> set-seq;
+}
+
+component MatrixRow inherits HorizontalLayout {
+    in property <string> name;
+    spacing: Theme.t.space.s;
+    alignment: start;
+    Text {
+        width: 72px;
+        text: root.name;
+        color: Theme.t.dim;
+        font-size: Theme.t.font.small;
+        vertical-alignment: center;
+    }
+    @children
+}
 
 export component TextFieldPage inherits Rectangle {
-    VerticalLayout {
-        alignment: start;
-        padding: Theme.t.space.xl;
-        PageHeader {
-            title: "TextField";
-            subtitle: "In progress (WP2).";
+    private property <int> seq: DemoTextField.set-seq;
+    private property <bool> live-enabled: Gallery.demo != "disabled";
+    private property <string> search-text;
+    private property <string> name-text: "Default";
+    // The validation of the demo: one name is taken.
+    private property <string> name-error: root.name-text == "Default" ? "A preset named Default already exists" : "";
+
+    changed seq => {
+        if (DemoTextField.set-target == "search") {
+            root.search-text = DemoTextField.set-text;
+        } else if (DemoTextField.set-target == "name") {
+            root.name-text = DemoTextField.set-text;
+        }
+    }
+    changed search-text => {
+        Gallery.demo-event("text-field", "text", "search:" + root.search-text);
+    }
+    changed name-text => {
+        Gallery.demo-event("text-field", "text", "name:" + root.name-text);
+    }
+
+    Flickable {
+        VerticalLayout {
+            alignment: start;
+            padding: Theme.t.space.xl;
+            spacing: Theme.t.space.s;
+
+            PageHeader {
+                title: "TextField";
+                subtitle: "A 32 px field on an opaque fill, the accent border and the focus ring while it has the focus, a red border and a message on error, an optional icon, a label above and a hint below. Escape clears a search field first.";
+            }
+
+            MatrixRow {
+                name: "rest";
+                TextFieldSkin { width: 280px; placeholder: "Placeholder"; }
+            }
+            MatrixRow {
+                name: "hover";
+                TextFieldSkin { width: 280px; placeholder: "Placeholder"; hovered: true; }
+            }
+            MatrixRow {
+                name: "focused";
+                TextFieldSkin { width: 280px; text: "Typing here"; focused: true; }
+            }
+            MatrixRow {
+                name: "filled";
+                TextFieldSkin { width: 280px; text: "Denoise"; }
+            }
+            MatrixRow {
+                name: "icon";
+                TextFieldSkin { width: 280px; placeholder: "Search settings"; icon: Icons.search; }
+            }
+            MatrixRow {
+                name: "error";
+                TextFieldSkin { width: 280px; text: "Default"; error: true; }
+            }
+            MatrixRow {
+                name: "disabled";
+                TextFieldSkin { width: 280px; text: "Read only text"; enabled: false; }
+            }
+
+            Text {
+                text: "Live";
+                color: Theme.t.dim;
+                font-size: Theme.t.font.small;
+            }
+            HorizontalLayout {
+                alignment: start;
+                live := VerticalLayout {
+                    width: 360px;
+                    spacing: Theme.t.space.m;
+                    TextField {
+                        label: "Search settings";
+                        placeholder: "Search settings";
+                        icon: Icons.search;
+                        clear-on-escape: true;
+                        hint: "Escape clears the text";
+                        text <=> root.search-text;
+                        enabled: root.live-enabled;
+                        focus-id: "demo-search";
+                        accepted(t) => {
+                            Gallery.demo-event("text-field", "accepted", "search:" + t);
+                        }
+                    }
+                    TextField {
+                        label: "Preset name";
+                        show-label: true;
+                        placeholder: "Name";
+                        hint: "Up to 32 characters";
+                        error: root.name-error;
+                        text <=> root.name-text;
+                        enabled: root.live-enabled;
+                        accepted(t) => {
+                            Gallery.demo-event("text-field", "accepted", "name:" + t);
+                        }
+                    }
+                    TextField {
+                        label: "Disabled";
+                        placeholder: "Disabled";
+                        text: "Not editable";
+                        enabled: false;
+                    }
+                }
+            }
         }
     }
 }

@@ -1,17 +1,168 @@
-// STUB (WP2): the ToggleRow page. Replace with the state matrix and the live demo (phase-3-widgets.md section 8.3); keep the
-// exported names: ToggleRowPage and DemoToggleRow.
-import { PageHeader } from "../parts/page-header.slint";
+// ToggleRow: the state matrix (a mock row drawn with SwitchSkin, since the row has no pointer-free skin) and a live
+// demo. Demo states: default, disabled (the live rows are disabled).
+// `demo-cmd toggle-row flip <startup|tray>` flips a live row.
 import { Theme } from "@nuk/tokens.slint";
+import { ToggleRow, SwitchSkin } from "@nuk/switch.slint";
+import { PageHeader } from "../parts/page-header.slint";
+import { Gallery } from "../state.slint";
 
-export global DemoToggleRow { }
+export global DemoToggleRow {
+    in-out property <string> flip-target;
+    in-out property <int> flip-seq;
+}
+
+// What a ToggleRow looks like in one state: the same box, texts and switch, driven by flags.
+component RowMock inherits Rectangle {
+    in property <string> name;
+    in property <string> label: "Launch on Windows startup";
+    in property <string> hint: "Starts in the tray";
+    in property <bool> checked;
+    in property <bool> hovered;
+    in property <bool> focus-visible;
+    in property <bool> enabled: true;
+
+    height: 56px;
+    border-radius: Theme.t.radius.inner;
+    background: root.hovered && root.enabled ? Theme.t.fill-hover : transparent;
+
+    HorizontalLayout {
+        padding-left: Theme.t.space.m;
+        padding-right: Theme.t.space.m;
+        padding-top: 10px;
+        padding-bottom: 10px;
+        spacing: Theme.t.space.m;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: Theme.t.space.xxs;
+            Text {
+                text: root.label;
+                color: Theme.t.text;
+                font-weight: Theme.t.font.weight-medium;
+                opacity: root.enabled ? 1 : 0.45;
+                wrap: word-wrap;
+            }
+            Text {
+                text: root.hint;
+                color: Theme.t.faint;
+                font-size: Theme.t.font.small;
+                opacity: root.enabled ? 1 : 0.45;
+                wrap: word-wrap;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            SwitchSkin {
+                checked: root.checked;
+                hovered: root.hovered;
+                focus-visible: root.focus-visible;
+                enabled: root.enabled;
+            }
+        }
+    }
+}
+
+component MatrixCell inherits HorizontalLayout {
+    in property <string> name;
+    spacing: Theme.t.space.s;
+    alignment: start;
+    Text {
+        width: 72px;
+        text: root.name;
+        color: Theme.t.dim;
+        font-size: Theme.t.font.small;
+        vertical-alignment: center;
+    }
+    @children
+}
 
 export component ToggleRowPage inherits Rectangle {
-    VerticalLayout {
-        alignment: start;
-        padding: Theme.t.space.xl;
-        PageHeader {
-            title: "ToggleRow";
-            subtitle: "In progress (WP2).";
+    private property <int> seq: DemoToggleRow.flip-seq;
+    private property <bool> live-enabled: Gallery.demo != "disabled";
+
+    changed seq => {
+        if (DemoToggleRow.flip-target == "startup") {
+            startup.flip();
+        } else if (DemoToggleRow.flip-target == "tray") {
+            tray.flip();
+        }
+    }
+
+    Flickable {
+        VerticalLayout {
+            alignment: start;
+            padding: Theme.t.space.xl;
+            spacing: Theme.t.space.s;
+
+            PageHeader {
+                title: "ToggleRow";
+                subtitle: "Label and hint on the left, a Switch at the end; a click anywhere on the row flips it. The Switch is the only Tab stop and carries the name and the hint.";
+            }
+
+            MatrixCell {
+                name: "off";
+                RowMock { width: 360px; checked: false; }
+            }
+            MatrixCell {
+                name: "on";
+                RowMock { width: 360px; checked: true; }
+            }
+            MatrixCell {
+                name: "hover";
+                RowMock { width: 360px; hovered: true; }
+            }
+            MatrixCell {
+                name: "focus";
+                RowMock { width: 360px; checked: true; focus-visible: true; }
+            }
+            MatrixCell {
+                name: "disabled";
+                RowMock { width: 360px; checked: true; enabled: false; }
+            }
+            MatrixCell {
+                name: "long";
+                RowMock {
+                    width: 360px;
+                    label: "Keep the camera running while the window is minimised to the tray";
+                    hint: "The label wraps beside the switch.";
+                    height: 72px;
+                }
+            }
+
+            Text {
+                text: "Live";
+                color: Theme.t.dim;
+                font-size: Theme.t.font.small;
+            }
+            HorizontalLayout {
+                alignment: start;
+                live := VerticalLayout {
+                    width: 432px;
+                    startup := ToggleRow {
+                        label: "Launch on Windows startup";
+                        hint: "Starts in the tray";
+                        focus-id: "demo-startup";
+                        enabled: root.live-enabled;
+                        toggled(on) => {
+                            Gallery.demo-event("toggle-row", "toggled", "startup:" + (on ? "on" : "off"));
+                        }
+                    }
+                    tray := ToggleRow {
+                        label: "Close to tray";
+                        hint: "Closing the window keeps the app running";
+                        checked: true;
+                        enabled: root.live-enabled;
+                        toggled(on) => {
+                            Gallery.demo-event("toggle-row", "toggled", "tray:" + (on ? "on" : "off"));
+                        }
+                    }
+                    ToggleRow {
+                        label: "Always disabled";
+                        hint: "This one cannot be changed";
+                        enabled: false;
+                    }
+                }
+            }
         }
     }
 }
