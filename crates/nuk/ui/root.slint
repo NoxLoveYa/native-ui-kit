@@ -9,6 +9,7 @@
 // and exports what Rust must reach from its main .slint file: `Theme`, `KitTokens`, `KitFocus` (with
 // `nuk::focus_glue!`), `KitToast` (with `nuk::toast_glue!`), `WindowChrome` (with `nuk_shell::chrome_glue!`).
 import { KitFocus } from "focus.slint";
+import { KitTooltip, TooltipLayer } from "tooltip.slint";
 
 // Components cannot read the window size, so KitRoot feeds it here. Popovers place themselves with it and close when
 // it changes (a window resize does not close a PopupWindow in Slint 1.19.1).
@@ -29,8 +30,8 @@ export global KitToast {
     callback hold(bool);
 }
 
-// Fills the window, feeds KitWindow, and owns Ctrl+Z (the toast's undo). It is never a Tab stop; a click on empty
-// space still takes the focus from a control.
+// Fills the window, feeds KitWindow, owns Ctrl+Z (the toast's undo) and draws the tooltip bubble last (tooltip.slint),
+// and Escape takes the bubble down. It is never a Tab stop; a click on empty space still takes the focus from a control.
 export component KitRoot inherits FocusScope {
     focus-on-tab-navigation: false;
     width: 100%;
@@ -55,5 +56,18 @@ export component KitRoot inherits FocusScope {
         }
     }
 
+    // Escape reaches the root only when no control used it (a Popover, Dialog or TextField takes it first).
+    key-pressed(event) => {
+        if (event.text == Key.Escape && KitTooltip.open) {
+            KitTooltip.hide-all();
+        }
+        reject
+    }
+
     @children
+
+    TooltipLayer {
+        window-width: KitWindow.width;
+        window-height: KitWindow.height;
+    }
 }

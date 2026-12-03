@@ -85,7 +85,7 @@ Notes on the table:
 7. **`Popover`** adds `out panel-x, panel-y, panel-width, panel-height`. `PopupPanel` has `content-height-changed(length)`.
 8. **Extra icon `camera-alt`** (WE-Grab's camera differs from Better-Cam's; the first source keeps `camera`): the set is 38 + `reset-alt` + `camera-alt` = 40 files.
 9. **`glass.slint` maps `auto` and `clear` to `regular`** (4.3 says so; the resolver table of 4.2 says the same for `full`): `Theme.t.glass.clear` keeps the theme's own values, so a later lens backend finds them.
-10. **Tooltips are not drawn** (see the [U] table).
+10. **Tooltips are not drawn** (see the [U] table). *Resolved by the review follow-up (R4, see `phase-3-notes-wp6.md`): `tooltip.slint`, an in-window layer in `KitRoot`; Button, Switch, Slider and Select's disabled-option reason draw their tooltip.*
 11. **Title bar:** `title-bar.slint` is WP5's and unchanged. It still uses `GlassSurface { lite; elevated: false }` with the new default `lit: true`, so it now has the rim and specular all round until WP5 switches it to `edges: bottom`.
 12. **Tokens page** of the gallery (`pages/tokens.slint`, Phase 2) does not list `track`, `field`, `on-danger`: not in WP1's file list.
 13. **Status of `SKIP` lines:** `SKIP SW ( WP2)`, the reason text keeps a leading space from `"SKIP: WP2"`; harmless.

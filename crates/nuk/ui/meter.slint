@@ -25,7 +25,14 @@ export component Meter inherits Rectangle {
     in property <string> value-text;
     in property <length> label-width: 28px;
     in property <length> value-width: 52px;
+    // The widest text `value-text` can take ("-60.0 dB"; digits in as many places as the range needs). Slint's `Text`
+    // has no tabular-figures setting, so the value column is as wide as this sample (at least `value-width`) and the
+    // text sits at its right edge: the track does not move while the value changes (review gap R5). Give the
+    // MeterScale the same sample.
+    in property <string> value-sample;
     in property <length> gap: 12px;
+    // The width of the value column.
+    out property <length> value-box-width: max(root.value-width, sampler.preferred-width);
     // The colour of the peak marker: the zone the peak is in.
     out property <color> peak-color: root.peak >= root.danger-at ? root.danger-color : (root.peak >= root.warn-at ? root.warn-color : root.normal-color);
 
@@ -108,7 +115,7 @@ export component Meter inherits Rectangle {
         }
 
         Text {
-            width: root.value-width;
+            width: root.value-box-width;
             text: root.value-text;
             color: Theme.t.dim;
             font-size: Theme.t.font.body;
@@ -118,6 +125,14 @@ export component Meter inherits Rectangle {
             accessible-role: none;
         }
     }
+
+    // Measures `value-sample` (`value-box-width`); never drawn.
+    sampler := Text {
+        text: root.value-sample;
+        font-size: Theme.t.font.body;
+        visible: false;
+        accessible-role: none;
+    }
 }
 
 // The tick row under meters, on the same grid as Meter (set the same widths when they are not the defaults).
@@ -125,13 +140,21 @@ export component MeterScale inherits Rectangle {
     in property <[MeterTick]> ticks;
     in property <length> label-width: 28px;
     in property <length> value-width: 52px;
+    // The same `value-sample` as the Meters above (see Meter), so the track ends line up.
+    in property <string> value-sample;
     in property <length> gap: 12px;
 
     height: 14px;
 
+    sampler := Text {
+        text: root.value-sample;
+        font-size: Theme.t.font.body;
+        visible: false;
+        accessible-role: none;
+    }
     Rectangle {
         x: root.label-width + root.gap;
-        width: root.width - root.label-width - root.value-width - 2 * root.gap;
+        width: root.width - root.label-width - max(root.value-width, sampler.preferred-width) - 2 * root.gap;
 
         for tick in root.ticks: Text {
             x: parent.width * tick.at - self.width / 2;

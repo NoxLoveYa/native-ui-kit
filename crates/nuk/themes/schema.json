@@ -87,6 +87,7 @@
         "track": { "$ref": "#/$defs/colour" },
         "field": { "$ref": "#/$defs/colour" },
         "on-danger": { "$ref": "#/$defs/colour" },
+        "thumb": { "$ref": "#/$defs/colour" },
         "radius": {
           "type": "object",
           "properties": {

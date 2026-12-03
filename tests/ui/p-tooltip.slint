@@ -1,0 +1,46 @@
+// Probe of the tooltip checks (TT1 to TT8): a Button with a tooltip, one without, a Switch and a Slider with one, and a
+// Button near the bottom-right corner (its bubble must flip above it and stay inside the window). KitRoot draws the
+// bubble layer and takes Escape; the layer's placement is read back from the KitTooltip global.
+import { Button } from "@nuk/button.slint";
+import { Switch } from "@nuk/switch.slint";
+import { Slider } from "@nuk/slider.slint";
+import { KitRoot } from "@nuk/root.slint";
+import { KitTooltip } from "@nuk/tooltip.slint";
+
+export component TooltipProbe inherits Window {
+    preferred-width: 480px;
+    preferred-height: 240px;
+    out property <bool> open: KitTooltip.open && KitTooltip.popups == 0;
+    out property <string> text: KitTooltip.text;
+    out property <bool> button-shown: btn.tooltip-shown;
+    out property <bool> switch-shown: sw.tooltip-shown;
+    out property <bool> slider-shown: sl.tooltip-shown;
+    out property <bool> plain-focus: plain.has-focus;
+    in-out property <int> btn-clicks;
+    public function focus-button() { btn.focus(); }
+    public function focus-plain() { plain.focus(); }
+    public function show-button-tooltip() { btn.show-tooltip(); }
+
+    KitRoot {
+        btn := Button { x: 20px; y: 20px; width: 80px; text: "Rescan"; tooltip: "Rescan audio devices"; clicked => { root.btn-clicks += 1; } }
+        plain := Button { x: 160px; y: 20px; width: 70px; text: "Plain"; }
+        sw := Switch { x: 300px; y: 26px; label: "Denoise"; tooltip: "Turns the noise filter on"; }
+        sl := Slider {
+            x: 20px;
+            y: 90px;
+            width: 220px;
+            label: "Gain";
+            unit: "dB";
+            minimum: -12;
+            maximum: 12;
+            tooltip: "Input gain in decibels";
+        }
+        Button {
+            x: 340px;
+            y: 196px;
+            width: 80px;
+            text: "Corner";
+            tooltip: "A tooltip near the bottom right corner of the window, long enough to wrap onto a second line";
+        }
+    }
+}

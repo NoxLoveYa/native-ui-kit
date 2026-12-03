@@ -342,7 +342,7 @@ fn slint_value_shape() {
         BTreeSet::from(["blur", "tint", "sheen", "rim", "specular", "shadow", "glow"])
     );
 
-    // 162 leaves; a colour object is one leaf
+    // 163 leaves; a colour object is one leaf
     fn count(v: &Value) -> usize {
         match v {
             Value::Object(m) if m.contains_key("red") && m.contains_key("alpha") => 1,
@@ -350,9 +350,9 @@ fn slint_value_shape() {
             _ => 1,
         }
     }
-    assert_eq!(count(&v), 162);
+    assert_eq!(count(&v), 163);
     let outside: usize = obj.iter().filter(|(k, _)| *k != "glass").map(|(_, v)| count(v)).sum();
-    assert_eq!(outside, 55);
+    assert_eq!(outside, 56);
 }
 
 #[test]
@@ -957,10 +957,38 @@ fn sd_tuning_is_in_both_themes() {
 fn new_colour_tokens_are_in_both_themes() {
     let dark = store().kit();
     assert_eq!((dark.track, dark.field, dark.on_danger), (rgba("#ffffff1f"), rgba("#0000004d"), rgba("#1a0306")));
+    assert_eq!(dark.thumb, rgba("#ffffff29"));
     let s = store();
     s.select(&ThemeId::builtin("liquid-light")).unwrap();
     let light = s.kit();
     assert_eq!((light.track, light.field, light.on_danger), (rgba("#0000001f"), rgba("#ffffffb3"), rgba("#ffffff")));
+    assert_eq!(light.thumb, rgba("#ffffffe6"));
+}
+
+/// Source-over of `top` on the opaque `under`.
+fn over(top: Rgba, under: Rgba) -> Rgba {
+    let a = f64::from(top.a) / 255.0;
+    let mix = |t: u8, u: u8| (f64::from(t) * a + f64::from(u) * (1.0 - a)).round() as u8;
+    Rgba { r: mix(top.r, under.r), g: mix(top.g, under.g), b: mix(top.b, under.b), a: 255 }
+}
+
+/// R1 (review of Phase 3): the segmented thumb's outline (`dim`) must read at 3:1 (WCAG 1.4.11) against the track it
+/// sits on (the `track` fill over the page), in both themes, and the thumb's own fill must be told from the track. (The
+/// fills alone cannot make 3:1: a white thumb on a light track is about 1.2:1; the outline is the thumb's edge.) The
+/// page here is a flat stand-in for the Mica backdrop under `bg`; the real backdrop is the user's.
+#[test]
+fn segmented_thumb_outline_reads_on_the_track() {
+    for (id, page) in [("liquid-dark", Rgba { r: 0x1b, g: 0x1f, b: 0x25, a: 255 }), ("liquid-light", Rgba { r: 0xf4, g: 0xf6, b: 0xf9, a: 255 })] {
+        let s = store();
+        s.select(&ThemeId::builtin(id)).unwrap();
+        let k = s.kit();
+        let track = over(k.track, page);
+        let thumb = over(k.thumb, track);
+        let ring_on_track = contrast(k.dim, track);
+        assert!(ring_on_track >= 3.0, "{id}: outline on track {ring_on_track:.2}:1");
+        assert!(contrast(thumb, track) >= 1.15, "{id}: thumb fill against track {:.2}:1", contrast(thumb, track));
+        assert!(contrast(track, page) >= 1.15, "{id}: track against page {:.2}:1", contrast(track, page));
+    }
 }
 
 /// WCAG relative luminance contrast of two opaque colours.

@@ -35,8 +35,8 @@ fn light() -> ThemeId {
 fn g1_defaults() -> Check {
     let ui = ProbeWindow::new().map_err(|e| e.to_string())?;
     let t = ui.global::<Theme>().get_t();
-    ensure((t.track, t.field, t.on_danger) == (color(0xffffff1f), color(0x0000004d), color(0x1a0306ff)), || {
-        format!("new tokens: {:?} {:?} {:?}", t.track, t.field, t.on_danger)
+    ensure((t.track, t.field, t.on_danger, t.thumb) == (color(0xffffff1f), color(0x0000004d), color(0x1a0306ff), color(0xffffff29)), || {
+        format!("new tokens: {:?} {:?} {:?} {:?}", t.track, t.field, t.on_danger, t.thumb)
     })?;
     ensure(t.glass.regular.rim.mid == color(0xffffff1f), || format!("dark rim.mid: {:?}", t.glass.regular.rim.mid))?;
     ensure(t.glass.thick.specular.intensity == 0.25 && t.glass.solid.specular.intensity == 0.0, || "level specular".into())?;
@@ -66,7 +66,10 @@ fn g2_sd_values() -> Check {
     ensure(l.regular.rim.end == color(0x1b2b4a00), || format!("light rim.end {:?}", l.regular.rim.end))?;
     ensure(intensities(&l) == [0.8, 0.56, 0.24, 0.8, 0.0], || format!("light intensities {:?}", intensities(&l)))?;
     let t = ui.global::<Theme>().get_t();
-    ensure((t.track, t.field, t.on_danger) == (color(0x0000001f), color(0xffffffb3), color(0xffffffff)), || "light new tokens".into())
+    ensure(
+        (t.track, t.field, t.on_danger, t.thumb) == (color(0x0000001f), color(0xffffffb3), color(0xffffffff), color(0xffffffe6)),
+        || "light new tokens".into(),
+    )
 }
 
 /// G3: a glass quality ceiling of `off` (and transparency off) makes every level the solid one with no noise, `reduced`

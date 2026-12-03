@@ -1,0 +1,226 @@
+// Tooltips (review gap R4 of Phase 3, phase-3-widgets.md section 4.9): a small solid bubble that appears after the
+// pointer has rested on a control for 500 ms, or when the keyboard puts the focus on it, and that goes away on
+// pointer-out, a press and Escape.
+//
+// Why not Slint's own `Tooltip` element: in 1.19.1 it is a hover-only popup that follows the pointer (no keyboard
+// focus, no anchor placement, no way to show it from code for a picture), its text must be styled text, and its look
+// comes from `std-widgets-impl.slint`, which no kit file imports. And a `PopupWindow` of our own would take the focus
+// out of the window when it shows (S3) and swallow the press that should reach the control (S5).
+//
+// So: an in-window overlay. A control holds a `TooltipSource` (an invisible element that fills it); the source keeps the
+// delay and says what to show through the `KitTooltip` global; `KitRoot` (root.slint) draws the one bubble, last in the
+// window's tree, so it is on top of everything but the popups. A popup draws above that layer, so a source inside one
+// (the contents of a Popover, Select, Menu or Dialog) is not shown: the popups tell `KitTooltip.popups` and the layer
+// stays hidden while one is open. Select draws the reason of a disabled option itself, inside its list, with the same
+// bubble (`TooltipBubble`) and the same placement (`TooltipMath`).
+//
+//   Button { text: "Rescan"; tooltip: @tr("Rescan audio devices"); }
+import { Theme } from "tokens.slint";
+import { GlassSurface, Material } from "glass.slint";
+
+// What the layer in KitRoot shows. Written by the sources, read by the layer.
+export global KitTooltip {
+    // The bubble is wanted.
+    in-out property <bool> open;
+    in-out property <string> text;
+    // The control it points at, in window coordinates.
+    in-out property <length> anchor-x;
+    in-out property <length> anchor-y;
+    in-out property <length> anchor-w;
+    in-out property <length> anchor-h;
+    // Which source showed it (a source hides only its own).
+    in-out property <int> owner: 0;
+    in-out property <int> last-owner: 0;
+    // Open popups (Popover, Select, Menu, Dialog): they draw above the layer, so it stays hidden.
+    in-out property <int> popups: 0;
+
+    // A source asks for an id once.
+    public function claim() -> int {
+        root.last-owner += 1;
+        return root.last-owner;
+    }
+    public function present(owner: int, text: string, x: length, y: length, w: length, h: length) {
+        root.owner = owner;
+        root.text = text;
+        root.anchor-x = x;
+        root.anchor-y = y;
+        root.anchor-w = w;
+        root.anchor-h = h;
+        root.open = true;
+    }
+    public function hide(owner: int) {
+        if (root.owner == owner) {
+            root.open = false;
+        }
+    }
+    // Escape, and anything that should clear the bubble whoever showed it.
+    public function hide-all() {
+        root.open = false;
+    }
+    // A popup opened or closed.
+    public function popup-changed(open: bool) {
+        if (open) {
+            root.popups += 1;
+            root.open = false;
+        } else if (root.popups > 0) {
+            root.popups -= 1;
+        }
+    }
+}
+
+// Where a bubble goes: centred on the anchor, kept 8 px inside the window; under the anchor, or over it when there is
+// no room below and there is above.
+export global TooltipMath {
+    pure public function gap() -> length {
+        return 6px;
+    }
+    pure public function margin() -> length {
+        return 8px;
+    }
+    pure public function below(ay: length, ah: length, bh: length, wh: length) -> bool {
+        return ay + ah + TooltipMath.gap() + bh <= wh - TooltipMath.margin() || ay - TooltipMath.gap() - bh < TooltipMath.margin();
+    }
+    pure public function place-x(ax: length, aw: length, bw: length, ww: length) -> length {
+        return max(TooltipMath.margin(), min(ax + aw / 2 - bw / 2, ww - bw - TooltipMath.margin()));
+    }
+    pure public function place-y(ay: length, ah: length, bh: length, wh: length) -> length {
+        return TooltipMath.below(ay, ah, bh, wh) ? ay + ah + TooltipMath.gap() : ay - TooltipMath.gap() - bh;
+    }
+}
+
+// The bubble: solid glass (the text must read over any backdrop and a blur per tooltip is not worth it), up to 280 px
+// wide, then wrapping. The text is an accessible text node while the bubble is up (the control carries the same text
+// as its description); the tests find the bubble by it.
+export component TooltipBubble inherits Rectangle {
+    in property <string> text;
+    in property <length> max-bubble-width: 280px;
+
+    width: min(root.max-bubble-width, lay.preferred-width);
+    height: lay.preferred-height;
+
+    GlassSurface {
+        material: Material.solid;
+        elevated: true;
+        radius: Theme.t.radius.control;
+    }
+    lay := HorizontalLayout {
+        padding-left: Theme.t.space.s + Theme.t.space.xxs;
+        padding-right: Theme.t.space.s + Theme.t.space.xxs;
+        padding-top: Theme.t.space.xs + Theme.t.space.xxs;
+        padding-bottom: Theme.t.space.xs + Theme.t.space.xxs;
+        Text {
+            text: root.text;
+            color: Theme.t.text-on-glass;
+            font-size: Theme.t.font.small + 1px;
+            wrap: word-wrap;
+            vertical-alignment: center;
+            accessible-role: AccessibleRole.text;
+            accessible-label: root.text;
+        }
+    }
+}
+
+// The layer KitRoot draws last. It fills the window and has no input handling, so the pointer goes through it.
+export component TooltipLayer inherits Rectangle {
+    in property <length> window-width;
+    in property <length> window-height;
+
+    private property <bool> up: KitTooltip.open && KitTooltip.popups == 0 && KitTooltip.text != "";
+
+    width: 100%;
+    height: 100%;
+
+    // `if`: the bubble (and its accessible text) exists only while it is up.
+    if root.up: TooltipBubble {
+        text: KitTooltip.text;
+        x: TooltipMath.place-x(KitTooltip.anchor-x, KitTooltip.anchor-w, self.width, root.window-width);
+        y: TooltipMath.place-y(KitTooltip.anchor-y, KitTooltip.anchor-h, self.height, root.window-height);
+    }
+}
+
+// Put one inside a control: it fills the control, draws nothing, and decides when the tooltip shows. The control passes
+// its states in; the source never reads input itself (the control's own TouchArea and Focusable do).
+//
+//   - shown `delay` after the pointer rests on the control (`hovered`), or after the keyboard focus lands on it
+//     (`focus-visible`: the ring is drawn only for the keyboard, so a click does not show one);
+//   - gone when the pointer leaves, when the control is pressed, on Escape (KitRoot) and when the focus leaves;
+//   - after a press or Escape it stays hidden until the pointer has left and come back, or the focus has moved on.
+export component TooltipSource inherits Rectangle {
+    in property <string> text;
+    in property <bool> hovered;
+    in property <bool> focus-visible;
+    in property <bool> pressed;
+    in property <bool> enabled: true;
+    in property <duration> delay: 500ms;
+    // Shown now (the tests read it).
+    out property <bool> shown: root.presented;
+
+    private property <int> mine;
+    private property <bool> presented;
+    // Pressed or Escaped since the pointer came: stays hidden until it is gone.
+    private property <bool> suppressed;
+    private property <bool> want: root.text != "" && root.enabled && (root.hovered || root.focus-visible);
+    private property <bool> live: KitTooltip.open && KitTooltip.owner == root.mine;
+
+    width: 100%;
+    height: 100%;
+
+    // Show it now, whatever the pointer does (a picture of a quiet window, a "what does this do?" button).
+    public function show-now() {
+        root.suppressed = false;
+        root.present();
+    }
+    public function hide-now() {
+        root.presented = false;
+        KitTooltip.hide(root.mine);
+    }
+    function present() {
+        if (root.text != "") {
+            root.presented = true;
+            KitTooltip.present(root.mine, root.text, root.absolute-position.x, root.absolute-position.y, root.width, root.height);
+        }
+    }
+
+    init => {
+        root.mine = KitTooltip.claim();
+    }
+    // Nothing wants it any more: it goes, and a press or Escape is forgotten.
+    changed want => {
+        if (!root.want) {
+            root.suppressed = false;
+            root.hide-now();
+        }
+    }
+    changed pressed => {
+        if (root.pressed) {
+            root.suppressed = true;
+            root.hide-now();
+        }
+    }
+    // Escape (or another source, or a popup) took it down while it was wanted.
+    changed live => {
+        if (!root.live && root.presented) {
+            root.presented = false;
+            if (root.want) {
+                root.suppressed = true;
+            }
+        }
+    }
+    changed text => {
+        if (root.presented && root.live) {
+            if (root.text == "") {
+                root.hide-now();
+            } else {
+                root.present();
+            }
+        }
+    }
+
+    Timer {
+        interval: root.delay;
+        running: root.want && !root.presented && !root.suppressed && !root.pressed;
+        triggered => {
+            root.present();
+        }
+    }
+}

@@ -9,6 +9,7 @@ import { Theme } from "tokens.slint";
 import { GlassSurface, GlassTone, Material } from "glass.slint";
 import { FocusRing, Focusable } from "focus.slint";
 import { Icon } from "icon.slint";
+import { TooltipSource } from "tooltip.slint";
 
 export enum ButtonKind { standard, primary, ghost, danger }
 export enum ButtonSize { normal, small }
@@ -102,12 +103,15 @@ export component Button inherits Rectangle {
     in-out property <bool> checked;
     // The accessible name; required when `text` is empty (an icon-only button).
     in property <string> label;
-    // Read as the accessible description.
+    // The tooltip bubble (500 ms after the pointer rests, or on keyboard focus; tooltip.slint) and the accessible
+    // description.
     in property <string> tooltip;
     in property <string> focus-id;
     out property <bool> has-focus: fs.has-focus;
     // The focus came from the keyboard, not from a click: the ring is drawn (additive to the spec; the tests read it).
     out property <bool> focus-visible: fs.focus-visible;
+    // The tooltip bubble is up.
+    out property <bool> tooltip-shown: tip.shown;
     callback clicked();
 
     private property <bool> space-down;
@@ -116,6 +120,12 @@ export component Button inherits Rectangle {
     height: skin.height;
     min-width: skin.min-width;
     preferred-width: skin.preferred-width;
+
+    // Show the tooltip now, whatever the pointer does (the gallery's picture of it); `KitTooltip.hide-all()` or Escape
+    // takes it down.
+    public function show-tooltip() {
+        tip.show-now();
+    }
 
     // Click it from code: the toggle flips and clicked is called (a disabled button does nothing).
     public function click() {
@@ -137,6 +147,14 @@ export component Button inherits Rectangle {
         focus-visible: fs.focus-visible;
         enabled: root.enabled;
         checked: root.checked;
+    }
+
+    tip := TooltipSource {
+        text: root.tooltip;
+        hovered: skin.hovered;
+        focus-visible: fs.focus-visible;
+        pressed: skin.pressed;
+        enabled: root.enabled;
     }
 
     // Under the TouchArea: a pointer press reaches the TouchArea first, which hands the focus over (focus-by-pointer).

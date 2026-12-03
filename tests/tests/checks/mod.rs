@@ -33,6 +33,7 @@ pub mod switch;
 pub mod tabs;
 pub mod text_field;
 pub mod toast;
+pub mod tooltip;
 
 /// The result of one check: `Err("SKIP: why")` is a skip, any other `Err` a failure.
 pub type Check = Result<(), String>;

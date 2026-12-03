@@ -7,6 +7,7 @@
 import { Theme } from "@nuk/tokens.slint";
 import { TitleBar } from "@nuk/title-bar.slint";
 import { Button, ButtonKind } from "@nuk/button.slint";
+import { ToggleRow } from "@nuk/switch.slint";
 import { Popover, PopoverAlign } from "@nuk/popup.slint";
 import { Icons } from "@nuk/icon.slint";
 import { PageHeader } from "../parts/page-header.slint";
@@ -142,42 +143,17 @@ export component TitleBarPage inherits Rectangle {
                                         closed => {
                                             Gallery.demo-event("title-bar", "closed", "settings");
                                         }
+                                        // Better-Mic's settings popover: a Switch row per setting.
                                         VerticalLayout {
-                                            spacing: Theme.t.space.xs;
-                                            padding: Theme.t.space.s;
-                                            Text {
-                                                text: "Launch on Windows startup";
-                                                color: Theme.t.text-on-glass;
-                                                font-weight: Theme.t.font.weight-medium;
-                                            }
-                                            Text {
-                                                text: "Starts in the tray and begins processing automatically.";
-                                                color: Theme.t.dim-on-glass;
-                                                font-size: Theme.t.font.small;
-                                                wrap: word-wrap;
-                                            }
-                                            Button {
-                                                text: root.autostart ? "On" : "Off";
-                                                toggle: true;
-                                                checked <=> root.autostart;
+                                            ToggleRow {
                                                 label: "Launch on Windows startup";
+                                                hint: "Starts in the tray and begins processing automatically.";
+                                                checked <=> root.autostart;
                                             }
-                                            Text {
-                                                text: "Minimize to tray when closed";
-                                                color: Theme.t.text-on-glass;
-                                                font-weight: Theme.t.font.weight-medium;
-                                            }
-                                            Text {
-                                                text: "Closing the window keeps the mic running. Quit from the tray icon.";
-                                                color: Theme.t.dim-on-glass;
-                                                font-size: Theme.t.font.small;
-                                                wrap: word-wrap;
-                                            }
-                                            Button {
-                                                text: root.tray ? "On" : "Off";
-                                                toggle: true;
-                                                checked <=> root.tray;
+                                            ToggleRow {
                                                 label: "Minimize to tray when closed";
+                                                hint: "Closing the window keeps the mic running. Quit from the tray icon.";
+                                                checked <=> root.tray;
                                             }
                                         }
                                     }

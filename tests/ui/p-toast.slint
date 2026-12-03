@@ -35,7 +35,21 @@ export component ToastProbe inherits Window {
         toast := Toast {
             x: 40px;
             y: 200px;
-            max-width: 400px;
+            limit-width: 400px;
         }
+    }
+}
+
+// TO9 (review gap R3): a bare `Toast { }` (no x, y or max-width) compiles and places itself at the bottom centre.
+export component ToastBareProbe inherits Window {
+    preferred-width: 640px;
+    preferred-height: 320px;
+    out property <length> toast-x: toast.x;
+    out property <length> toast-y: toast.y;
+    out property <length> toast-width: toast.width;
+    out property <length> toast-height: toast.height;
+
+    KitRoot {
+        toast := Toast { }
     }
 }

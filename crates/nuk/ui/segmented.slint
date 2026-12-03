@@ -141,18 +141,35 @@ export component SegmentedSkin inherits Rectangle {
         elevated: false;
         lit: true;
     }
-    // The thumb, under the labels.
-    GlassSurface {
+    // The `track` fill over the lite glass (a fill, as every widget's): a lite tint alone is white on white in Liquid
+    // Light, and the track vanished (review gap R1).
+    Rectangle {
+        border-radius: Theme.t.radius.pill ? root.pill : Theme.t.radius.control;
+        background: Theme.t.track;
+    }
+    // The thumb, under the labels: lite glass, the `thumb` fill (lighter than the track in both themes) and a 1 px
+    // `dim` outline, which is what tells it from the track at 3:1 (WCAG 1.4.11; the fills alone cannot: white on a
+    // light track is 1.2:1). The animation is on this wrapper, which holds no `@children`.
+    Rectangle {
         x: root.thumb-x;
         y: 2px;
         width: root.thumb-w;
         height: root.height - 4px;
         visible: root.checked-index >= 0 && root.thumb-w > 0px;
-        material: Material.lite;
-        radius: Theme.t.radius.pill ? self.height / 2 : Theme.t.radius.inner;
-        elevated: false;
-        raised: true;
         animate x, width { duration: Theme.t.motion.normal; easing: ease-out; }
+
+        GlassSurface {
+            material: Material.lite;
+            radius: Theme.t.radius.pill ? root.pill - 2px : Theme.t.radius.inner;
+            elevated: false;
+            raised: true;
+        }
+        Rectangle {
+            border-radius: Theme.t.radius.pill ? root.pill - 2px : Theme.t.radius.inner;
+            background: Theme.t.thumb;
+            border-width: 1px;
+            border-color: Theme.t.dim;
+        }
     }
 
     row := HorizontalLayout {

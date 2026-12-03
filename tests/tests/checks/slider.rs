@@ -1,4 +1,4 @@
-//! SL1 to SL4: Slider.
+//! SL1 to SL5: Slider.
 
 use super::{Check, Entry, click_at, ensure, find, key, settle};
 use i_slint_backend_testing as testing;
@@ -12,7 +12,27 @@ pub fn checks() -> Vec<Entry> {
         ("SL2", "a drag on the track changes the value; released fires", sl2_drag),
         ("SL3", "double-click resets when has-default", sl3_double_click),
         ("SL4", "value text, min/max/step, increment/decrement/set-value", sl4_a11y),
+        ("SL5", "the value box keeps its width while the value changes (no tabular figures in Slint)", sl5_value_box),
     ]
+}
+
+/// SL5 (review gap R5): the value column is as wide as the widest text the range can show, so it does not move with the
+/// value, and it is never narrower than the 46 px column of the reference (no label above).
+fn sl5_value_box() -> Check {
+    let ui = probe()?;
+    let (gain, mix) = (ui.get_gain_box(), ui.get_mix_box());
+    ensure(gain >= 46.0, || format!("the value box is {gain} px, expected at least 46"))?;
+    for v in [-20.0, -9.0, 0.0, 7.0, 20.0] {
+        ui.set_gain(v);
+        settle();
+        ensure(ui.get_gain_box() == gain, || format!("the value box went from {gain} to {} px at {v}", ui.get_gain_box()))?;
+    }
+    for v in [0.0, 0.1, 0.7, 1.0] {
+        ui.set_mix(v);
+        settle();
+        ensure(ui.get_mix_box() == mix, || format!("the labelled slider's value box went from {mix} to {} px at {v}", ui.get_mix_box()))?;
+    }
+    Ok(())
 }
 
 fn probe() -> Result<SliderProbe, String> {

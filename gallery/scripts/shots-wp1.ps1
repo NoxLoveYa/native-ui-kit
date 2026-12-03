@@ -13,7 +13,7 @@ function Check([string]$name, [bool]$ok, [string]$detail = "") { if ($ok) { "PAS
 # page, state, wait after the state change (ms): longer than motion.slow (300) for the popovers, which open from a timer
 $steps = @(
     @("glass", "default", 500), @("glass", "measure", 500), @("glass", "perf-regular-6", 500), @("glass", "perf-lite-20", 500),
-    @("icon", "default", 500), @("button", "default", 500),
+    @("icon", "default", 500), @("button", "default", 500), @("button", "tooltip", 900),
     @("popover", "default", 500), @("popover", "open-start", 900), @("popover", "open-end", 900), @("popover", "open-flip", 900)
 )
 
@@ -62,6 +62,11 @@ try {
     $ev = Send-Control $p "events"
     $names = @($ev.result.events | ForEach-Object { "$($_.name):$($_.value)" })
     Check "button demo-cmd reports clicked:save and toggled:on" (($names -contains "clicked:save") -and ($names -contains "toggled:on")) ($names -join ",")
+    # the tooltip bubble from code (a quiet window cannot hover): shown, then hidden
+    $r = Send-Control $p "demo-cmd button tooltip show"
+    Check "button demo-cmd tooltip show answers" ($r -and $r.ok -and $r.result.tooltip -eq "show")
+    $r = Send-Control $p "demo-cmd button tooltip hide"
+    Check "button demo-cmd tooltip hide answers" ($r -and $r.ok -and $r.result.tooltip -eq "hide")
 } finally {
     Stop-Gallery $p
 }

@@ -17,6 +17,7 @@ import { Theme } from "tokens.slint";
 import { FocusRing, Focusable } from "focus.slint";
 import { Icon, Icons } from "icon.slint";
 import { Popover, PopoverAlign } from "popup.slint";
+import { TooltipBubble, TooltipMath } from "tooltip.slint";
 
 export struct SelectOption { value: string, label: string, disabled: bool, reason: string }
 
@@ -96,6 +97,9 @@ component OptionRow inherits Rectangle {
     in property <int> tick;
     callback hovered();
     callback picked();
+    // The pointer is on (true) or off (or pressed, false) a disabled row that has a reason: the list shows the reason
+    // after the tooltip delay. (A disabled TouchArea does not track the hover, so this row has a second one.)
+    callback reason-hover(bool);
     // The row took or lost the real focus.
     callback focus-changed(bool);
 
@@ -181,6 +185,17 @@ component OptionRow inherits Rectangle {
         }
     }
 
+    if root.option.disabled && root.option.reason != "": TouchArea {
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down) {
+                root.reason-hover(false);
+            }
+        }
+        changed has-hover => {
+            root.reason-hover(self.has-hover);
+        }
+    }
+
     FocusRing {
         inset: true;
         show: fs.focus-visible && root.keyboard && !root.option.disabled;
@@ -203,9 +218,24 @@ component SelectList inherits Focusable {
     callback close();
     callback hover(int);
     callback row-focus(int, bool);
+    // The reason bubble is up for this text (empty: gone). The tests read it through Select.reason-tip.
+    callback reason-tip(string);
 
     private property <int> focus-tick;
     private property <bool> ready;
+    // The disabled row the pointer rests on, and the one whose reason is shown (the tooltip delay lies between).
+    private property <int> hover-row: -1;
+    private property <int> tip-row: -1;
+    private property <string> tip-text: root.tip-row >= 0 && root.tip-row < root.options.length ? root.options[root.tip-row].reason : "";
+
+    changed hover-row => {
+        if (root.tip-row != root.hover-row) {
+            root.tip-row = -1;
+        }
+    }
+    changed tip-text => {
+        root.reason-tip(root.tip-text);
+    }
 
     focus-on-tab-navigation: false;
     accessible-role: list;
@@ -260,6 +290,13 @@ component SelectList inherits Focusable {
             focus-changed(on) => {
                 root.row-focus(i, on);
             }
+            reason-hover(on) => {
+                if (on) {
+                    root.hover-row = i;
+                } else if (root.hover-row == i) {
+                    root.hover-row = -1;
+                }
+            }
         }
         if root.options.length == 0: Text {
             text: @tr("Nothing to choose from.");
@@ -269,6 +306,23 @@ component SelectList inherits Focusable {
             vertical-alignment: center;
             horizontal-alignment: center;
             accessible-role: text;
+        }
+    }
+
+    // The reason of a disabled option, as a tooltip bubble (tooltip.slint) under its row, or over it near the bottom,
+    // inside the list (the window layer is under a popup). In a list that scrolls, the viewport may cut it.
+    if root.tip-text != "": TooltipBubble {
+        text: root.tip-text;
+        max-bubble-width: max(root.width - 2 * TooltipMath.margin(), 120px);
+        x: TooltipMath.place-x(0px, root.width, self.width, root.width);
+        y: TooltipMath.place-y(root.tip-row * Theme.t.size.row, Theme.t.size.row, self.height, root.height);
+    }
+    // After the tooltip delay the reason shows; moving to another row or leaving, or a press, takes it down.
+    Timer {
+        interval: 500ms;
+        running: root.hover-row >= 0 && root.tip-row != root.hover-row;
+        triggered => {
+            root.tip-row = root.hover-row;
         }
     }
 
@@ -304,6 +358,8 @@ export component Select inherits Rectangle {
     out property <int> active-index: root.act;
     // The option that has the real focus (-1: none, or the list itself). The tests read it.
     out property <int> focused-row: -1;
+    // The reason of a disabled option while its tooltip bubble is up, else empty. The tests read it.
+    out property <string> reason-tip: "";
     // Only when the pick differs from `value`.
     callback selected(string);
     public function show() {
@@ -503,6 +559,10 @@ export component Select inherits Rectangle {
         match-width: true;
         align: PopoverAlign.start;
         label: root.label;
+        // The list is gone: so is a reason bubble (no change reaches the state of a destroyed element).
+        closed => {
+            root.reason-tip = "";
+        }
 
         SelectList {
             options: root.options;
@@ -530,6 +590,9 @@ export component Select inherits Rectangle {
                 } else if (root.focused-row == i) {
                     root.focused-row = -1;
                 }
+            }
+            reason-tip(t) => {
+                root.reason-tip = t;
             }
         }
     }

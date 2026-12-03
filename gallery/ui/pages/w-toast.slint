@@ -81,7 +81,7 @@ export component ToastPage inherits Rectangle {
 
     // Last in the tree: it draws on top, and its buttons come last in the Tab order.
     Toast {
-        max-width: 520px;
+        limit-width: 520px;
         x: (parent.width - self.width) / 2;
         y: parent.height - self.height - Theme.t.space.xl;
     }

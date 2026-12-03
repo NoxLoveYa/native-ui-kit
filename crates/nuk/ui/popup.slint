@@ -11,6 +11,7 @@ import { GlassSurface, Material } from "glass.slint";
 import { Focusable } from "focus.slint";
 import { ScrollArea } from "scroll.slint";
 import { KitWindow } from "root.slint";
+import { KitTooltip } from "tooltip.slint";
 
 export enum PopoverAlign { start, end }
 
@@ -134,6 +135,8 @@ export component Popover inherits Rectangle {
     private property <length> panel-h: min(root.content-h, root.room);
 
     changed open => {
+        // A popup draws above the tooltip layer, so the layer stays down while one is open (tooltip.slint).
+        KitTooltip.popup-changed(root.open);
         if (root.open) {
             root.opened();
         } else {

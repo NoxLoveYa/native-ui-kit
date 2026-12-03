@@ -8,6 +8,7 @@
 // (`checked <=> state`) or react in `toggled`.
 import { Theme } from "tokens.slint";
 import { FocusRing, Focusable } from "focus.slint";
+import { TooltipSource } from "tooltip.slint";
 
 export component SwitchSkin inherits Rectangle {
     in property <bool> checked;
@@ -47,18 +48,25 @@ export component Switch inherits Rectangle {
     // What it turns on or off ("Denoise enabled"). Required: the switch draws no text.
     in property <string> label;
     in property <string> description;
-    // Read as the accessible description when `description` is empty (tooltips are not drawn yet).
+    // The tooltip bubble (tooltip.slint); also the accessible description when `description` is empty.
     in property <string> tooltip;
     in property <string> focus-id;
     out property <bool> has-focus: fs.has-focus;
     // The focus came from the keyboard, not from a click: the ring is drawn.
     out property <bool> focus-visible: fs.focus-visible;
     out property <bool> hovered: touch.has-hover && root.enabled;
+    // The tooltip bubble is up.
+    out property <bool> tooltip-shown: tip.shown;
     callback toggled(bool);
 
     forward-focus: fs;
     width: 32px;
     height: 18px;
+
+    // Show the tooltip now (the gallery's picture of it).
+    public function show-tooltip() {
+        tip.show-now();
+    }
 
     // Flip it from code (a disabled switch does nothing): `checked` changes, then `toggled` is called.
     public function flip() {
@@ -76,6 +84,14 @@ export component Switch inherits Rectangle {
         checked: root.checked;
         hovered: touch.has-hover && root.enabled;
         focus-visible: fs.focus-visible;
+        enabled: root.enabled;
+    }
+
+    tip := TooltipSource {
+        text: root.tooltip;
+        hovered: touch.has-hover && root.enabled;
+        focus-visible: fs.focus-visible;
+        pressed: touch.pressed;
         enabled: root.enabled;
     }
 

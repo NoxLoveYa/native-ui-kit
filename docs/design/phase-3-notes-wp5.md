@@ -68,7 +68,7 @@ TB3 measures the caption buttons and failed on the first run: **the three button
 | 2 | `ElementQuery` does not return an element that is clipped out of a scrolling list (RL8 first looked for the last row of a list 120 px high and found nothing). Cause not checked (clip, or the accessibility tree leaves out what is not visible). | RL8 follows a row that stays inside the list. If it is the accessibility tree, a screen reader sees only the visible rows of a scrolled list: owner check below. |
 | 3 | `mock_drag` ends with a `PointerMoved` and a `PointerReleased` with no change handler run in between. A `changed` handler (the rows' gap) therefore never sees the last move. | In the real window every event is followed by a turn that runs the change handlers. RL5 aims at the middle of the target half, so the step before the last is on the same side. |
 | 4 | `FocusRing { inset: true }` with a constant folded to `-(-1)` and rustc's `double_negations` lint failed `-D warnings`. | Reported to the orchestrator and fixed in `focus.slint` (`x: 0px - root.grow`) while WP5 was running; `TabSkin` uses `inset: true` again. |
-| 5 | `Tooltip` is still not wired (WP1 note); the grip has no tooltip. | none |
+| 5 | `Tooltip` is still not wired (WP1 note); the grip has no tooltip. | none (the kit tooltip of the review follow-up, R4, exists now; the grip does not use it) |
 | 6 | `accessible-role: list-item` on a non-focusable `FocusScope` (the row) works as a plain accessible node; the keys of a row's content bubble to it. | used as is |
 | 7 | An element in a `for` cannot be named from outside the repeater, so the probes carry the focus state out with `changed has-focus` handlers inside the row (`grip-focus`) or `Tabs.focused-index`. | as described |
 

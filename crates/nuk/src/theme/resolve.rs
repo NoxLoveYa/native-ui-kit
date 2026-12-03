@@ -120,7 +120,7 @@ pub fn resolve(kit: &KitTokens, mode: Mode, overrides: &SystemOverrides) -> Reso
 pub fn resolve_with(kit: &KitTokens, mode: Mode, overrides: &SystemOverrides, ceiling: GlassQuality) -> Resolved {
     let KitTokens {
         bg, surface, line, line_strong, text, dim, faint, text_on_glass, dim_on_glass, accent, accent_soft, on_accent,
-        danger, warn, focus, fill_hover, fill_pressed, scrollbar_thumb, scrollbar_thumb_hover, track, field, on_danger,
+        danger, warn, focus, fill_hover, fill_pressed, scrollbar_thumb, scrollbar_thumb_hover, track, field, on_danger, thumb,
         radius, space, size, font, motion, focus_ring, window_backdrop, glass,
     } = kit.clone();
     let GlassTokens {
@@ -158,7 +158,7 @@ pub fn resolve_with(kit: &KitTokens, mode: Mode, overrides: &SystemOverrides, ce
         danger: c(danger), warn: c(warn), focus: c(focus),
         fill_hover: c(fill_hover), fill_pressed: c(fill_pressed),
         scrollbar_thumb: c(scrollbar_thumb), scrollbar_thumb_hover: c(scrollbar_thumb_hover),
-        track: c(track), field: c(field), on_danger: c(on_danger),
+        track: c(track), field: c(field), on_danger: c(on_danger), thumb: c(thumb),
         radius, space, size, font, motion, focus_ring,
         glass: SlintGlass {
             noise,

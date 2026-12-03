@@ -111,6 +111,7 @@ crates/nuk/ui/
   icons/*.svg         one file per icon; icons/NOTICE.md                     WP1
   scroll.slint        ScrollArea                                             WP1
   popup.slint         Popover, PopoverAlign, PopupPanel                      WP1
+  tooltip.slint       KitTooltip, TooltipMath, TooltipBubble, TooltipLayer, TooltipSource   review gap R4
   button.slint        Button, ButtonSkin, ButtonKind, ButtonSize             WP1
   switch.slint        Switch, SwitchSkin, ToggleRow                          WP2
   slider.slint        Slider, SliderSkin                                     WP2
@@ -159,6 +160,7 @@ Rules:
 | `track` | switch off-track, slider and meter track | `#ffffff1f` [P] | `#0000001f` [P] |
 | `field` | text-field and select-trigger interior (opaque enough for text, liquid-glass §2 "stays opaque") | `#0000004d` [P] | `#ffffffb3` [P] |
 | `on-danger` | text on a danger fill | `#1a0306` [P] (6.2:1 on `#ff5c6c`, computed WCAG) | `#ffffff` [P] (5.0:1 on `#d32f3f`; `on-accent` would give 3.7:1) |
+| `thumb` | the fill of the raised segmented thumb, over the `track` fill (review gap R1: a lite tint alone is white on white in Liquid Light) | `#ffffff29` [P] | `#ffffffe6` [P] |
 
 **Resolver (`crates/nuk/src/theme/resolve.rs`): the Phase 3 effect of `SystemOverrides` and a quality ceiling.** Phase 2 stored the overrides without effect. Phase 3 adds:
 
@@ -326,7 +328,8 @@ What `PopupWindow` does differently from the reference, and the kit's answer:
 // root.slint
 export global KitWindow { in-out property <length> width; in-out property <length> height; }
 export global KitToast { /* section 5.9 */ }
-/// The app's window content goes inside. Fills the window, feeds KitWindow, owns Ctrl+Z → Undo.
+/// The app's window content goes inside. Fills the window, feeds KitWindow, owns Ctrl+Z → Undo, draws the tooltip
+/// bubble last (`TooltipLayer`, tooltip.slint) and takes it down on Escape.
 export component KitRoot inherits FocusScope {
     focus-on-tab-navigation: false;        // never a Tab stop; a click on empty space still takes the focus from a control
     width: 100%; height: 100%;
@@ -421,7 +424,7 @@ A `Flickable` with a themed overlay thumb (`scrollbar-thumb`, `scrollbar-thumb-h
 
 ### 4.9 Conventions every widget follows
 
-- **Names:** `enabled: bool` (default true), `out has-focus: bool`, `focus-id: string`, `label: string` = the accessible name (drawn only where the widget draws a label), `description: string` = accessible description (the reference's `aria-describedby` hint), `tooltip: string` (Slint `Tooltip`, S22; its `text` is styled text, so a plain string's conversion is [U]).
+- **Names:** `enabled: bool` (default true), `out has-focus: bool`, `focus-id: string`, `label: string` = the accessible name (drawn only where the widget draws a label), `description: string` = accessible description (the reference's `aria-describedby` hint), `tooltip: string` (Button, Switch, Slider; also read as the accessible description). **Tooltips (review gap R4, `tooltip.slint`):** a small solid bubble drawn by `KitRoot` (an in-window layer, last in its tree), not Slint's `Tooltip` element (hover-only, follows the pointer, styled text, a look from `std-widgets-impl`) and not a `PopupWindow` (it would take the focus out of the window on show, S3, and swallow the press that should reach the control, S5). A control holds a `TooltipSource` (invisible, fills the control) that shows the bubble 500 ms after the pointer rests (`hovered`) or after the keyboard focus lands (`focus-visible`), and takes it down on pointer-out, press, focus-out and Escape (`KitRoot`); after a press or Escape it stays down until the pointer has left and come back. The bubble is under the control (6 px gap), above it when there is no room below, held 8 px inside the window, up to 280 px wide then wrapping (`TooltipMath`). While a popup (Popover, Select, Menu, Dialog) is open the layer stays down (`KitTooltip.popups`: a popup draws above it), so a control inside a popup shows no tooltip; Select draws a disabled option's `reason` itself, inside its list, after the same delay. `Button.show-tooltip()` shows it from code (the gallery's picture; a quiet window cannot hover).
 - **Disabled:** content opacity 0.45, no hover, not focusable (`Focusable.enabled: false`), `accessible-enabled: false`.
 - **Pointer:** `mouse-cursor: pointer` on clickable parts.
 - **Shapes:** controls `size.control` (32) or `size.control-small` (28) high; capsule (`radius = height / 2`) when `radius.pill`, else `radius.control`; surfaces `radius.surface` (14); rows `size.row` (32), radius `radius.inner` (6).
@@ -469,6 +472,7 @@ export component ButtonSkin { in property <ButtonKind> kind; in property <bool> 
 |---|---|
 | Keyboard | Enter: `clicked` on press. Space: pressed look on press, `clicked` on release (Windows convention). With `toggle`: `checked = !checked` before `clicked`. |
 | Focus | Tab stop; outside ring, capsule |
+| Tooltip | `tooltip` is drawn as the bubble of 4.9 (500 ms hover or keyboard focus; hidden on pointer-out, press, Escape); `show-tooltip()` shows it from code; `out tooltip-shown` |
 | A11y | role `button`; label = `label` if set, else `text`; description = `tooltip`; with `toggle`: `accessible-checkable: true`, `accessible-checked: checked`; default action = click |
 | Material | standard: `GlassSurface { material: lite; lit: hovered or focus-visible or checked; elevated: false }`; primary: `tone: accent; raised: true` (text `on-accent`); danger: `tone: danger` (text `on-danger`); ghost: no surface, `fill-hover` on hover |
 | States | rest, hover (`fill-hover` over the surface; standard becomes lit), pressed (`fill-pressed`), checked (`accent-soft` fill, `accent` text: BM `.toggled`), focus-visible, disabled. Icon-only: square, icon 16 |
@@ -492,7 +496,8 @@ export component SwitchSkin { in property <bool> checked, hovered, focus-visible
 |---|---|
 | Keyboard | Space and Enter flip it (`checked = !checked`, then `toggled(checked)`) |
 | Focus | Tab stop; outside ring (capsule) |
-| A11y | role `switch`, `checkable: true`, `checked`, label, description; default action flips. No UIA Focus action on this role (S18, gap) |
+| Tooltip | `tooltip` is drawn as the bubble of 4.9 over the switch (not over its 6 px margin); `show-tooltip()`, `out tooltip-shown` |
+| A11y | role `switch`, `checkable: true`, `checked`, label, description (else the tooltip); default action flips. No UIA Focus action on this role (S18, gap) |
 | Look | 32×18 capsule (SC); knob 12 px, inset 3 px, slides 14 px. Off: track `track`, knob `dim`. On: track `accent-soft` with a 1 px inset `accent` ring, knob `accent`. Hover: 1 px inset `accent` ring. A 6 px invisible hit margin above and below (SC `::before`). Fills, not glass (liquid-glass §2) |
 | Motion | knob and colours over `motion.fast` |
 | Ref | SC `Switch.tsx` (role switch, label, Space/Enter, describedby), BM `.switch` |
@@ -526,8 +531,9 @@ export component Slider {
     in property <string> label;  in property <bool> show-label: false;          // WG/BM draw "Label   12 dB" above the track
     in property <string> value-text;   // default: value with 0/1/2 decimals from step (BM/WG toFixed rule) + " " + unit
     in property <string> unit;  in property <bool> show-value: true;
-    in property <string> description;  in property <bool> enabled: true;  in property <string> focus-id;
-    out property <bool> has-focus;
+    in property <string> value-sample;  // the widest value-text ("Centre"); the value box is as wide as it (see the Look row)
+    in property <string> description;  in property <string> tooltip;  in property <bool> enabled: true;  in property <string> focus-id;
+    out property <bool> has-focus;  out property <bool> tooltip-shown;  out property <length> value-box-width;
     callback changed(float);           // every move, as the reference onChange
     callback released(float);          // pointer up, and after each key step
 }
@@ -540,7 +546,8 @@ export component SliderSkin { in property <float> fraction; in property <bool> h
 | Pointer | press on the track jumps there and drags; double-click resets to `default-value` when `has-default` (BM, WG) |
 | Focus | Tab stop; outside ring around the thumb |
 | A11y | role `slider`; label; `accessible-value` = `value-text` (the reference's `aria-valuetext`); `value-minimum/maximum/step`; increment/decrement actions step; set-value parses a number. A string value loses UIA's numeric RangeValue [U, gap] |
-| Look | 4 px `track` with an `accent` fill up to the value; 14 px thumb (`text-on-glass` fill, 1 px `line-strong`); value text right-aligned 46 px column, tabular numbers (SC `.slider`) |
+| Look | 4 px `track` with an `accent` fill up to the value; 14 px thumb (`text-on-glass` fill, 1 px `line-strong`); value text right-aligned in a value box (SC `.slider`). **Tabular figures (review gap R5): Slint 1.19.1 has no font-feature setting**, so the box is as wide as the widest text the range can show (nines in as many places as the larger end needs, with the sign and the unit; at least 46 px with no label above; an app `value-sample` replaces the guess) and the text sits at its right edge: the layout does not move while the value changes. Digits of a proportional font still differ by a pixel or so inside the box [gap, documented; Segoe UI digits are close to equal] |
+| Tooltip | `tooltip` is drawn as the bubble of 4.9 over the track (not while dragging); `show-tooltip()`, `out tooltip-shown`; it is also the accessible description when `description` is empty |
 | Motion | none on value (follows input); thumb hover/pressed scale over `motion.fast` |
 | Ref | SC `Slider.tsx` (label, valuetext, describedby), WG `Slider.tsx` (format, unit, double-click default, hint), BM `FilterCard.tsx` range |
 
@@ -569,7 +576,8 @@ export component SelectSkin { in property <string> text; in property <bool> plac
 | A11y | trigger: role `combobox`, label, `accessible-value` = current label (or placeholder), `expandable: true`, `expanded: open`, default and expand actions toggle. List: role `list`, label = `label`. Options: role `list-item`, `item-selectable: true`, `item-selected: value == option.value`, `item-index`, `item-count`, `enabled: !disabled`, description = `reason` |
 | Popover | `match-width: true`, `align: start`, min width 280 (BM `.pop-menu`), panel padding 4 |
 | Material | list: regular, elevated (rows are fills). Trigger: `field` fill + 1 px `line-strong`, radius `radius.control`; open: border `accent` |
-| States | trigger rest/hover/open/focus/disabled; row active (`fill-hover`), selected (label `accent`, check icon), disabled (opacity 0.4 + tooltip), empty list ("Nothing to choose from.") |
+| States | trigger rest/hover/open/focus/disabled; row active (`fill-hover`), selected (label `accent`, check icon), disabled (opacity 0.4 + the reason as a tooltip bubble), empty list ("Nothing to choose from.") |
+| Reason tooltip | the pointer on a disabled option with a `reason` shows the reason in the bubble of 4.9 after 500 ms, inside the list (under the row, over it near the bottom; in a list that scrolls the viewport may cut it); a move to another row, leaving, a press and closing the list take it down. Disabled options cannot take the focus, so there is no keyboard path (the reason stays the accessible description). `out reason-tip` |
 | Motion | chevron rotates 180° over `motion.fast`; popover fade (4.5) |
 | Ref | BM/BC `Select.tsx` (keys, enabled stepping, pick only on change, scroll into view, empty text, check mark), BC `title` reason |
 
@@ -622,8 +630,9 @@ export global KitToast {
     callback dismiss();  callback undo();  callback hold(bool);
 }
 // toast.slint
-export component Toast {                   // the app places it where the toast floats (BM: bottom centre above the footer; SC/BC: footer left)
-    in property <length> max-width: 560px;
+export component Toast {                   // bare: bottom centre of the window, `bottom-gap` up; the app may set x and y (SC/BC: footer left)
+    in property <length> limit-width: 560px;   // not the builtin `max-width`: width + max-width on a root fails to compile without x/y (review gap R3)
+    in property <length> bottom-gap: 48px;
 }
 ```
 
@@ -658,7 +667,7 @@ pub trait ToastActions { fn dismiss(&self); fn undo(&self); fn hold(&self, on: b
 | Look | message up to 3 lines (SC clamp) then elided, Undo (`undo` icon + "Undo", `accent` text, ghost), Dismiss (ghost, `close` icon); padding 8/8/8/16; max width 560 (BM) |
 | Material | regular, elevated, radius `radius.surface` |
 | Motion | in: opacity 0 → 1 and y +8 → 0 over `motion.normal`, ease-out (BM/SC `toast-in` 0.18 s); out: instant |
-| Placement | an in-window element (not a popup: it must neither take focus nor block clicks), last in the window tree so it draws on top |
+| Placement | an in-window element (not a popup: it must neither take focus nor block clicks), last in the window tree so it draws on top. A bare `Toast { }` places itself at the bottom centre of the window (`KitWindow`, `bottom-gap` 48 px above the bottom edge; a root cannot read its `parent`, so the default is right when the Toast is a child of `KitRoot` or of an element that fills the window); `x` and `y` on the instance place it elsewhere (review gap R3, check TO9) |
 | Ref | BM/BC/SC `Toast.tsx`, BM `.toast`, SC `.toast` |
 
 ### 5.10 Card, collapsible (`card.slint`, WP4)
@@ -761,8 +770,10 @@ export component Meter {
     in property <float> warn-at: 2;  in property <float> danger-at: 2;   // fractions; > 1 = never
     in property <color> normal-color: Theme.t.accent;  in property <color> warn-color: Theme.t.warn;  in property <color> danger-color: Theme.t.danger;
     in property <string> label;  in property <string> value-text;      // "In", "−12 dB"
+    in property <string> value-sample;                                  // the widest value-text ("-60.0 dB"); the value column is at least this wide (R5)
+    out property <length> value-box-width;
 }
-export component MeterScale { in property <[MeterTick]> ticks; }      // the tick row under meters (BM: 13 ticks, −60..0)
+export component MeterScale { in property <[MeterTick]> ticks;  in property <string> value-sample; }      // the tick row under meters (BM: 13 ticks, −60..0)
 export component ProgressBar {
     in property <float> value;  in property <bool> indeterminate;  in property <string> label;  in property <length> bar-height: 4px;
 }
@@ -772,7 +783,7 @@ export component ProgressBar {
 |---|---|
 | Keyboard, focus | none (display only) |
 | A11y | Meter: role `progress-indicator`, label, `accessible-value` = value-text, min 0, max 1 (no live region: it updates at 30 Hz). ProgressBar: role `progress-indicator`, label, value as a percentage, none when indeterminate. MeterScale: `none` |
-| Look | Meter grid `28px | 1fr | 52px` (BM `.meter`): label, track (`track`, 6 px), lit part `normal-color` clipped to `value`, a 3 px peak marker in the zone colour of `peak`, value text right-aligned tabular. ProgressBar: 4 px (`.big` 8 px), radius 2, `accent` fill; indeterminate: a 30 % segment sliding 0 → 70 % and back over 1100 ms ease-in-out, repeating only while visible |
+| Look | Meter grid `28px | 1fr | 52px` (BM `.meter`): label, track (`track`, 6 px), lit part `normal-color` clipped to `value`, a 3 px peak marker in the zone colour of `peak`, value text right-aligned. **No tabular figures (review gap R5): Slint has no font-feature setting.** The value column is fixed (`value-width`, 52 px) and at least as wide as `value-sample` when the app gives one (the widest text `value-text` takes; give the MeterScale the same), and the text sits at its right edge, so the track does not move with the value. ProgressBar: 4 px (`.big` 8 px), radius 2, `accent` fill; indeterminate: a 30 % segment sliding 0 → 70 % and back over 1100 ms ease-in-out, repeating only while visible |
 | Material | none (meters and plots stay flat, liquid-glass §2) |
 | Motion | value changes are not animated (the app drives them); determinate width eases over 200 ms linear (BM `.progress`) |
 | App colours | Better-Mic passes `AppTheme.t.meter-green/amber/red` and its −20 / −9 dB zones as fractions |
@@ -824,7 +835,7 @@ export component SegmentedSkin { in property <[SegmentItem]> items; in property 
 | Pointer | click a choosable, unchecked segment selects it |
 | Focus | inset ring on the checked segment |
 | A11y | group: role `radio-group`, label, description. Segments: role `radio-button`, `checkable: true`, `checked`, `enabled: !state-only && enabled`, description = tooltip. No UIA Focus action on radio buttons (S18, gap) |
-| Look | track: lite capsule, padding 2, gap 2 (SC); segments height 24, padding 0/10, `font.small`+1 (12 px, SC); checked: thumb `GlassSurface { material: lite; raised: true }` under the label, label `accent` weight semibold; hover label `text` |
+| Look | track: lite capsule, padding 2, gap 2 (SC); segments height 24, padding 0/10, `font.small`+1 (12 px, SC); checked: thumb `GlassSurface { material: lite; raised: true }` under the label, label `accent` weight semibold; hover label `text`. **Review gap R1:** a lite tint alone is white on white in Liquid Light, so the track also carries a `track` fill over its glass, and the thumb a `thumb` fill and a 1 px `dim` outline. The outline is what is measured: `dim` against the track is at least 3:1 in both themes (WCAG 1.4.11; unit test `segmented_thumb_outline_reads_on_the_track`), because a white thumb on a light track is only about 1.2:1 by fill |
 | Motion | the thumb slides to the checked segment over `motion.normal`, ease-out |
 | Ref | SC `Segmented.tsx` (radiogroup, arrows, state-only), WG `Segmented.tsx` |
 
@@ -1041,7 +1052,7 @@ Each widget page shows, top to bottom: a header; a **state matrix** drawn with t
 | Page | Demo states (`demo <page> <state>`) |
 |---|---|
 | icon | `default` (all 38 at 16 and 12 px, in `text`, `dim`, `accent`) |
-| button | `default` |
+| button | `default`, `tooltip` (the bubble of the live "Rescan" button, shown from code; `demo-cmd button tooltip <show\|hide>`) |
 | switch, toggle-row, slider, meter, text-field, segmented | `default`, `disabled` (meter: `default`, `peaks` with peaks in each zone, `progress`) |
 | select | `default`, `open` (list open, option 2 active, one disabled), `open-long` (capped, scrolled), `empty` |
 | popover | `default`, `open-start`, `open-end`, `open-flip` (anchor near the bottom) |
@@ -1089,7 +1100,7 @@ Harness as Phase 2 (`init_no_event_loop`, `PASS`/`FAIL`/`SKIP` lines, exit 1 on 
 | button (WP1) | B1 `mock_single_click` → `clicked` once. B2 Enter → clicked on press; Space → clicked on release. B3 disabled: no callback, not reached by Tab, `accessible-enabled` false. B4 role button, label from text, label override, default action. B5 toggle flips `checked`, `accessible-checked`. |
 | popover (WP1) | PO1 `toggle()` opens; `open` true; panel found by label (popup children, S11). PO2 Escape closes; the anchor Button has focus again. PO3 a click outside closes. PO4 placement: panel y = anchor bottom + 6; `align: end` right edges equal; `flip` with the anchor near the bottom opens upward; `room` = max(120, below). PO5 a `KitWindow.height` change closes. PO6 Tab from the last control inside lands on the first. PO7 `@children` inside the popup render (S12). |
 | switch, toggle-row (WP2) | SW1 Space, Enter, click, default action flip; `toggled` value. SW2 role switch, checkable, checked, label. TR1 a click on the row text flips; TR2 label and description on the switch. |
-| slider (WP2) | SL1 arrows ±step, PageUp/Down ±10 %, Home/End; clamp; snap. SL2 `mock_drag` on the thumb changes the value; `released`. SL3 double-click resets when `has-default`. SL4 value text, min/max/step, increment/decrement/set-value actions. |
+| slider (WP2) | SL1 arrows ±step, PageUp/Down ±10 %, Home/End; clamp; snap. SL2 `mock_drag` on the thumb changes the value; `released`. SL3 double-click resets when `has-default`. SL4 value text, min/max/step, increment/decrement/set-value actions. SL5 the value box keeps its width while the value changes (R5). |
 | meter (WP2) | ME1 role progress-indicator, value text; peak colour per zone (probe exposes the marker colour). ME2 ProgressBar indeterminate has no value. |
 | text-field (WP2) | TF1 typed characters (dispatched key events) → `text`, `edited`. TF2 Enter → `accepted`. TF3 Escape with `clear-on-escape` clears and is accepted; without, it bubbles to a probe `FocusScope`. TF4 role text-input, placeholder, description = error. TF5 `KitFocus.text-editing` follows focus. |
 | segmented (WP2) | SG1 Right/Left wrap and skip `state-only`; `selected`. SG2 only the checked segment is a Tab stop. SG3 roles radio-group/radio-button, checked. |
@@ -1097,7 +1108,8 @@ Harness as Phase 2 (`init_no_event_loop`, `PASS`/`FAIL`/`SKIP` lines, exit 1 on 
 | menu (WP3) | MN1 opened by keyboard focuses item 0. MN2 Down/Up wrap, skip separator/heading/disabled. MN3 Enter → `activated(id)` and closed; anchor focused. MN4 Escape. MN5 roles: list, button items with index/count. |
 | dialog (WP3) | DI1 `show()` → Cancel focused. DI2 Tab cycles inside. DI3 Escape → closes and `cancelled`; with `busy`, nothing. DI4 scrim click → closes and `cancelled`. DI5 primary → `accepted`, stays open. DI6 focus back on the opener after close. DI7 groupbox with label and description. DI8 Escape and Cancel close and fire `cancelled` once, OK fires `accepted` and stays open until `close()`, busy blocks Escape and Cancel. |
 | drawer (WP3) | DR1 `auto` mode flips with `KitWindow.width` across 980. DR2 docked Escape closes, `opener-focus-id` focused. DR3 overlay: scrim click closes. DR4 overlay: Tab from Done lands on Close; Shift+Tab from Close lands on Done. DR5 `reserved-width` 460 docked, 0 overlay. DR6 roles. |
-| toast (WP4) | TO1 `duration_for` (Rust unit test). TO2 `show` → `KitToast.open`; `advance(4000 + 40n − 1)` still open, `+1` closed. TO3 hold stops; release restarts in full. TO4 a new `show` replaces and restarts. TO5 Undo button → undo runs once; Ctrl+Z through `KitRoot` runs it; not while `text-editing`. TO6 undo stays valid after dismiss, cleared by the next `show`. TO7 live region polite on the message. |
+| toast (WP4) | TO1 `duration_for` (Rust unit test). TO2 `show` → `KitToast.open`; `advance(4000 + 40n − 1)` still open, `+1` closed. TO3 hold stops; release restarts in full. TO4 a new `show` replaces and restarts. TO5 Undo button → undo runs once; Ctrl+Z through `KitRoot` runs it; not while `text-editing`. TO6 undo stays valid after dismiss, cleared by the next `show`. TO7 live region polite on the message. TO8 Dismiss by a click hides it and the next toast times out. TO9 a bare `Toast { }` compiles and sits at the bottom centre (R3). |
+| tooltip (review gap R4) | TT1 a Button's tooltip shows 500 ms after the pointer rests (mock time: not at 499) and its text equals the property. TT2 pointer-out hides it; leaving before the delay shows nothing. TT3 a press hides it, the click still arrives, no bubble until the pointer has left and come back. TT4 Escape (through KitRoot) hides it, same hold-off. TT5 keyboard focus shows it after the delay; the focus moving on or Escape hides it. TT6 Switch and Slider show theirs, an empty tooltip shows nothing, the accessible description stays. TT7 placement: 6 px under the control, above near the bottom, inside the window, wrapped at 280 px. TT8 Select: a disabled option's reason shows after the delay and goes with the pointer or a press. |
 | card (WP4) | CA1 header click/Enter/Space toggles `expanded`, `toggled`. CA2 locked: no toggle, `enabled` false. CA3 folded body not reachable by Tab. CA4 switch and actions callbacks. CA5 expandable/expanded roles. |
 | banner (WP4) | BA1 action and dismiss callbacks. BA2 error → assertive live region; others polite. |
 | tabs (WP5) | TA1 Right/Left wrap, Home/End; `changed`; focus follows. TA2 only the current tab is a Tab stop. TA3 roles and item selected/index/count; TabPanel role. |

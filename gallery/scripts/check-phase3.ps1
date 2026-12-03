@@ -220,7 +220,7 @@ try {
 # ---- 4. every row of section 8.3 has its pictures -----------------------------------------------------------------------
 "==== pictures of section 8.3 ===="
 $rows83 = [ordered]@{
-    "icon" = @("default"); "button" = @("default")
+    "icon" = @("default"); "button" = @("default", "tooltip")
     "switch" = @("default", "disabled"); "toggle-row" = @("default", "disabled"); "slider" = @("default", "disabled")
     "meter" = @("default", "peaks", "progress"); "text-field" = @("default", "disabled"); "segmented" = @("default", "disabled")
     "select" = @("default", "open", "open-long", "empty")

@@ -3,7 +3,7 @@
 use super::{Check, Entry, advance, chord, ensure, find, key, settle};
 use i_slint_backend_testing as testing;
 use nuk::toast::{ToastQueue, ToastView};
-use nuk_tests::ui::{KitFocus, KitToast, ToastProbe};
+use nuk_tests::ui::{KitFocus, KitToast, ToastBareProbe, ToastProbe};
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition};
 use std::cell::Cell;
@@ -19,7 +19,22 @@ pub fn checks() -> Vec<Entry> {
         ("TO6", "the undo outlives the toast; the next show clears it", to6_undo_lifetime),
         ("TO7", "the message is a polite live region; Undo and Dismiss are buttons", to7_a11y),
         ("TO8", "Dismiss by a click hides it, and the next toast still times out", to8_dismiss),
+        ("TO9", "a bare `Toast { }` compiles and sits at the bottom centre of the window", to9_bare),
     ]
+}
+
+/// TO9 (review gap R3): `Toast { }` with no `x`, `y` or width used to fail to compile ("Cannot specify both 'width' and
+/// 'max-width'"). The probe is one; it floats at the bottom centre, 48 px above the bottom edge.
+fn to9_bare() -> Check {
+    let ui = ToastBareProbe::new().map_err(|e| e.to_string())?;
+    ui.show().map_err(|e| e.to_string())?;
+    settle();
+    let size = ui.window().size();
+    let (ww, wh) = (size.width as f32, size.height as f32);
+    let (x, y, w, h) = (ui.get_toast_x(), ui.get_toast_y(), ui.get_toast_width(), ui.get_toast_height());
+    ensure(w > 0.0 && h > 0.0 && w <= 560.0, || format!("size {w} x {h}"))?;
+    ensure((x - (ww - w) / 2.0).abs() < 1.0, || format!("x {x}, expected {} (window {ww})", (ww - w) / 2.0))?;
+    ensure((y - (wh - h - 48.0)).abs() < 1.0, || format!("y {y}, expected {} (window {wh})", wh - h - 48.0))
 }
 
 /// The probe window with a queue attached: what `toast_glue!` writes, spelled out (a trait impl for the generated

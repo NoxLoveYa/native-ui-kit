@@ -18,6 +18,7 @@ export component SelectProbe inherits Window {
     out property <bool> trigger-ring: sel.focus-visible;
     out property <bool> after-focus: after.has-focus;
     out property <bool> empty-open: empty.open;
+    out property <string> reason-tip: sel.reason-tip;
     private property <[SelectOption]> opts: [
         { value: "a", label: "Alpha" },
         { value: "b", label: "Bravo", disabled: true, reason: "Not available now" },

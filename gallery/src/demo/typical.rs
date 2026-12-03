@@ -2,19 +2,17 @@
 //! `nuk::reorder::move_in`) and decides what floats over the page: the toast of the demo state, the "Moved ..." and
 //! "Added ..." toasts, and the "Removed ..." toast with an Undo that puts the filter back.
 //!
-//! The toast itself is the Toast page's queue (`demo/toast.rs`, attached to every window), reached through its
-//! `demo-cmd`. Its Undo only reports a `toast`/`undone` event, so the page watches the events for it while an undo is
-//! pending (a timer that runs only then). Events: `moved:<from>><to>`, `added:<kind>`, `removed:<kind>`, `undone:<kind>`.
+//! The toast itself is the Toast page's queue (`demo/toast.rs`, attached to every window): plain toasts go through its
+//! `demo-cmd`, the "Removed ..." toast through `toast::show_with_undo`, whose closure puts the filter back.
+//! Events: `moved:<from>><to>`, `added:<kind>`, `removed:<kind>`, `undone:<kind>`.
 //! Commands: `demo-cmd typical rows | move <from> <to> | remove <index> | add <gate|limiter|gain> | collapse | expand |
 //! toast | undo | settings | advanced`.
 
 use crate::app::App;
 use crate::ui::{ChainRow, DemoTypical, Gallery, GalleryWindow};
 use serde_json::{Value, json};
-use slint::{ComponentHandle, Model, ModelRc, Timer, TimerMode, VecModel};
-use std::cell::RefCell;
+use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use std::rc::Rc;
-use std::time::Duration;
 
 /// The chain the page starts with.
 const START: [&str; 3] = ["denoise", "gate", "limiter"];
@@ -33,60 +31,6 @@ fn filter(kind: &str) -> Option<ChainRow> {
 
 fn initial() -> Vec<ChainRow> {
     START.iter().filter_map(|k| filter(k)).collect()
-}
-
-/// A removed filter waiting for its Undo.
-struct Pending {
-    model: Rc<VecModel<ChainRow>>,
-    index: usize,
-    row: ChainRow,
-    /// The toast text the Undo belongs to, and how many `toast`/`undone` events it had when the toast was shown.
-    text: String,
-    seen: usize,
-    /// Polls left before the undo is given up (the toast is gone after about 5 s).
-    left: u32,
-}
-
-thread_local! {
-    static PENDING: RefCell<Option<Pending>> = const { RefCell::new(None) };
-    static POLL: Timer = Timer::default();
-}
-
-fn undone_count(app: &App, text: &str) -> usize {
-    app.take_events(false).iter().filter(|e| e.page == "toast" && e.name == "undone" && e.value == text).count()
-}
-
-/// Watch for the Undo of the toast just shown (100 ms; stops itself).
-fn watch(app: &Rc<App>) {
-    let app = Rc::downgrade(app);
-    POLL.with(|t| {
-        t.start(TimerMode::Repeated, Duration::from_millis(100), move || {
-            let Some(app) = app.upgrade() else { return };
-            let done = PENDING.with(|p| {
-                let mut slot = p.borrow_mut();
-                let Some(pending) = slot.as_mut() else { return true };
-                let now = undone_count(&app, &pending.text);
-                if now > pending.seen {
-                    let pending = slot.take().expect("checked above");
-                    let at = pending.index.min(pending.model.row_count());
-                    let kind = pending.row.kind.to_string();
-                    pending.model.insert(at, pending.row);
-                    app.demo_event("typical", "undone", &kind);
-                    return true;
-                }
-                pending.seen = now; // events cleared by a script: count again
-                pending.left = pending.left.saturating_sub(1);
-                if pending.left == 0 {
-                    slot.take();
-                    return true;
-                }
-                false
-            });
-            if done {
-                POLL.with(Timer::stop);
-            }
-        });
-    });
 }
 
 /// The toast, through the Toast page's `demo-cmd` (its queue is attached to every window).
@@ -149,10 +93,16 @@ pub(crate) fn wire(app: &Rc<App>, ui: &GalleryWindow) {
             let row = model.remove(i);
             let text = format!("Removed {} from the chain", row.title);
             app.demo_event("typical", "removed", &row.kind);
-            let seen = undone_count(&app, &text);
-            PENDING.with(|p| *p.borrow_mut() = Some(Pending { model: model.clone(), index: i, row, text: text.clone(), seen, left: 100 }));
-            toast(&app, &["show-undo", &text]);
-            watch(&app);
+            // The Undo puts the row back at its place (or at the end, if the chain got shorter).
+            let (model, weak) = (model.clone(), Rc::downgrade(&app));
+            super::toast::show_with_undo(&app, &text, move || {
+                let kind = row.kind.to_string();
+                model.insert(i.min(model.row_count()), row);
+                if let Some(app) = weak.upgrade() {
+                    app.demo_event("typical", "undone", &kind);
+                }
+            });
+            app.demo_event("toast", "shown", &text);
         }
     });
     // Only the main window asks for the toast of a demo state (the compare window shows the same one).

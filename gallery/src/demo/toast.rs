@@ -51,20 +51,27 @@ fn apply(app: &Rc<App>, state: &str) {
 }
 
 fn show(app: &Rc<App>, text: &str, undo: bool, what: &str) {
-    QUEUE.with(|q| {
-        if undo {
-            let app = Rc::downgrade(app);
-            let text = text.to_string();
-            q.show_with_undo(text.clone(), move || {
-                if let Some(app) = app.upgrade() {
-                    app.demo_event("toast", "undone", &text);
-                }
-            });
-        } else {
-            q.show(text);
-        }
-    });
+    if undo {
+        show_with_undo(app, text, || {});
+    } else {
+        QUEUE.with(|q| q.show(text));
+    }
     app.demo_event("toast", "shown", what);
+}
+
+/// Show a toast with an Undo that runs `undo` (once, on the UI thread) and then reports `undone:<text>`. For pages that
+/// own the thing to restore (the Typical page's chain); it does not report `shown`, the caller says what it showed.
+pub(crate) fn show_with_undo(app: &Rc<App>, text: &str, undo: impl FnOnce() + 'static) {
+    let weak = Rc::downgrade(app);
+    let said = text.to_string();
+    QUEUE.with(|q| {
+        q.show_with_undo(text, move || {
+            undo();
+            if let Some(app) = weak.upgrade() {
+                app.demo_event("toast", "undone", &said);
+            }
+        });
+    });
 }
 
 /// `demo-cmd toast show <text>`, `show-undo <text>`, `dismiss`, `undo`, `hold <on|off>`, `view`.
@@ -77,15 +84,7 @@ pub(crate) fn command(app: &Rc<App>, args: &[&str]) -> Result<Value, String> {
         }
         ["show-undo", text @ ..] if !text.is_empty() => {
             let text = text.join(" ");
-            let weak = Rc::downgrade(app);
-            let said = text.clone();
-            QUEUE.with(|q| {
-                q.show_with_undo(text.clone(), move || {
-                    if let Some(app) = weak.upgrade() {
-                        app.demo_event("toast", "undone", &said);
-                    }
-                });
-            });
+            show_with_undo(app, &text, || {});
             app.demo_event("toast", "shown", &text);
             Ok(view())
         }

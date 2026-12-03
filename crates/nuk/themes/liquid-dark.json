@@ -11,7 +11,7 @@
     "danger": "#ff5c6c", "warn": "#ffb84d", "focus": "#2ee6d6",
     "fill-hover": "#ffffff0f", "fill-pressed": "#ffffff1a",
     "scrollbar-thumb": "#ffffff1f", "scrollbar-thumb-hover": "#ffffff38",
-    "track": "#ffffff1f", "field": "#0000004d", "on-danger": "#1a0306",
+    "track": "#ffffff1f", "field": "#0000004d", "on-danger": "#1a0306", "thumb": "#ffffff29",
     "radius": { "control": 10, "surface": 14, "inner": 6, "pill": true },
     "space": { "xxs": 2, "xs": 4, "s": 8, "m": 12, "l": 16, "xl": 20, "xxl": 28 },
     "size": { "control": 32, "control-small": 28, "row": 32, "titlebar": 44, "caption-button": 46, "icon": 16, "icon-small": 12 },

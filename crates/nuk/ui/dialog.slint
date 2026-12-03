@@ -16,6 +16,7 @@ import { Theme } from "tokens.slint";
 import { GlassScrim, GlassSurface, Material } from "glass.slint";
 import { Focusable } from "focus.slint";
 import { Button, ButtonKind } from "button.slint";
+import { KitTooltip } from "tooltip.slint";
 
 export enum DialogFocus { cancel, primary }
 
@@ -58,6 +59,8 @@ export component Dialog inherits Rectangle {
     private property <bool> shown;
 
     changed open => {
+        // A popup draws above the tooltip layer, so the layer stays down while one is open (tooltip.slint).
+        KitTooltip.popup-changed(root.open);
         if (root.open) {
             root.opened();
         } else {

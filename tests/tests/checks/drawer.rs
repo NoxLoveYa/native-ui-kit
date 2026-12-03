@@ -102,7 +102,9 @@ fn dr4_trap() -> Check {
     open(&ui)?;
     ensure(ui.get_is_overlay() && ui.get_close_focus(), || "overlay, the close button has the focus".into())?;
     press(&ui, Key::Tab);
-    ensure(ui.get_body_focus(), || "Tab from Close did not reach the body button".into())?;
+    ensure(ui.get_body_focus(), || {
+        format!("Tab from Close did not reach the body button (close {} done {} opener {})", ui.get_close_focus(), ui.get_done_focus(), ui.get_opener_focus())
+    })?;
     press(&ui, Key::Tab);
     ensure(ui.get_done_focus(), || "Tab from the body button did not reach Done".into())?;
     press(&ui, Key::Tab);

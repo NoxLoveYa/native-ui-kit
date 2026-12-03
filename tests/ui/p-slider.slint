@@ -1,4 +1,4 @@
-// Probe of the slider checks (SL1 to SL4): a slider with a unit and a default (-20..20 dB), one with a fractional
+// Probe of the slider checks (SL1 to SL5): a slider with a unit and a default (-20..20 dB), one with a fractional
 // step and its own value text, and a disabled one.
 import { Slider } from "@nuk/slider.slint";
 
@@ -13,6 +13,9 @@ export component SliderProbe inherits Window {
     in-out property <float> last-released;
     out property <bool> gain-focus: gain-slider.has-focus;
     out property <bool> gain-visible: gain-slider.focus-visible;
+    // SL5: the width of the value box, which must not follow the value.
+    out property <length> gain-box: gain-slider.value-box-width;
+    out property <length> mix-box: mix-slider.value-box-width;
     public function focus-gain() {
         gain-slider.focus();
     }
@@ -40,7 +43,7 @@ export component SliderProbe inherits Window {
                 root.last-released = v;
             }
         }
-        Slider {
+        mix-slider := Slider {
             label: "Mix";
             show-label: true;
             minimum: 0;

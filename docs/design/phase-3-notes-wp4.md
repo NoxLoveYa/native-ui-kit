@@ -20,7 +20,7 @@ Not mine, seen in the same runs (reported to the orchestrator):
 
 ## Deviations and decisions
 
-1. **`Toast.max-width` is the builtin property**, not a declared one: a component cannot declare `max-width` ("Cannot override property"). `Toast` sets `max-width: 560px` on its root; an instance overrides it (`Toast { max-width: 480px; }`). Same trap as `ScrollArea.max-height` in the WP1 notes.
+1. **`Toast.max-width` is the builtin property**, not a declared one: a component cannot declare `max-width` ("Cannot override property"). `Toast` sets `max-width: 560px` on its root; an instance overrides it (`Toast { max-width: 480px; }`). Same trap as `ScrollArea.max-height` in the WP1 notes. *Changed by the review follow-up (R3): that root set `width` and `max-width` and a bare `Toast { }` (no `x`/`y`) did not compile. The root now sets `width: min(limit-width, ...)` with its own `limit-width` (the names `max-width` and `maximum-width` are both builtin), and places itself at the bottom centre of the window (`bottom-gap`) unless the instance sets `x`/`y`.*
 2. **`ToastQueue::attach_with(set, wire)` (new, additive).** `attach<T>` is built on it. The check crate cannot implement `ToastTarget` for the generated `ToastProbe` (orphan rule), so the checks write the glue out through `attach_with`; the real `toast_glue!` is exercised by `ProbeWindow` (compile) and by the gallery (`attach` on both windows).
 3. **Undo button = ghost `Button` with `checked: true`.** `ButtonSkin` draws accent text for `checked` on a ghost button; `Button` has no accent-text kind. `toggle` stays false, so `accessible-checkable` is false (TO7 checks it). A later `ButtonKind` or `tint` property of WP1 would replace the trick.
 4. **`Card` draws its own header switch (`CardSwitch`, private, the 5.3 look).** A kit family does not import another family, and WP2 builds `Switch` in parallel. WP6 may swap in `Switch`. Its role, name, Space and Enter match the Switch contract.
@@ -78,7 +78,7 @@ FastPass (both themes): expected 0 failures on these three pages except the know
 
 ## What other packages and WP6 must know
 
-- **Placing the Toast:** put `Toast { x: …; y: …; }` last in the window's tree (inside `KitRoot`), and call `toast_glue!` and export `KitToast` from the app's main `.slint` (the gallery does both). The gallery's Toast lives in `w-toast.slint`, because `gallery.slint` is WP1's: the toast shows on the Toast page only. WP6's `typical.slint` places one of its own and may use `crate::demo::toast`'s queue pattern (a `thread_local!` queue attached to every window).
+- **Placing the Toast:** put `Toast { }` (bottom centre of the window) or `Toast { x: …; y: …; }` last in the window's tree (inside `KitRoot`; `limit-width` is the maximum width, not `max-width`), and call `toast_glue!` and export `KitToast` from the app's main `.slint` (the gallery does both). The gallery's Toast lives in `w-toast.slint`, because `gallery.slint` is WP1's: the toast shows on the Toast page only. WP6's `typical.slint` places one of its own and may use `crate::demo::toast`'s queue pattern (a `thread_local!` queue attached to every window).
 - **Text fields:** a `TextField` must set `KitFocus.text-editing` while it has the focus (TF5 does), or Ctrl+Z would run the toast's undo in a text field.
 - **Card:** for a switch, the header switch is `CardSwitch` (a local copy of the Switch look). Apps put heavy body content behind `if card.expanded:`.
 - **Focus order:** `Card` has one Tab stop for the header, then the switch, then each enabled action.

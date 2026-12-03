@@ -159,6 +159,7 @@ fn main() {
         checks::dialog::checks(),
         checks::drawer::checks(),
         checks::toast::checks(),
+        checks::tooltip::checks(),
         checks::card::checks(),
         checks::banner::checks(),
         checks::tabs::checks(),

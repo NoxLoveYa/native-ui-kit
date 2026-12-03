@@ -10,7 +10,8 @@
 // it LAST in the window's tree, so it draws on top and Undo and Dismiss come last in the Tab order. The toast does
 // not take the focus when it appears; Ctrl+Z (KitRoot) runs the Undo from anywhere except a text field.
 //
-//   Toast { x: (parent.width - self.width) / 2; y: parent.height - self.height - 48px; }
+//   Toast { }                                         // bottom centre of the window, `bottom-gap` (48 px) up
+//   Toast { x: 16px; y: parent.height - self.height - 16px; limit-width: 480px; }   // placed by the app
 //
 // The message is a text node and a polite live region (the references' `role=status`), so a screen reader says it
 // without the focus moving. Whether Narrator speaks it is an owner check (notes WP4).
@@ -21,7 +22,7 @@ import { Theme } from "tokens.slint";
 import { GlassSurface, Material } from "glass.slint";
 import { Button, ButtonKind } from "button.slint";
 import { Icons } from "icon.slint";
-import { KitToast } from "root.slint";
+import { KitToast, KitWindow } from "root.slint";
 
 export component Toast inherits Rectangle {
     // The pointer is over the toast, or the focus is on one of its buttons.
@@ -35,10 +36,18 @@ export component Toast inherits Rectangle {
     private property <int> seq: KitToast.seq;
 
     visible: KitToast.open;
-    // The most the toast grows to is the builtin `max-width` (Better-Mic's 560, set it on the instance to change it;
-    // a component cannot declare a property of that name); longer text wraps to 3 lines, then ends in an ellipsis.
-    max-width: 560px;
-    width: min(root.max-width, row.preferred-width);
+    // The most the toast grows to (Better-Mic's 560); longer text wraps to 3 lines, then ends in an ellipsis. Not the
+    // builtin `max-width`: a root with `width` and `max-width` fails to compile when it has no `x` / `y`
+    // ("Cannot specify both 'width' and 'max-width'", review gap R3).
+    in property <length> limit-width: 560px;
+    // Where it floats when the app does not place it (Better-Mic: bottom centre of the window, `bottom-gap` above
+    // its bottom edge). It reads `KitWindow`, so the default is right when the Toast is a child of KitRoot or of
+    // an element that fills the window (a root cannot read its `parent`). An app that wants another place sets
+    // `x` and `y` on the instance (Scuf-Switch and Better-Cam: the footer's left).
+    in property <length> bottom-gap: 48px;
+    x: (KitWindow.width - self.width) / 2;
+    y: KitWindow.height - self.height - root.bottom-gap;
+    width: min(root.limit-width, row.preferred-width);
     height: row.preferred-height;
 
     changed held => {

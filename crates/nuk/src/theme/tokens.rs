@@ -330,6 +330,7 @@ pub struct KitTokens {
     pub track: Rgba,
     pub field: Rgba,
     pub on_danger: Rgba,
+    pub thumb: Rgba,
     pub radius: Radius,
     pub space: Space,
     pub size: Size,
@@ -392,7 +393,7 @@ render_struct!(
         danger: slint::Color, warn: slint::Color, focus: slint::Color,
         fill_hover: slint::Color, fill_pressed: slint::Color,
         scrollbar_thumb: slint::Color, scrollbar_thumb_hover: slint::Color,
-        track: slint::Color, field: slint::Color, on_danger: slint::Color,
+        track: slint::Color, field: slint::Color, on_danger: slint::Color, thumb: slint::Color,
         radius: Radius, space: Space, size: Size, font: Font, motion: Motion,
         focus_ring: FocusRing, glass: SlintGlass,
     }

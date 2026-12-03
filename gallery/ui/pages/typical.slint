@@ -655,7 +655,7 @@ export component TypicalPage inherits Rectangle {
 
     // Last in the page tree: it draws on top and its buttons come last in the Tab order. Above the footer, bottom centre.
     Toast {
-        max-width: 520px;
+        limit-width: 520px;
         x: (parent.width - self.width) / 2;
         y: parent.height - self.height - 112px - Theme.t.space.s;
     }

@@ -5,6 +5,7 @@
 // accessibility. Values snap to `step` and clamp to `minimum`..`maximum`.
 import { Theme } from "tokens.slint";
 import { FocusRing, Focusable } from "focus.slint";
+import { TooltipSource } from "tooltip.slint";
 
 export component SliderSkin inherits Rectangle {
     // 0..1
@@ -70,16 +71,28 @@ export component Slider inherits Rectangle {
     in property <bool> show-label: false;
     // Empty: the value with 0, 1 or 2 decimals by `step` (the reference's toFixed rule), then a space and `unit`.
     in property <string> value-text;
+    // The widest text `value-text` can take ("Centre"). The value box is as wide as this (see `value-box-width`);
+    // without it the box follows the current `value-text`.
+    in property <string> value-sample;
     in property <string> unit;
     in property <bool> show-value: true;
     in property <string> description;
+    // The tooltip bubble over the track (tooltip.slint).
+    in property <string> tooltip;
     in property <bool> enabled: true;
     in property <string> focus-id;
     out property <bool> has-focus: fs.has-focus;
     out property <bool> focus-visible: fs.focus-visible;
     out property <bool> pressed: touch.pressed;
+    // The tooltip bubble is up.
+    out property <bool> tooltip-shown: tip.shown;
     // The text shown and spoken.
     out property <string> shown-text: root.value-text != "" ? root.value-text : root.formatted + (root.unit != "" ? " " + root.unit : "");
+    // The width of the value box. Slint's `Text` has no tabular-figures setting, so the box is as wide as the widest
+    // text the range can show (nines in as many places as the larger end needs, with the sign and the unit) and the
+    // text sits at its right edge: the layout does not move while the value changes (review gap R5). With an app
+    // `value-text`, give a `value-sample` (the widest text it takes); without one the box follows the current text.
+    out property <length> value-box-width: max(root.show-label ? 0px : 46px, widest.preferred-width);
     // Every move, as the reference's onChange.
     callback changed(float);
     // Pointer up, and after each key step that moved the value.
@@ -89,8 +102,17 @@ export component Slider inherits Rectangle {
     private property <string> formatted: root.value.to-fixed(root.decimals);
     private property <float> range: root.maximum - root.minimum;
     private property <float> fraction: root.range > 0 ? (root.value - root.minimum) / root.range : 0;
+    // Digits in the longer end of the range, and the nines that fill them: the widest number the range can show.
+    private property <int> int-digits: Math.ceil(Math.log(Math.max(Math.abs(root.minimum), Math.abs(root.maximum)) + 1, 10));
+    private property <string> unit-suffix: root.unit != "" ? " " + root.unit : "";
+    private property <string> widest-text: root.value-sample != "" ? root.value-sample : root.value-text != "" ? root.value-text :
+        (root.minimum < 0 ? "-" : "") + (Math.pow(10, Math.max(root.int-digits, 1)) - Math.pow(10, -root.decimals)).to-fixed(root.decimals) + root.unit-suffix;
 
     forward-focus: fs;
+    // Show the tooltip now (the gallery's picture of it).
+    public function show-tooltip() {
+        tip.show-now();
+    }
     preferred-height: col.preferred-height;
     min-height: col.min-height;
     opacity: root.enabled ? 1 : 0.45;
@@ -145,6 +167,7 @@ export component Slider inherits Rectangle {
                 color: Theme.t.text;
                 font-size: Theme.t.font.body;
                 horizontal-alignment: right;
+                width: root.value-box-width;
                 accessible-role: none;
             }
         }
@@ -167,12 +190,20 @@ export component Slider inherits Rectangle {
                     enabled: root.enabled;
                 }
 
+                tip := TooltipSource {
+                    text: root.tooltip;
+                    hovered: touch.has-hover && !touch.pressed && root.enabled;
+                    focus-visible: fs.focus-visible;
+                    pressed: touch.pressed;
+                    enabled: root.enabled;
+                }
+
                 fs := Focusable {
                     enabled: root.enabled;
                     focus-id: root.focus-id;
                     accessible-role: slider;
                     accessible-label: root.label;
-                    accessible-description: root.description;
+                    accessible-description: root.description != "" ? root.description : root.tooltip;
                     accessible-enabled: root.enabled;
                     accessible-value: root.shown-text;
                     accessible-value-minimum: root.minimum;
@@ -250,9 +281,17 @@ export component Slider inherits Rectangle {
                 font-size: Theme.t.font.body;
                 horizontal-alignment: right;
                 vertical-alignment: center;
-                width: 46px;
+                width: root.value-box-width;
                 accessible-role: none;
             }
         }
+    }
+
+    // Measures the widest value text (`value-box-width`); never drawn.
+    widest := Text {
+        text: root.widest-text;
+        font-size: Theme.t.font.body;
+        visible: false;
+        accessible-role: none;
     }
 }

@@ -134,6 +134,7 @@ export component SliderPage inherits Rectangle {
                         maximum: 50;
                         step: 5;
                         value-text: root.pan < 0 ? "Left" : (root.pan > 0 ? "Right" : "Centre");
+                        value-sample: "Centre";
                         value: root.pan;
                         enabled: root.live-enabled;
                         changed(v) => {
