@@ -18,7 +18,7 @@
 //!   in use. Windows are created inactive and hidden, placed on the first non-primary monitor (the primary's
 //!   bottom-right corner when there is only one), shown without activation as tool windows at the bottom of the
 //!   z-order. A second launch and the tray only write a log line; there is no tray icon; the file dialogs and the
-//!   "open folder" button are off. See `src/quiet.rs`.
+//!   "open folder" button are off. See `nuk_shell::quiet`.
 //!
 //! - `--control stdin` (only in a build with the cargo feature `test-control`, and only with the literal `--quiet` flag;
 //!   `NUK_QUIET=1` alone is not enough): the test channel. One command per line on stdin, one JSON result line per
@@ -40,7 +40,6 @@ mod demo;
 #[cfg(feature = "test-control")]
 mod measure;
 mod pages;
-mod quiet;
 mod shell;
 
 mod ui {
@@ -139,9 +138,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Instance::Primary(g) => g,
         Instance::Secondary => return Ok(()),
     };
-    let quiet = quiet::enabled(args.quiet);
+    let quiet = nuk_shell::quiet::enabled(args.quiet);
     let size = args.size.unwrap_or((880.0, 700.0));
-    quiet::platform(quiet, size).init()?;
+    nuk_shell::quiet::platform(quiet, size).init()?;
 
     let mut cfg = ThemeStoreConfig::new(&app_id)
         .new_file_policy(NewFilePolicy::Select)
@@ -259,7 +258,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     match args.control.as_deref() {
         #[cfg(feature = "test-control")]
-        Some("stdin") if args.quiet_flag => control::start(&app),
+        Some("stdin") if args.quiet_flag => control::start(&app, args.quiet_flag),
         Some(other) => app.log(
             "control-refused",
             json!({

@@ -2,6 +2,7 @@
 //!
 //! - [`theme`]: tokens, themes (JSON), [`theme::ThemeStore`].
 //! - [`platform`]: backend and renderer selection.
+//! - [`notices`]: [`notices::THIRD_PARTY`], the licence text of the bundled font and icons, to show in an About dialog.
 //! - [`glue!`]: connects a Slint window to the store.
 //! - [`focus`]: [`focus::FocusReturn`] gives the focus back to an opener; [`focus_glue!`] connects a window to it.
 //! - [`toast`]: the toast queue and [`toast_glue!`] (stub until the toast widget is built).
@@ -17,6 +18,7 @@
 
 pub mod color;
 pub mod focus;
+pub mod notices;
 pub mod platform;
 pub mod reorder;
 pub mod theme;

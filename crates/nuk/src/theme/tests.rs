@@ -1880,3 +1880,154 @@ fn the_quality_ceiling_reaches_every_window_and_is_announced() {
     assert_eq!(*n.borrow(), 1, "set_glass_quality re-applies at once");
 }
 
+
+// ---- The app's own built-in themes (`ThemeStoreConfig::builtin_theme`) ---------------------------------------------
+
+const BRAND_DARK: &str = r##"{ "name": "Brand Dark", "mode": "dark", "extends": "builtin:liquid-dark", "kit": { "accent": "#ff8a00", "focus": "#ff8a00" } }"##;
+const BRAND_LIGHT: &str = r##"{ "name": "Brand Light", "mode": "light", "extends": "builtin:liquid-light", "kit": { "accent": "#a04000" } }"##;
+
+fn brand() -> ThemeStoreConfig {
+    config().builtin_theme("brand-dark", BRAND_DARK).builtin_theme("brand-light", BRAND_LIGHT)
+}
+
+/// What `ThemeStore::new` says about a config that must be refused.
+fn builtin_error(cfg: ThemeStoreConfig) -> String {
+    match ThemeStore::new(cfg) {
+        Err(StoreError::Builtin { message, .. }) => message,
+        other => panic!("expected StoreError::Builtin, got {other:?}"),
+    }
+}
+
+/// B1: the app's themes are listed after the kit's, `Builtin`, clean, composed over the kit built-in they extend.
+#[test]
+fn b1_app_built_ins_are_listed_after_the_kit_s() {
+    let s = ThemeStore::new(brand()).unwrap();
+    let list = s.themes();
+    let ids: Vec<&str> = list.iter().map(|t| t.id.as_str()).collect();
+    assert_eq!(ids, ["builtin:liquid-dark", "builtin:liquid-light", "builtin:brand-dark", "builtin:brand-light"]);
+    assert!(list.iter().all(|t| t.status == ThemeStatus::Ok && t.origin == Origin::Builtin));
+    assert_eq!((list[2].name.as_str(), list[2].mode, list[3].name.as_str(), list[3].mode), ("Brand Dark", Mode::Dark, "Brand Light", Mode::Light));
+
+    let dark = ThemeStore::new(config()).unwrap().kit();
+    s.select(&ThemeId::builtin("brand-dark")).unwrap();
+    let k = s.kit();
+    assert_eq!((k.accent, k.focus), (rgba("#ff8a00"), rgba("#ff8a00")));
+    assert_eq!(k.surface, dark.surface, "the rest is the kit built-in's");
+    assert_eq!(k.radius.control, dark.radius.control);
+    s.select(&ThemeId::builtin("brand-light")).unwrap();
+    assert_eq!(s.kit().accent, rgba("#a04000"));
+    // The kit's own two are untouched, and still selectable.
+    s.select(&ThemeId::builtin("liquid-dark")).unwrap();
+    assert_eq!(s.kit(), dark);
+    assert!(s.diagnostics(&ThemeId::builtin("brand-dark")).is_empty());
+}
+
+/// An app built-in takes the app's defaults of the kit built-in it extends (`"dark"`, `"light"`), and a bad `app` key in
+/// its file is a warning, so a refused theme.
+#[test]
+fn app_built_ins_take_the_app_defaults_of_their_base() {
+    let defaults = r##"{ "hero": "#112233", "label": "x" }"##;
+    let cfg = || brand().app_defaults("dark", defaults).app_defaults("light", r##"{ "hero": "#ddeeff", "label": "y" }"##);
+    let s = ThemeStore::new(cfg()).unwrap();
+    s.select(&ThemeId::builtin("brand-dark")).unwrap();
+    assert_eq!(s.app_value()["label"], "x");
+    assert_eq!(s.app_value()["hero"]["red"], 0x11);
+    s.select(&ThemeId::builtin("brand-light")).unwrap();
+    assert_eq!(s.app_value()["label"], "y");
+
+    let own = r##"{ "name": "Own", "mode": "dark", "extends": "builtin:liquid-dark", "app": { "label": "own", "hero": "#010203" } }"##;
+    let s = ThemeStore::new(config().app_defaults("dark", defaults).builtin_theme("own", own)).unwrap();
+    s.select(&ThemeId::builtin("own")).unwrap();
+    assert_eq!((s.app_value()["label"].as_str(), s.app_value()["hero"]["red"].as_u64()), (Some("own"), Some(1)), "its own app section wins");
+
+    let typo = r##"{ "name": "Typo", "mode": "dark", "extends": "builtin:liquid-dark", "app": { "lable": "x" } }"##;
+    let message = builtin_error(config().app_defaults("dark", defaults).builtin_theme("typo", typo));
+    assert!(message.contains("lable"), "{message}");
+}
+
+/// B4: an app built-in that does not load without a single diagnostic is refused, with the reason.
+#[test]
+fn b4_a_bad_app_built_in_is_refused() {
+    let cases = [
+        ("a warning", r##"{ "name": "X", "mode": "dark", "extends": "builtin:liquid-dark", "kit": { "acent": "#ffffff" } }"##, "acent"),
+        ("a clamped value", r##"{ "name": "X", "mode": "dark", "extends": "builtin:liquid-dark", "kit": { "radius": { "control": 99 } } }"##, "radius"),
+        ("a bad colour", r##"{ "name": "X", "mode": "dark", "extends": "builtin:liquid-dark", "kit": { "accent": "red" } }"##, "accent"),
+        ("an unknown key", r##"{ "name": "X", "mode": "dark", "extends": "builtin:liquid-dark", "bogus": 1 }"##, "bogus"),
+        ("no extends", r##"{ "name": "X", "mode": "dark" }"##, "extends"),
+        ("an unknown base", r##"{ "name": "X", "mode": "dark", "extends": "builtin:nope" }"##, "builtin:nope"),
+        ("a user base", r##"{ "name": "X", "mode": "dark", "extends": "user:ocean" }"##, "user:ocean"),
+        ("an extends that is no id", r##"{ "name": "X", "mode": "dark", "extends": "a:b:c" }"##, "extends"),
+        ("no name", r##"{ "mode": "dark", "extends": "builtin:liquid-dark" }"##, "name"),
+        ("invalid JSON", r##"{ "name": "##, "JSON"),
+    ];
+    for (what, json, word) in cases {
+        let message = builtin_error(config().builtin_theme("x", json));
+        assert!(message.contains(word), "{what}: {message}");
+        let err = ThemeStore::new(config().builtin_theme("x", json)).unwrap_err();
+        assert!(matches!(&err, StoreError::Builtin { id, .. } if id.as_str() == "builtin:x"), "{what}: {err:?}");
+        assert!(err.to_string().contains("builtin:x"), "{err}");
+    }
+    // One theme extends the other: only a kit built-in is a base.
+    let first = r##"{ "name": "First", "mode": "dark", "extends": "builtin:liquid-dark" }"##;
+    let second = r##"{ "name": "Second", "mode": "dark", "extends": "builtin:first" }"##;
+    let message = builtin_error(config().builtin_theme("first", first).builtin_theme("second", second));
+    assert!(message.contains("not a kit built-in"), "{message}");
+    // A good one next to a bad one is still an error, and names the bad one.
+    let err = ThemeStore::new(config().builtin_theme("good", BRAND_DARK).builtin_theme("bad", r##"{ "name": "B" }"##)).unwrap_err();
+    assert!(matches!(err, StoreError::Builtin { id, .. } if id.as_str() == "builtin:bad"));
+}
+
+/// B5: a user theme may extend an app built-in.
+#[test]
+fn b5_a_user_theme_may_extend_an_app_built_in() {
+    let s = ThemeStore::new(brand()).unwrap();
+    let id = s.add_theme_json("mine", &theme("Mine", Some("builtin:brand-dark"), r#"{ "radius": { "control": 12 } }"#));
+    assert_eq!(status(&s, &id), ThemeStatus::Ok);
+    s.select(&id).unwrap();
+    let k = s.kit();
+    assert_eq!(k.accent, rgba("#ff8a00"), "the app theme's accent");
+    assert_eq!(k.radius.control, 12.0, "its own override");
+    assert_eq!(k.surface, ThemeStore::new(config()).unwrap().kit().surface, "and the kit's rest, two levels down");
+    // The chain is two deep: the editor's duplicate of it is still inside the limit.
+    assert_eq!(s.depth_of(&id), Some(2));
+    assert_eq!(s.depth_of(&ThemeId::builtin("brand-dark")), Some(1));
+    assert_eq!(s.depth_of(&ThemeId::builtin("liquid-dark")), Some(0));
+    // The app theme is the base the editor sees.
+    assert_eq!(s.base_view(&ThemeId::builtin("brand-dark")).unwrap().root, "liquid-dark");
+    // A user theme extends an app built-in that the app no longer ships: a broken base, not a crash.
+    let gone = ThemeStore::new(config()).unwrap();
+    let id = gone.add_theme_json("mine", &theme("Mine", Some("builtin:brand-dark"), "{}"));
+    assert_eq!(status(&gone, &id), ThemeStatus::Broken(1));
+}
+
+/// B6: `default_theme` may name an app built-in; one that nobody ships is still an error.
+#[test]
+fn b6_default_theme_may_name_an_app_built_in() {
+    let s = ThemeStore::new(brand().default_theme("builtin:brand-dark")).unwrap();
+    assert_eq!(s.selected().as_str(), "builtin:brand-dark");
+    assert_eq!(s.kit().accent, rgba("#ff8a00"));
+    let s = ThemeStore::new(brand().default_theme("builtin:BRAND-LIGHT")).unwrap();
+    assert_eq!(s.selected().as_str(), "builtin:brand-light", "the id is case-insensitive like the kit's");
+    match ThemeStore::new(brand().default_theme("builtin:brand-nope")) {
+        Err(StoreError::DefaultTheme { id, .. }) => assert_eq!(id, "builtin:brand-nope"),
+        other => panic!("{other:?}"),
+    }
+    // Without the app's themes the same id is refused.
+    assert!(matches!(ThemeStore::new(config().default_theme("builtin:brand-dark")), Err(StoreError::DefaultTheme { .. })));
+}
+
+/// B7: a stem that clashes with a kit built-in, with another app built-in, or that is not a stem, is refused.
+#[test]
+fn b7_a_bad_or_clashing_stem_is_refused() {
+    let ok = BRAND_DARK;
+    assert!(builtin_error(config().builtin_theme("liquid-dark", ok)).contains("kit built-in"));
+    assert!(builtin_error(config().builtin_theme("Liquid-Light", ok)).contains("not a theme stem"), "upper case is not a stem");
+    assert!(builtin_error(config().builtin_theme("brand", ok).builtin_theme("brand", ok)).contains("another app built-in"));
+    for bad in ["", "Brand", "brand dark", "brand_dark", "brand.dark", "user:brand", "ünï", &"a".repeat(49)] {
+        let message = builtin_error(config().builtin_theme(bad, ok));
+        assert!(message.contains("not a theme stem"), "{bad:?}: {message}");
+    }
+    for good in ["a", "brand-dark", "0-9", &"a".repeat(48)] {
+        ThemeStore::new(config().builtin_theme(good, ok)).unwrap_or_else(|e| panic!("{good:?}: {e}"));
+    }
+}

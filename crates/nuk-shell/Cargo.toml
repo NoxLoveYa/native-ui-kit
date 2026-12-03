@@ -28,6 +28,12 @@ single-instance = [
   "windows/Win32_System_Threading", "windows/Win32_UI_WindowsAndMessaging",
 ]
 dialogs = ["dep:rfd", "slint/raw-window-handle-06"]
+# Quiet mode for scripted runs on a machine in use: windows are created inactive, placed on the second monitor and shown
+# without activation (`nuk_shell::quiet`). The Win32 features it uses (Gdi, HiDpi, WindowsAndMessaging) come with `chrome`.
+quiet = ["chrome", "dep:serde_json"]
+# The stdin test channel (`nuk_shell::control`): built-in `shot`, `pixel` and `quit`, and the app's own commands. It can
+# write PNG files anywhere: an app puts it behind its own off-by-default feature and starts it only with `--quiet`.
+control = ["quiet", "dep:png", "windows/Win32_Storage_Xps"]
 
 [dependencies]
 nuk = { workspace = true, optional = true }      # only `chrome` (follow_theme); default-features = false: no renderer forced
@@ -35,6 +41,8 @@ slint = { workspace = true }
 windows = { workspace = true, optional = true }
 raw-window-handle = { workspace = true, optional = true }
 rfd = { workspace = true, optional = true }
+serde_json = { workspace = true, optional = true }   # only `quiet`: the log callback's payload
+png = { workspace = true, optional = true }          # only `control`: `shot` writes the picture of a window
 
 [dev-dependencies]
 # `CommandLineToArgvW`, which the autostart quoting test parses with.

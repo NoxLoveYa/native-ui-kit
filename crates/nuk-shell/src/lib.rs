@@ -1,4 +1,5 @@
-//! Windows platform services for `nuk` apps: window chrome, tray, autostart, single instance and dialogs.
+//! Windows platform services for `nuk` apps: window chrome, tray, autostart, single instance and dialogs, plus the
+//! focus-safe test hooks (quiet mode and the stdin control channel).
 //!
 //! Each service sits behind its own cargo feature, all off by default, so an app compiles only what it uses:
 //!
@@ -9,6 +10,12 @@
 //! | `autostart` | [`autostart`] | Start with Windows (`HKCU\...\Run`, like the Tauri autostart plugin) |
 //! | `single-instance` | [`single_instance`] | One instance per user; a second launch forwards its arguments |
 //! | `dialogs` | [`dialogs`] | File and message dialogs that are modal to a Slint window |
+//! | `quiet` | `quiet` | Quiet mode for scripted runs: inactive windows on the second monitor, shown without activation |
+//! | `control` | `control` | The stdin test channel: `shot`, `pixel`, `quit` and the app's own commands (needs `--quiet`) |
+//!
+//! `quiet` and `control` are test infrastructure: an app puts them behind its own off-by-default feature
+//! (`test-control = ["nuk-shell/quiet", "nuk-shell/control"]`) and never ships such a build. `control` implies `quiet`,
+//! and `quiet` implies `chrome`.
 //!
 //! [`window::bring_to_front`] is always there. This is the only kit crate with `unsafe` code, and every
 //! `unsafe` block carries a `// SAFETY:` comment.
@@ -32,8 +39,12 @@ pub mod __private {
 pub mod autostart;
 #[cfg(feature = "chrome")]
 pub mod chrome;
+#[cfg(feature = "control")]
+pub mod control;
 #[cfg(feature = "dialogs")]
 pub mod dialogs;
+#[cfg(feature = "quiet")]
+pub mod quiet;
 #[cfg(feature = "single-instance")]
 pub mod single_instance;
 #[cfg(feature = "tray")]

@@ -36,6 +36,11 @@ thread_local! {
 }
 
 fn build(files: &[(&str, String)], app: bool, persist: bool) -> Rig {
+    build_with(files, app, persist, |cfg| cfg)
+}
+
+/// [`build`], with a last say on the store's config (the app's own built-in themes, for one).
+fn build_with(files: &[(&str, String)], app: bool, persist: bool, tune: impl FnOnce(ThemeStoreConfig) -> ThemeStoreConfig) -> Rig {
     if !PLATFORM.with(|p| p.replace(true)) {
         testing::init_no_event_loop();
     }
@@ -55,7 +60,7 @@ fn build(files: &[(&str, String)], app: bool, persist: bool) -> Rig {
     if app {
         cfg = cfg.app_defaults("dark", MOCK_APP).app_defaults("light", MOCK_APP);
     }
-    let store = ThemeStore::new(cfg).unwrap();
+    let store = ThemeStore::new(tune(cfg)).unwrap();
     let window = Mock::new(app);
     store.attach_inner(None, window.clone()).unwrap();
     let log = Rc::new(RefCell::new(Vec::new()));
@@ -1033,6 +1038,52 @@ fn builtins_are_read_only() {
     assert_eq!(red(&r), 0x07);
     r.ed.close();
     assert_eq!(red(&r), 0x2e);
+}
+
+const BRAND: &str = r##"{ "name": "Brand Dark", "mode": "dark", "extends": "builtin:liquid-dark", "kit": { "accent": "#ffc83d" } }"##;
+
+/// B3: a theme the app ships (`ThemeStoreConfig::builtin_theme`) opens read-only like a kit built-in, as one complete
+/// theme (its own accent over what the kit built-in gives), and Duplicate writes `extends: builtin:<stem>`.
+#[test]
+fn b3_an_app_built_in_is_read_only_and_duplicates_as_an_extension() {
+    let r = build_with(&[], false, false, |c| c.builtin_theme("brand-dark", BRAND));
+    r.ed.open(&ThemeId::builtin("liquid-dark")).unwrap();
+    let (danger, radius) = (hex(&row(&r.ed, "kit.danger")), number(&row(&r.ed, "kit.radius.control")));
+
+    let brand = ThemeId::builtin("brand-dark");
+    r.ed.open(&brand).unwrap();
+    let s = r.ed.state();
+    assert!(!s.editable && !s.can_save && s.extends.is_none() && s.save_blocked.is_some(), "read-only: {s:?}");
+    assert!(s.open.is_some_and(|i| i.is_builtin()));
+    let accent = row(&r.ed, "kit.accent");
+    assert!(!accent.editable && !accent.overridden);
+    assert_eq!(hex(&accent), "#ffc83d", "its own value");
+    assert_eq!((hex(&row(&r.ed, "kit.danger")), number(&row(&r.ed, "kit.radius.control"))), (danger, radius), "the kit's, underneath");
+    assert_eq!(r.ed.set("kit.accent", colour("#ffffff"), EditPhase::Commit), Err(EditError::ReadOnly));
+    assert_eq!(r.ed.save(), Err(EditError::ReadOnly));
+    assert_eq!(r.ed.delete(&brand), Err(EditError::ReadOnly));
+    assert_eq!(r.ed.draft_json(), None);
+    let failing: Vec<String> = r.ed.contrast().iter().filter(|p| p.kind != PairKind::Advisory && !p.pass).map(|p| format!("{} {} {:.2}", p.id, p.label, p.worst)).collect();
+    assert_eq!((r.ed.contrast().len(), failing), (42, vec![]), "the Check tab works on it");
+    // Opening it shows it (the preview is on), and closing brings the selection back.
+    assert_eq!(red(&r), 0xff);
+    r.ed.close();
+    assert_eq!(red(&r), 0x2e);
+
+    // Duplicate: a file that extends the app's theme, with no overrides of its own.
+    let copy = r.ed.duplicate(&brand).unwrap();
+    assert_eq!(copy.as_str(), "user:brand-dark-copy");
+    assert_eq!(
+        on_disk(&r, "brand-dark-copy"),
+        "{\n  \"$schema\": \"./schema.json\",\n  \"schema-version\": 1,\n  \"name\": \"Brand Dark copy\",\n  \"mode\": \"dark\",\n  \"extends\": \"builtin:brand-dark\"\n}\n"
+    );
+    assert!(r.ed.state().editable, "the copy is open and editable");
+    let accent = row(&r.ed, "kit.accent");
+    assert_eq!((hex(&accent).as_str(), accent.overridden), ("#ffc83d", false), "inherited from the app's theme");
+    r.ed.set("kit.accent", colour("#112233"), EditPhase::Commit).unwrap();
+    r.ed.save().unwrap();
+    assert!(on_disk(&r, "brand-dark-copy").contains("\"accent\": \"#112233\""));
+    assert_eq!(r.store.themes().iter().find(|t| t.id == copy).map(|t| t.status), Some(ThemeStatus::Ok));
 }
 
 // ---- E16: files with warnings, broken files -----------------------------------------------------

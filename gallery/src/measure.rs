@@ -7,30 +7,22 @@
 
 use crate::app::App;
 use crate::ui::{Gallery, GalleryWindow};
+use nuk_shell::control::Picture;
 use serde_json::{Value, json};
 use slint::{ComponentHandle, RenderingState};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Instant;
 
-/// A window picture: BGRA, top-down, `width * height * 4` bytes.
-pub(crate) struct Picture {
-    pub(crate) width: u32,
-    pub(crate) height: u32,
-    pub(crate) bgra: Vec<u8>,
+/// `[r, g, b]` of one pixel; the caller checks the bounds.
+fn rgb(pic: &Picture, x: u32, y: u32) -> [f64; 3] {
+    let [r, g, b, _] = pic.pixel(x, y).unwrap_or_default();
+    [f64::from(r), f64::from(g), f64::from(b)]
 }
 
-impl Picture {
-    /// `[r, g, b]` of one pixel; the caller checks the bounds.
-    fn rgb(&self, x: u32, y: u32) -> [f64; 3] {
-        let i = (y as usize * self.width as usize + x as usize) * 4;
-        [f64::from(self.bgra[i + 2]), f64::from(self.bgra[i + 1]), f64::from(self.bgra[i])]
-    }
-
-    fn luma(&self, x: u32, y: u32) -> f64 {
-        let [r, g, b] = self.rgb(x, y);
-        0.2126 * r + 0.7152 * g + 0.0722 * b
-    }
+fn luma(pic: &Picture, x: u32, y: u32) -> f64 {
+    let [r, g, b] = rgb(pic, x, y);
+    0.2126 * r + 0.7152 * g + 0.0722 * b
 }
 
 /// `stats <x> <y> <w> <h>`: mean and variance per channel of a region (physical px from the picture's top-left),
@@ -48,7 +40,7 @@ pub(crate) fn stats(pic: &Picture, x: i32, y: i32, w: i32, h: i32) -> Result<Val
     let mut sq = [0.0f64; 3];
     for yy in y0..y1 {
         for xx in x0..x1 {
-            let p = pic.rgb(xx, yy);
+            let p = rgb(pic, xx, yy);
             for c in 0..3 {
                 sum[c] += p[c];
                 sq[c] += p[c] * p[c];
@@ -63,7 +55,7 @@ pub(crate) fn stats(pic: &Picture, x: i32, y: i32, w: i32, h: i32) -> Result<Val
     let (mut lap_sum, mut lap_sq) = (0.0f64, 0.0f64);
     for yy in (y0 + 1)..y1.saturating_sub(1) {
         for xx in (x0 + 1)..x1.saturating_sub(1) {
-            let l = 4.0 * pic.luma(xx, yy) - pic.luma(xx - 1, yy) - pic.luma(xx + 1, yy) - pic.luma(xx, yy - 1) - pic.luma(xx, yy + 1);
+            let l = 4.0 * luma(pic, xx, yy) - luma(pic, xx - 1, yy) - luma(pic, xx + 1, yy) - luma(pic, xx, yy - 1) - luma(pic, xx, yy + 1);
             lap_sum += l;
             lap_sq += l * l;
             lap_n += 1.0;
@@ -86,7 +78,7 @@ pub(crate) fn profile(pic: &Picture, x0: i32, y0: i32, x1: i32, y1: i32, n: usiz
         if x < 0 || y < 0 || x >= pic.width as i32 || y >= pic.height as i32 {
             return Err(format!("sample {i} ({x}, {y}) is outside the {} x {} picture", pic.width, pic.height));
         }
-        samples.push(pic.rgb(x as u32, y as u32));
+        samples.push(rgb(pic, x as u32, y as u32));
     }
     Ok(json!({ "samples": samples }))
 }

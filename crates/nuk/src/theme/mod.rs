@@ -289,14 +289,16 @@ pub enum StoreError {
         /// What is wrong.
         message: String,
     },
-    /// `default_theme` is not a theme id, or names a built-in theme that does not exist.
+    /// `default_theme` is not a theme id, or names a built-in theme that does not exist (the kit's, or one the app
+    /// added with [`ThemeStoreConfig::builtin_theme`]).
     DefaultTheme {
         /// The string that was given.
         id: String,
         /// What is wrong.
         message: String,
     },
-    /// A built-in theme does not load clean. A kit bug.
+    /// A built-in theme does not load clean: a kit bug for the kit's own, a bad file or stem for one the app added with
+    /// [`ThemeStoreConfig::builtin_theme`].
     Builtin {
         /// The theme.
         id: ThemeId,
@@ -311,7 +313,7 @@ impl fmt::Display for StoreError {
             StoreError::InvalidAppId(id) => write!(f, "invalid app id `{id}` (allowed: A-Z a-z 0-9 . _ -, 1 to 64 characters)"),
             StoreError::AppDefaults { theme, message } => write!(f, "app_defaults(`{theme}`): {message}"),
             StoreError::DefaultTheme { id, message } => write!(f, "default_theme(`{id}`): {message}"),
-            StoreError::Builtin { id, message } => write!(f, "built-in theme `{id}` is invalid (kit bug): {message}"),
+            StoreError::Builtin { id, message } => write!(f, "built-in theme `{id}` is invalid: {message}"),
         }
     }
 }
@@ -362,6 +364,8 @@ pub struct ThemeStoreConfig {
     pub(crate) new_file_policy: NewFilePolicy,
     pub(crate) default_theme: String,
     pub(crate) app_defaults: Vec<(String, &'static str)>,
+    /// The app's own read-only themes ([`builtin_theme`](ThemeStoreConfig::builtin_theme)): stem and source.
+    pub(crate) app_builtins: Vec<(String, &'static str)>,
 }
 
 impl ThemeStoreConfig {
@@ -381,6 +385,7 @@ impl ThemeStoreConfig {
             new_file_policy: NewFilePolicy::ListOnly,
             default_theme: "builtin:liquid-dark".to_string(),
             app_defaults: Vec::new(),
+            app_builtins: Vec::new(),
         }
     }
     /// Where user themes live.
@@ -409,6 +414,20 @@ impl ThemeStoreConfig {
     /// App token defaults. `theme` is `"dark"`, `"light"` or a built-in id. Later calls win per key.
     pub fn app_defaults(mut self, theme: &str, json: &'static str) -> Self {
         self.app_defaults.push((theme.to_string(), json));
+        self
+    }
+    /// A read-only theme the app ships, listed after the kit's built-ins as `builtin:<stem>` ([`Origin::Builtin`]).
+    ///
+    /// `json` is an ordinary theme file that `extends` a kit built-in (`builtin:liquid-dark` or `builtin:liquid-light`)
+    /// and loads without a warning. Otherwise [`ThemeStore::new`] fails with [`StoreError::Builtin`], and so it does for
+    /// a `stem` that is not `^[a-z0-9-]{1,48}$`, that is a kit built-in's stem, or that an earlier call used.
+    ///
+    /// It is persisted like a kit built-in, it may be [`default_theme`](Self::default_theme), a user theme may
+    /// `extends` it, and the theme editor opens it read-only (Duplicate writes `extends: builtin:<stem>`). The app's
+    /// [`app_defaults`](Self::app_defaults) tags stay `"dark"`, `"light"` and the kit's built-in ids: an app theme
+    /// takes the defaults of the kit built-in it extends.
+    pub fn builtin_theme(mut self, stem: &str, json: &'static str) -> Self {
+        self.app_builtins.push((stem.to_string(), json));
         self
     }
 }
@@ -988,6 +1007,74 @@ fn valid_app_id(id: &str) -> bool {
     (1..=64).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
 }
 
+/// A stem an app built-in theme may have (`ThemeStoreConfig::builtin_theme`).
+fn valid_builtin_stem(stem: &str) -> bool {
+    (1..=48).contains(&stem.len()) && stem.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+/// What a list of issues says, for an error message.
+fn issues_text(issues: Vec<Issue>) -> String {
+    issues.into_iter().map(|i| if i.path.is_empty() { i.message } else { format!("{}: {}", i.path, i.message) }).collect::<Vec<_>>().join("; ")
+}
+
+/// Load one app built-in theme (`ThemeStoreConfig::builtin_theme`): a theme file composed over the kit built-in it
+/// extends, like a user theme, but it must load without a single diagnostic. `built` holds what is loaded so far, the
+/// kit's built-ins first. The `Err` is the text of [`StoreError::Builtin`].
+fn app_builtin(
+    stem: &str,
+    text: &str,
+    built: &[(ThemeId, Rc<Built>)],
+    app_strict: bool,
+    next_generation: &mut u64,
+) -> Result<(Entry, Rc<Built>), String> {
+    if !valid_builtin_stem(stem) {
+        return Err(format!("`{stem}` is not a theme stem (a-z, 0-9 and -, 1 to 48 characters)"));
+    }
+    let id = ThemeId::builtin(stem);
+    if built.iter().any(|(b, _)| *b == id) {
+        return Err(if built[..BUILTINS.len()].iter().any(|(b, _)| *b == id) {
+            format!("`{stem}` is the stem of a kit built-in theme")
+        } else {
+            format!("`{stem}` is used by another app built-in theme")
+        });
+    }
+    let header = parse::parse_header(text).map_err(|e| issues_text(e.issues))?;
+    if !header.issues.is_empty() {
+        return Err(issues_text(header.issues.into_vec()));
+    }
+    let base_id = header
+        .extends
+        .as_deref()
+        .ok_or("it must `extends` a kit built-in theme (builtin:liquid-dark or builtin:liquid-light)")?
+        .parse::<ThemeId>()
+        .map_err(|e| format!("extends: {e}"))?;
+    let base = built[..BUILTINS.len()]
+        .iter()
+        .find(|(b, _)| *b == base_id)
+        .map(|(_, b)| b.clone())
+        .ok_or_else(|| format!("extends: `{base_id}` is not a kit built-in theme"))?;
+    let base_data = base.base.as_ref().ok_or_else(|| format!("extends: `{base_id}` is broken"))?;
+    let composed = parse::compose(&header, Some(base_data), app_strict);
+    if !composed.issues.is_empty() {
+        return Err(issues_text(composed.issues));
+    }
+    let kit = composed.kit.ok_or("the merged theme does not deserialize")?;
+    let loaded = Loaded { kit: kit.clone(), app: composed.app.clone(), root: base.root.clone() };
+    *next_generation += 1;
+    let built = Rc::new(Built {
+        generation: *next_generation,
+        name: header.name.clone(),
+        mode: header.mode,
+        depth: base.depth + 1,
+        issues: Vec::new(),
+        base: Some(Base { kit: composed.kit_merged, app: composed.app }),
+        kit: Some(kit),
+        root: base.root.clone(),
+    });
+    let entry = Entry { id, name: header.name, mode: header.mode, origin: Origin::Builtin, loaded: Some(loaded), diagnostics: Vec::new() };
+    Ok((entry, built))
+}
+
 struct Prepared {
     resolved: Resolved,
     kit: Value,
@@ -1036,7 +1123,11 @@ impl ThemeStore {
         let default_error = |message: &str| StoreError::DefaultTheme { id: cfg.default_theme.clone(), message: message.to_string() };
         match cfg.default_theme.parse::<ThemeId>() {
             Err(e) => return Err(default_error(&e.to_string())),
-            Ok(id) if id.is_builtin() && !BUILTINS.iter().any(|(s, _)| id.stem() == *s) => {
+            Ok(id)
+                if id.is_builtin()
+                    && !BUILTINS.iter().any(|(s, _)| id.stem() == *s)
+                    && !cfg.app_builtins.iter().any(|(s, _)| ThemeId::builtin(s) == id) =>
+            {
                 return Err(default_error("no such built-in theme"));
             }
             Ok(_) => {}
@@ -1080,6 +1171,15 @@ impl ThemeStore {
                     root: stem.to_string(),
                 }),
             ));
+        }
+
+        // The app's own built-in themes: composed over a kit built-in, listed after the kit's.
+        for (stem, text) in &cfg.app_builtins {
+            let id = ThemeId::builtin(stem);
+            let (entry, built) = app_builtin(stem, text, &builtin_built, !app_defaults.is_empty(), &mut next_generation)
+                .map_err(|message| StoreError::Builtin { id: id.clone(), message })?;
+            builtins.push(entry);
+            builtin_built.push((id, built));
         }
 
         let (fallback_kit, fallback_mode) = {
@@ -1826,9 +1926,16 @@ impl ThemeStore {
     pub(crate) fn doc_of(&self, id: &ThemeId) -> Option<DocView> {
         let i = self.inner.borrow();
         if id.is_builtin() {
-            let (_, text) = BUILTINS.iter().find(|(s, _)| ThemeId::builtin(s) == *id)?;
+            if let Some((_, text)) = BUILTINS.iter().find(|(s, _)| ThemeId::builtin(s) == *id) {
+                let h = parse::parse_header(text).ok()?;
+                return Some(DocView { name: h.name, mode: h.mode, extends: None, kit: h.kit, app: h.app, hash: 0, path: None });
+            }
+            // An app built-in: the editor reads a built-in as one complete document with no base, so it gets the merged
+            // `kit` (the kit built-in it extends, overlaid) and the file's own `app` section.
+            let (_, text) = i.cfg.app_builtins.iter().find(|(s, _)| ThemeId::builtin(s) == *id)?;
             let h = parse::parse_header(text).ok()?;
-            return Some(DocView { name: h.name, mode: h.mode, extends: None, kit: h.kit, app: h.app, hash: 0, path: None });
+            let Value::Object(kit) = i.built_of(id)?.base.as_ref()?.kit.clone() else { return None };
+            return Some(DocView { name: h.name, mode: h.mode, extends: None, kit, app: h.app, hash: 0, path: None });
         }
         let src = i.user_sources.get(&id.stem().to_lowercase())?;
         let h = src.parsed.as_ref().as_ref().ok()?;

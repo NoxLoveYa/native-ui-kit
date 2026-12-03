@@ -5,9 +5,11 @@
 //! stdin, and reads one JSON result line per command from the `--log` file (event `control`). It replaces UI Automation,
 //! which is not used on the gallery at all (see "Gallery: quiet mode" in `docs/design/phase-2-skeleton-notes.md`).
 //!
-//! The channel never calls a focus API: no `SetForegroundWindow`, `BringWindowToTop`, `SetFocus`, `SendInput` and so
-//! on, and it never moves the cursor. It only changes state inside the process (the same calls the buttons make) and
-//! reads window pictures with `PrintWindow`, which paints into a memory bitmap and touches no window state.
+//! The channel itself (the stdin reader, the numbering, the result lines, `shot`, `pixel` and `quit`, the window
+//! pictures) is `nuk_shell::control`'s; this module is the gallery's command table. The channel never calls a focus
+//! API: no `SetForegroundWindow`, `BringWindowToTop`, `SetFocus`, `SendInput` and so on, and it never moves the cursor.
+//! It only changes state inside the process (the same calls the buttons make) and reads window pictures with
+//! `PrintWindow`, which paints into a memory bitmap and touches no window state.
 //!
 //! ```text
 //! page <id>              show a page (see src/pages.rs) in every window
@@ -18,10 +20,11 @@
 //! diag <id>              every diagnostic of a theme: severity, file (full path), path, message
 //! autostart on|off|query switch the HKCU Run value like the Shell page, or read it (enabled, stale)
 //! compare on|off         open or close the second window
-//! pixel <x> <y>          colour of one pixel of the main window picture (physical px from its top-left)
-//! shot <path>            PNG of the main window; with the compare window open, also <stem>-compare.png
 //! ping                   page, selected theme, windows, scale
-//! quit                   end the process
+//!
+//! pixel <x> <y>          (the kit's) colour of one pixel of the main window picture (physical px from its top-left)
+//! shot <path>            (the kit's) PNG of the main window; with the compare window open, also <stem>-compare.png
+//! quit                   (the kit's) end the process
 //!
 //! demo <page> <state>    show the page and set its demo state (`Gallery.demo`) in every window
 //! demo-cmd <page> <args> a command of the page's demo (src/demo/<page>.rs)
@@ -39,35 +42,11 @@
 //! The numbers count commands from 1, so a script waits for its own line. A closed stdin ends the process.
 
 use crate::app::{App, AUTOSTART_VALUE};
-use crate::measure::{self, Picture};
+use crate::measure;
 use nuk::theme::{GlassQuality, Origin, Severity, ThemeId, ThemeStatus};
+use nuk_shell::control::{self, Answer, Options, Reply, Target};
 use serde_json::{Value, json};
-use std::cell::{Cell, RefCell};
-use std::ffi::c_void;
-use std::path::{Path, PathBuf};
-use std::rc::{Rc, Weak};
-use windows::Win32::Foundation::{HWND, RECT};
-use windows::Win32::Graphics::Gdi::{
-    BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, CreateDIBSection, DIB_RGB_COLORS, DeleteDC, DeleteObject, SelectObject,
-};
-use windows::Win32::Storage::Xps::{PRINT_WINDOW_FLAGS, PrintWindow};
-use windows::Win32::UI::WindowsAndMessaging::GetWindowRect;
-
-/// `PW_RENDERFULLCONTENT`: also windows that are drawn through DirectComposition.
-const PW_RENDERFULLCONTENT: PRINT_WINDOW_FLAGS = PRINT_WINDOW_FLAGS(2);
-
-thread_local! {
-    /// The app, on the UI thread only (the commands run there).
-    static APP: RefCell<Weak<App>> = const { RefCell::new(Weak::new()) };
-    /// Number of the last command.
-    static COUNT: Cell<u64> = const { Cell::new(0) };
-}
-
-fn with_app(f: impl FnOnce(&Rc<App>)) {
-    if let Some(app) = APP.with(|a| a.borrow().upgrade()) {
-        f(&app);
-    }
-}
+use std::rc::Rc;
 
 #[derive(Debug, PartialEq)]
 enum AutoOp {
@@ -86,10 +65,7 @@ enum Cmd {
     Diag(String),
     Autostart(AutoOp),
     Compare(bool),
-    Pixel(i32, i32),
-    Shot(PathBuf),
     Ping,
-    Quit,
     Demo(String, String),
     DemoRun(String, Vec<String>),
     Events(bool),
@@ -127,7 +103,6 @@ fn parse(line: &str) -> Result<Cmd, String> {
         "reload" => none(Cmd::Reload),
         "list" => none(Cmd::List),
         "ping" => none(Cmd::Ping),
-        "quit" => none(Cmd::Quit),
         "autostart" => match one("on|off|query")?.as_str() {
             "on" => Ok(Cmd::Autostart(AutoOp::On)),
             "off" => Ok(Cmd::Autostart(AutoOp::Off)),
@@ -138,13 +113,6 @@ fn parse(line: &str) -> Result<Cmd, String> {
             "on" => Ok(Cmd::Compare(true)),
             "off" => Ok(Cmd::Compare(false)),
             other => Err(format!("compare: unknown argument '{other}' (on or off)")),
-        },
-        "pixel" => match args.as_slice() {
-            [x, y] => Ok(Cmd::Pixel(
-                x.parse().map_err(|_| format!("pixel: '{x}' is not a number"))?,
-                y.parse().map_err(|_| format!("pixel: '{y}' is not a number"))?,
-            )),
-            _ => Err("pixel takes two arguments: <x> <y>".into()),
         },
         "demo" => match args.as_slice() {
             [page, state] => Ok(Cmd::Demo((*page).to_string(), (*state).to_string())),
@@ -177,62 +145,44 @@ fn parse(line: &str) -> Result<Cmd, String> {
             Ok(Cmd::Profile(n[0], n[1], n[2], n[3], count))
         }
         "perf" => one("<frames>").and_then(|f| f.parse().map(Cmd::Perf).map_err(|_| format!("perf: '{f}' is not a number"))),
-        // The path is the rest of the line, so it may hold spaces.
-        "shot" if !rest.is_empty() => Ok(Cmd::Shot(PathBuf::from(rest))),
-        "shot" => Err("shot takes one argument: <path>".into()),
+        // `shot`, `pixel` and `quit` are `nuk_shell::control`'s built-ins: they never get here.
         "" => Err("empty command".into()),
         other => Err(format!("unknown command '{other}'")),
     }
 }
 
-/// Start reading commands from stdin. Call on the UI thread, before the event loop runs.
-pub(crate) fn start(app: &Rc<App>) {
-    APP.with(|a| *a.borrow_mut() = Rc::downgrade(app));
-    app.log(
-        "control-ready",
-        json!({ "commands": "page theme inspect reload list diag autostart compare pixel shot ping quit demo demo-cmd events glass material geom stats profile perf" }),
-    );
-    std::thread::spawn(|| {
-        use std::io::BufRead;
-        for line in std::io::stdin().lock().lines().map_while(Result::ok) {
-            if line.trim().is_empty() {
-                continue;
+/// Start the channel (`nuk_shell::control`): the gallery's commands run on the UI thread. `literal_quiet`: the literal
+/// `--quiet` flag is on the command line (`main.rs` checks it first; the kit refuses without it too). Call on the UI
+/// thread, before the event loop runs.
+pub(crate) fn start(app: &Rc<App>, literal_quiet: bool) {
+    let log: control::Log = {
+        let app = Rc::downgrade(app);
+        Rc::new(move |ev, data| {
+            if let Some(app) = app.upgrade() {
+                app.log(ev, data);
             }
-            if slint::invoke_from_event_loop(move || dispatch(&line)).is_err() {
-                return;
-            }
-        }
-        // The script is gone: do not leave a gallery behind.
-        let _ = slint::invoke_from_event_loop(|| {
-            with_app(|app| app.log("control-eof", json!({})));
-            let _ = slint::quit_event_loop();
-        });
+        })
+    };
+    // The windows a picture can be taken of: the main one, and the compare window (`<stem>-compare.png`).
+    let targets = {
+        let app = Rc::downgrade(app);
+        Box::new(move || {
+            let handles = app.upgrade().map(|app| app.window_handles()).unwrap_or_default();
+            handles.into_iter().map(|(hwnd, compare)| Target { hwnd, suffix: compare.then(|| "compare".to_string()) }).collect()
+        })
+    };
+    let weak = Rc::downgrade(app);
+    control::start_with_targets(Options { literal_quiet }, log, targets, move |cmd, words, reply| {
+        let app = weak.upgrade().ok_or("the app is gone")?;
+        // The parser works on the whole line (the kit split it on whitespace, which is all the parser does too).
+        let line = if words.is_empty() { cmd.to_string() } else { format!("{cmd} {}", words.join(" ")) };
+        run(&app, reply, parse(&line)?)
     });
 }
 
-/// Run one line on the UI thread.
-fn dispatch(line: &str) {
-    let n = COUNT.with(|c| {
-        c.set(c.get() + 1);
-        c.get()
-    });
-    with_app(|app| match parse(line).and_then(|cmd| run(app, n, line, cmd)) {
-        Ok(Some(result)) => reply(app, n, line, Ok(result)),
-        Ok(None) => {} // `shot` and `pixel` answer later, from `finish`
-        Err(e) => reply(app, n, line, Err(e)),
-    });
-}
-
-fn reply(app: &App, n: u64, line: &str, result: Result<Value, String>) {
-    match result {
-        Ok(r) => app.log("control", json!({ "n": n, "cmd": line, "ok": true, "result": r })),
-        Err(e) => app.log("control", json!({ "n": n, "cmd": line, "ok": false, "error": e })),
-    }
-}
-
-/// The answer of a command that finished on another thread.
-fn finish(n: u64, line: String, result: Result<Value, String>) {
-    let _ = slint::invoke_from_event_loop(move || with_app(|app| reply(app, n, &line, result)));
+/// The handle of the main window.
+fn main_hwnd(app: &App) -> Result<isize, String> {
+    app.window_handles().into_iter().find(|(_, compare)| !compare).map(|(hwnd, _)| hwnd).ok_or_else(|| "the main window has no native handle yet".into())
 }
 
 fn origin_text(o: &Origin) -> String {
@@ -251,8 +201,8 @@ fn theme_id(id: &str) -> Result<ThemeId, String> {
     id.parse::<ThemeId>().map_err(|e| e.to_string())
 }
 
-/// Execute a command. `Ok(None)`: it answers later.
-fn run(app: &Rc<App>, n: u64, line: &str, cmd: Cmd) -> Result<Option<Value>, String> {
+/// Execute a command. `Answer::Later`: it answers through `reply`, from another thread or after a few frames.
+fn run(app: &Rc<App>, reply: Reply, cmd: Cmd) -> Result<Answer, String> {
     let store = app.store();
     let value = match cmd {
         Cmd::Page(id) => {
@@ -375,155 +325,22 @@ fn run(app: &Rc<App>, n: u64, line: &str, cmd: Cmd) -> Result<Option<Value>, Str
             json!({ "x": x * s, "y": y * s, "w": w * s, "h": h * s, "scale": s })
         }
         Cmd::Stats(x, y, w, h) => {
-            let handles = app.window_handles();
-            let Some((hwnd, _)) = handles.iter().find(|(_, compare)| !compare).copied() else {
-                return Err("the main window has no native handle yet".into());
-            };
-            let line = line.to_string();
-            std::thread::spawn(move || finish(n, line, capture(hwnd).and_then(|pic| measure::stats(&pic, x, y, w, h))));
-            return Ok(None);
+            let hwnd = main_hwnd(app)?;
+            // PrintWindow sends WM_PRINT to the window's thread: do it from another thread, so the UI thread keeps running.
+            std::thread::spawn(move || reply.send(control::capture(hwnd).and_then(|pic| measure::stats(&pic, x, y, w, h))));
+            return Ok(Answer::Later);
         }
         Cmd::Profile(x0, y0, x1, y1, count) => {
-            let handles = app.window_handles();
-            let Some((hwnd, _)) = handles.iter().find(|(_, compare)| !compare).copied() else {
-                return Err("the main window has no native handle yet".into());
-            };
-            let line = line.to_string();
-            std::thread::spawn(move || finish(n, line, capture(hwnd).and_then(|pic| measure::profile(&pic, x0, y0, x1, y1, count))));
-            return Ok(None);
+            let hwnd = main_hwnd(app)?;
+            std::thread::spawn(move || reply.send(control::capture(hwnd).and_then(|pic| measure::profile(&pic, x0, y0, x1, y1, count))));
+            return Ok(Answer::Later);
         }
         Cmd::Perf(frames) => {
-            let line = line.to_string();
-            measure::perf(app, frames, Box::new(move |result| finish(n, line, result)))?;
-            return Ok(None);
-        }
-        Cmd::Pixel(x, y) => {
-            let handles = app.window_handles();
-            let Some((hwnd, _)) = handles.iter().find(|(_, compare)| !compare).copied() else {
-                return Err("the main window has no native handle yet".into());
-            };
-            let line = line.to_string();
-            // PrintWindow sends WM_PRINT to the window's thread: do it from another thread, so the UI thread keeps running.
-            std::thread::spawn(move || {
-                let result = capture(hwnd).and_then(|pic| {
-                    let (w, h) = (pic.width as i32, pic.height as i32);
-                    if x < 0 || y < 0 || x >= w || y >= h {
-                        return Err(format!("({x}, {y}) is outside the {w} x {h} picture"));
-                    }
-                    let i = (y as usize * pic.width as usize + x as usize) * 4;
-                    let (b, g, r, a) = (pic.bgra[i], pic.bgra[i + 1], pic.bgra[i + 2], pic.bgra[i + 3]);
-                    Ok(json!({ "x": x, "y": y, "hex": format!("#{r:02x}{g:02x}{b:02x}"), "r": r, "g": g, "b": b, "a": a, "width": w, "height": h }))
-                });
-                finish(n, line, result);
-            });
-            return Ok(None);
-        }
-        Cmd::Shot(path) => {
-            let handles = app.window_handles();
-            if !handles.iter().any(|(_, compare)| !compare) {
-                return Err("the main window has no native handle yet".into());
-            }
-            let line = line.to_string();
-            std::thread::spawn(move || finish(n, line, shoot(&handles, &path)));
-            return Ok(None);
-        }
-        Cmd::Quit => {
-            reply(app, n, line, Ok(json!({ "quitting": true })));
-            let _ = slint::quit_event_loop();
-            return Ok(None);
+            measure::perf(app, frames, Box::new(move |result| reply.send(result)))?;
+            return Ok(Answer::Later);
         }
     };
-    Ok(Some(value))
-}
-
-// -- pictures ---------------------------------------------------------------------------------------------------------
-
-/// Ask a window to paint itself into a memory bitmap (`PrintWindow`, `PW_RENDERFULLCONTENT`). Nothing of the screen is
-/// read, and the window's state (focus, z-order, position) is not touched.
-fn capture(hwnd: isize) -> Result<Picture, String> {
-    let hwnd = HWND(hwnd as *mut c_void);
-    let mut r = RECT::default();
-    // SAFETY: `r` is a valid out pointer; a stale handle only makes the call fail.
-    unsafe { GetWindowRect(hwnd, &mut r) }.map_err(|e| format!("GetWindowRect: {e}"))?;
-    let (w, h) = (r.right - r.left, r.bottom - r.top);
-    if w <= 0 || h <= 0 {
-        return Err(format!("the window is {w} x {h}"));
-    }
-    let info = BITMAPINFO {
-        bmiHeader: BITMAPINFOHEADER {
-            biSize: size_of::<BITMAPINFOHEADER>() as u32,
-            biWidth: w,
-            biHeight: -h, // top-down
-            biPlanes: 1,
-            biBitCount: 32,
-            // BI_RGB
-            biCompression: 0,
-            ..Default::default()
-        },
-        ..Default::default()
-    };
-    // SAFETY: a memory DC and a 32-bit DIB section of w x h px that this function owns. `bits` points into the DIB
-    // section, which stays valid until `DeleteObject`; it is copied before that. Every GDI object is released.
-    unsafe {
-        let dc = CreateCompatibleDC(None);
-        if dc.is_invalid() {
-            return Err("CreateCompatibleDC failed".into());
-        }
-        let mut bits: *mut c_void = std::ptr::null_mut();
-        let bitmap = match CreateDIBSection(Some(dc), &info, DIB_RGB_COLORS, &mut bits, None, 0) {
-            Ok(b) if !bits.is_null() => b,
-            _ => {
-                let _ = DeleteDC(dc);
-                return Err("CreateDIBSection failed".into());
-            }
-        };
-        let old = SelectObject(dc, bitmap.into());
-        let printed = PrintWindow(hwnd, dc, PW_RENDERFULLCONTENT).as_bool();
-        let bgra = std::slice::from_raw_parts(bits as *const u8, w as usize * h as usize * 4).to_vec();
-        SelectObject(dc, old);
-        let _ = DeleteObject(bitmap.into());
-        let _ = DeleteDC(dc);
-        if !printed {
-            return Err("PrintWindow failed".into());
-        }
-        Ok(Picture { width: w as u32, height: h as u32, bgra })
-    }
-}
-
-/// BGRA to RGBA, opaque: a window picture is not see-through (PrintWindow leaves the alpha unset).
-fn rgba_opaque(bgra: &[u8]) -> Vec<u8> {
-    bgra.as_chunks::<4>().0.iter().flat_map(|p| [p[2], p[1], p[0], 255]).collect()
-}
-
-fn write_png(path: &Path, pic: &Picture) -> Result<(), String> {
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    }
-    let file = std::fs::File::create(path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let mut enc = png::Encoder::new(std::io::BufWriter::new(file), pic.width, pic.height);
-    enc.set_color(png::ColorType::Rgba);
-    enc.set_depth(png::BitDepth::Eight);
-    let mut w = enc.write_header().map_err(|e| e.to_string())?;
-    w.write_image_data(&rgba_opaque(&pic.bgra)).map_err(|e| e.to_string())
-}
-
-/// `<stem>-compare.<ext>` next to `path`.
-fn compare_path(path: &Path) -> PathBuf {
-    let stem = path.file_stem().map_or_else(|| "shot".into(), |s| s.to_string_lossy().into_owned());
-    let ext = path.extension().map_or_else(|| "png".into(), |s| s.to_string_lossy().into_owned());
-    path.with_file_name(format!("{stem}-compare.{ext}"))
-}
-
-/// Pictures of the gallery windows only: the main window to `path`, the compare window (when open) next to it.
-fn shoot(handles: &[(isize, bool)], path: &Path) -> Result<Value, String> {
-    let mut files = Vec::new();
-    for (hwnd, is_compare) in handles {
-        let target = if *is_compare { compare_path(path) } else { path.to_path_buf() };
-        let pic = capture(*hwnd)?;
-        write_png(&target, &pic)?;
-        files.push(json!({ "path": target.display().to_string(), "compare": is_compare, "width": pic.width, "height": pic.height }));
-    }
-    Ok(json!({ "files": files }))
+    Ok(Answer::Now(value))
 }
 
 #[cfg(test)]
@@ -540,8 +357,6 @@ mod tests {
         assert_eq!(parse("autostart query"), Ok(Cmd::Autostart(AutoOp::Query)));
         assert_eq!(parse("autostart on"), Ok(Cmd::Autostart(AutoOp::On)));
         assert_eq!(parse("compare off"), Ok(Cmd::Compare(false)));
-        assert_eq!(parse("pixel 9 102"), Ok(Cmd::Pixel(9, 102)));
-        assert_eq!(parse("quit"), Ok(Cmd::Quit));
     }
 
     #[test]
@@ -575,25 +390,9 @@ mod tests {
     }
 
     #[test]
-    fn a_shot_path_may_contain_spaces() {
-        assert_eq!(parse(r"shot C:\a b\c.png"), Ok(Cmd::Shot(PathBuf::from(r"C:\a b\c.png"))));
-    }
-
-    #[test]
     fn bad_lines_are_errors() {
-        for bad in ["", "nope", "page", "page a b", "reload now", "autostart maybe", "compare", "pixel 1", "pixel a b", "shot"] {
+        for bad in ["", "nope", "page", "page a b", "reload now", "autostart maybe", "compare"] {
             assert!(parse(bad).is_err(), "{bad:?} should not parse");
         }
-    }
-
-    #[test]
-    fn the_picture_becomes_opaque_rgba() {
-        assert_eq!(rgba_opaque(&[1, 2, 3, 0, 10, 20, 30, 7]), vec![3, 2, 1, 255, 30, 20, 10, 255]);
-    }
-
-    #[test]
-    fn the_compare_picture_goes_next_to_the_main_one() {
-        assert_eq!(compare_path(Path::new(r"C:\s\glass.png")), PathBuf::from(r"C:\s\glass-compare.png"));
-        assert_eq!(compare_path(Path::new("x")), PathBuf::from("x-compare.png"));
     }
 }

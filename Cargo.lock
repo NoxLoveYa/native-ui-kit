@@ -2806,10 +2806,8 @@ dependencies = [
  "nuk",
  "nuk-build",
  "nuk-shell",
- "png",
  "serde_json",
  "slint",
- "windows",
 ]
 
 [[package]]
@@ -2817,8 +2815,10 @@ name = "nuk-shell"
 version = "0.1.0"
 dependencies = [
  "nuk",
+ "png",
  "raw-window-handle",
  "rfd",
+ "serde_json",
  "slint",
  "tempfile",
  "windows",

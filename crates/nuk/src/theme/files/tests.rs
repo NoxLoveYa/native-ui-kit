@@ -436,3 +436,31 @@ fn a_scan_removes_stale_temp_files_of_any_theme_and_keeps_recent_ones() {
     assert!(unrelated.exists(), "only `.json.tmp` files are ours");
     assert!(dir.join("ocean.json").exists());
 }
+const BRAND: &str = r##"{ "name": "Brand Dark", "mode": "dark", "extends": "builtin:liquid-dark", "kit": { "accent": "#ff8a00" } }"##;
+
+/// B2: an app built-in is persisted like a kit built-in, and a new store restores it. An app that stops shipping it
+/// gets the default and a `Fallback`, and the saved id stays until the next explicit choice.
+#[test]
+fn b2_an_app_built_in_is_persisted_and_restored() {
+    let fake = FakeAppData::new();
+    let persisted = fake.root().join(APP).join("nuk").join("theme.json");
+    let cfg = || ThemeStoreConfig::new(APP).builtin_theme("brand-dark", BRAND);
+    let brand = ThemeId::builtin("brand-dark");
+
+    let s = ThemeStore::new(cfg()).unwrap();
+    assert_eq!(s.selected().as_str(), "builtin:liquid-dark");
+    s.select(&brand).unwrap();
+    assert_eq!(persisted_id(&persisted), "builtin:brand-dark");
+
+    // "restart": the selection comes back, and so does the look.
+    let s2 = ThemeStore::new(cfg()).unwrap();
+    assert_eq!(s2.selected(), brand);
+    assert_eq!(s2.kit().accent, crate::theme::Rgba::parse("#ff8a00").unwrap());
+    assert_eq!(s2.startup_fallback(), None);
+
+    // A build of the app that no longer ships it: the default is shown, the saved choice is kept.
+    let s3 = ThemeStore::new(ThemeStoreConfig::new(APP)).unwrap();
+    assert_eq!(s3.selected().as_str(), "builtin:liquid-dark");
+    assert!(matches!(s3.startup_fallback(), Some(ThemeEvent::Fallback { wanted, .. }) if wanted == brand));
+    assert_eq!(persisted_id(&persisted), "builtin:brand-dark", "a fallback is not persisted");
+}

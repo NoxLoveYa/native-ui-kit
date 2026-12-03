@@ -1,6 +1,7 @@
-//! `--quiet` (env `NUK_QUIET=1`): a gallery that cannot take the focus, the foreground, the cursor or a place on
-//! the primary monitor. For scripted and supervised runs on a machine where the owner is busy in something else
-//! (a fullscreen game). `--no-activate` and `NUK_NO_ACTIVATE=1` are older names of the same mode.
+//! Quiet mode (`--quiet`, env `NUK_QUIET=1`, feature `quiet`): an app that cannot take the focus, the foreground, the
+//! cursor or a place on the primary monitor. For scripted and supervised runs on a machine where the owner is busy in
+//! something else (a fullscreen game). `NUK_NO_ACTIVATE=1` is an older name of the same environment switch. The app
+//! reads its own command-line flag and passes it to [`enabled`].
 //!
 //! What quiet mode does, in the order it happens:
 //!
@@ -17,14 +18,17 @@
 //!    (`SetWindowPos(HWND_BOTTOM, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE)`).
 //! 3. [`install`]: on every window event the styles are asserted again (winit rewrites `GWL_EXSTYLE` on any flag
 //!    change, for example a resize or a maximize).
-//! 4. The app side (`app.rs`, `shell.rs`, `main.rs`): a second launch and the tray only write a log line, there is
-//!    no tray icon, the file dialogs and the "open folder" button are off.
+//! 4. The app side: a second launch and the tray only write a log line (never [`bring_to_front`](crate::window::bring_to_front)),
+//!    there is no tray icon, the file dialogs and the "open folder" button are off. The app does that itself: it
+//!    knows what it shows.
 //!
 //! The focus calls that exist in Slint 1.19.1's winit backend and in winit 0.30.13 are listed in
 //! `docs/design/phase-2-skeleton-notes.md` ("Gallery: quiet mode"). None of them runs in this mode.
+//!
+//! The pictures and commands of a scripted run are the `control` module's (feature `control`).
 
 use nuk::platform::Platform;
-use nuk_shell::chrome::Chrome;
+use crate::chrome::Chrome;
 use serde_json::{Value, json};
 use slint::ComponentHandle;
 use slint::winit_030::winit;
@@ -46,15 +50,15 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 /// The `log` callback of [`show`]: `(event, extra fields)`.
-pub(crate) type LogFn = Rc<dyn Fn(&str, Value)>;
+pub type LogFn = Rc<dyn Fn(&str, Value)>;
 
 /// Where windows go when no monitor can be read: far outside every monitor, so they cannot be seen.
 const OFF_SCREEN: i32 = -32_000;
 
-/// `--quiet` was given, or `NUK_QUIET=1` (or the old `NUK_NO_ACTIVATE=1`) is set. Quiet mode only removes ways to take
-/// the focus, so an environment variable may turn it on; the stdin control channel is another matter and needs the
-/// literal `--quiet` flag (`main.rs`).
-pub(crate) fn enabled(flag: bool) -> bool {
+/// The app's quiet flag was given (`flag`), or `NUK_QUIET=1` (or the old `NUK_NO_ACTIVATE=1`) is set. Quiet mode only
+/// removes ways to take the focus, so an environment variable may turn it on; the stdin control channel is another
+/// matter and needs the literal `--quiet` flag (`control::Options::literal_quiet`).
+pub fn enabled(flag: bool) -> bool {
     flag || ["NUK_QUIET", "NUK_NO_ACTIVATE"].iter().any(|k| std::env::var(k).is_ok_and(|v| v == "1"))
 }
 
@@ -79,16 +83,16 @@ struct Mon {
 
 /// Where the windows of a quiet run go (physical px, outer top-left).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Layout {
+pub struct Layout {
     /// The main window.
-    pub(crate) main: (i32, i32),
-    /// The compare window, beside the main one.
-    pub(crate) compare: (i32, i32),
+    pub main: (i32, i32),
+    /// A second window (the gallery's compare window), beside the main one.
+    pub compare: (i32, i32),
     /// The size of both windows.
-    pub(crate) size: (u32, u32),
+    pub size: (u32, u32),
     /// `second`: a non-primary monitor was found. `primary`: the primary's bottom-right corner. `off-screen`: no
     /// monitor could be read.
-    pub(crate) target: &'static str,
+    pub target: &'static str,
 }
 
 fn physical(size: (f32, f32), dpi: u32) -> (u32, u32) {
@@ -147,7 +151,7 @@ fn monitors() -> Vec<Mon> {
 /// The layout of this run, computed once (on first use). It must be first used after `Platform::init`, because
 /// only then is the process DPI aware (winit makes it so when it creates the event loop) and the monitor
 /// rectangles are physical.
-pub(crate) fn layout(size: (f32, f32)) -> Layout {
+pub fn layout(size: (f32, f32)) -> Layout {
     static LAYOUT: OnceLock<Layout> = OnceLock::new();
     *LAYOUT.get_or_init(|| plan(&monitors(), size))
 }
@@ -156,7 +160,7 @@ pub(crate) fn layout(size: (f32, f32)) -> Layout {
 
 /// The platform setup. With `on`, every window Slint creates (the compare window too) is created inactive, with no
 /// taskbar button, at the quiet position (see the module doc). `size` is the logical size the window will get.
-pub(crate) fn platform(on: bool, size: (f32, f32)) -> Platform {
+pub fn platform(on: bool, size: (f32, f32)) -> Platform {
     let p = Platform::new();
     if !on {
         return p;
@@ -181,7 +185,7 @@ fn hwnd_of(w: &winit::window::Window) -> Option<HWND> {
 }
 
 /// The native handle of a window (`None` before Slint has created the winit window). Only read, for pictures.
-pub(crate) fn hwnd_value(window: &slint::Window) -> Option<isize> {
+pub fn hwnd_value(window: &slint::Window) -> Option<isize> {
     window.with_winit_window(|w| hwnd_of(w).map(|h| h.0 as isize))?
 }
 
@@ -220,7 +224,7 @@ fn foreground_pid() -> u32 {
 /// Keep the quiet styles on the window of `chrome` for good: winit rewrites `GWL_EXSTYLE` from its own flags on
 /// every flag change (resize, maximize, enabled buttons), so the styles are asserted on every window event.
 /// Uses the chrome's one event filter slot.
-pub(crate) fn install(chrome: &Chrome) {
+pub fn install(chrome: &Chrome) {
     chrome.on_window_event(move |window, _| {
         window.with_winit_window(|w| {
             if let Some(h) = hwnd_of(w) {
@@ -246,7 +250,7 @@ fn settle<T: ComponentHandle + 'static>(ui: &T) -> Option<(isize, isize)> {
 /// Show the window of `ui` the quiet way (module doc, point 2). Nothing here activates a window: `show()` ends in
 /// `ShowWindow(SW_SHOWNOACTIVATE)` because the window was created inactive. If the hidden window does not exist
 /// after 2 s, the window is shown anyway (the same quiet attributes apply, the event filter then sets the styles).
-pub(crate) fn show<T: ComponentHandle + 'static>(ui: &T, log: LogFn) {
+pub fn show<T: ComponentHandle + 'static>(ui: &T, log: LogFn) {
     let shown = Rc::new(Cell::new(false));
 
     let weak = ui.as_weak();

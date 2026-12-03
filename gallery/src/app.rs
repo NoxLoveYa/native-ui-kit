@@ -4,12 +4,12 @@
 //! second `GalleryWindow` that shows another theme). The Slint side only reads them and raises callbacks.
 
 use crate::pages;
-use crate::quiet;
 use crate::shell;
 use crate::ui::{DiagRow, Gallery, GalleryWindow, ThemeRow, TrayTheme};
 use nuk::theme::{GlassQuality, Mode, Origin, Severity, ThemeEvent, ThemeId, ThemeInfo, ThemeStatus, ThemeStore, WatchGuard, WindowBackdrop};
 use nuk_shell::autostart::Autostart;
 use nuk_shell::chrome::{Chrome, ChromeOptions};
+use nuk_shell::quiet;
 use serde_json::{Value, json};
 use slint::{CloseRequestResponse, ComponentHandle, Model, ModelRc, PhysicalPosition, PhysicalSize, VecModel, Weak};
 use std::cell::{Cell, RefCell};
@@ -87,7 +87,7 @@ pub(crate) struct App {
     compare: RefCell<Option<GalleryWindow>>,
     pub(crate) close_to_tray: Rc<Cell<bool>>,
     pub(crate) autostart: Option<Autostart>,
-    /// `--quiet`: nothing takes the focus or the foreground, windows go to the quiet monitor (`quiet.rs`).
+    /// `--quiet`: nothing takes the focus or the foreground, windows go to the quiet monitor (`nuk_shell::quiet`).
     quiet: bool,
     /// The logical size of the windows (the layout of a quiet run is computed from it).
     size: (f32, f32),
