@@ -11,6 +11,21 @@
 //! editor.attach(&ui);
 //! ```
 //!
+//! **Showing the file in its folder.** The editor has an "Open the file in its folder" action (a button in the theme list, an
+//! entry of the narrow layout's More menu, a button in the broken-file and problems banners). `nuk` cannot open Explorer
+//! (`nuk-shell` depends on `nuk`, not the other way), so the action only raises [`EditorEvent::Reveal`] with the absolute
+//! path of the open theme's file. The app handles it:
+//!
+//! ```ignore
+//! editor.on_event(|ev| {
+//!     if let nuk::theme::edit::EditorEvent::Reveal(path) = ev {
+//!         let _ = nuk_shell::dialogs::reveal_in_explorer(path);   // absolute paths only, no `"`
+//!     }
+//! });
+//! ```
+//!
+//! A built-in has no file: the action is disabled and `reveal()` raises nothing.
+//!
 //! UI thread only. The model never holds a borrow of its own state across a call into the store (the store sends events
 //! to the editor's listener while it works), and never calls into a window while it holds one.
 
@@ -245,7 +260,9 @@ pub enum EditorEvent {
     ExternalChange(ThemeId),
     /// The open draft was clean, so it was reloaded after the file changed.
     Reloaded(ThemeId),
-    /// The user asked to see the file in its folder (the app decides how).
+    /// The user asked to see the open theme's file in its folder. The path is absolute. The editor only raises the event;
+    /// the app decides how to show it (on Windows `nuk_shell::dialogs::reveal_in_explorer(&path)`, which takes absolute
+    /// paths only). Raised for user themes, broken ones included; a built-in has no file and raises nothing.
     Reveal(PathBuf),
 }
 
@@ -408,6 +425,8 @@ pub trait EditorActions {
     fn jump(&self, path: &str);
     /// `"save"`, `"discard"`, `"cancel"` or `"delete"`.
     fn dialog_answer(&self, answer: &str);
+    /// Show the open theme's file in its folder (raises [`EditorEvent::Reveal`]; the app opens the folder).
+    fn reveal_file(&self);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1889,6 +1908,17 @@ impl EditorInner {
         (String::new(), "")
     }
 
+    /// The banner is about the file itself (it cannot be read, or it has problems that a save would remove): it offers "Open
+    /// the file in its folder" (`reveal-file`). Not for a notice, a change on disk, a built-in or a theme without a file.
+    fn banner_is_about_file(&self) -> bool {
+        let Some(d) = &self.draft else { return false };
+        self.notice.is_none()
+            && d.external == ExternalState::None
+            && !d.is_builtin()
+            && d.file.is_some()
+            && (d.broken.is_some() || (d.editable && !d.load_issues.is_empty()))
+    }
+
     fn dialog_json(&self) -> (&'static str, String) {
         match &self.dialog {
             None => ("", String::new()),
@@ -1932,6 +1962,7 @@ impl EditorInner {
             "dialog": dialog, "dialog-text": dialog_text,
             "announce": self.announce, "announce-seq": self.announce_seq, "floor-text": self.floor_text(),
             "fails": fails, "has-app": has_app,
+            "has-file": self.draft.as_ref().is_some_and(|d| d.file.is_some()), "banner-file": self.banner_is_about_file(),
         })
     }
 
@@ -2736,10 +2767,15 @@ impl ThemeEditor {
         (d.editable && d.broken.is_none()).then(|| write_theme(&st.minimal_doc(d)))
     }
 
-    /// Ask the app to show the open file in its folder (the editor raises [`EditorEvent::Reveal`]).
+    /// Ask the app to show the open file in its folder: the editor raises [`EditorEvent::Reveal`] with the **absolute** path of
+    /// the file (a relative theme folder is made absolute against the current directory). It does nothing when the open theme
+    /// has no file (a built-in, or no theme is open). The editor does not open Explorer itself (`nuk` does not depend on
+    /// `nuk-shell`): the app does, with `nuk_shell::dialogs::reveal_in_explorer`. The Slint callback `reveal-file` of
+    /// `KitThemeEditor` (the "Open the file in its folder" button and menu entry) calls this.
     pub fn reveal(&self) {
         let file = self.0.borrow().draft.as_ref().and_then(|d| d.file.clone());
         if let Some(f) = file {
+            let f = std::path::absolute(&f).unwrap_or(f);
             self.emit(&EditorEvent::Reveal(f));
         }
     }
@@ -3117,6 +3153,11 @@ impl EditorActions for Actions {
             ed.answer(answer);
         }
     }
+    fn reveal_file(&self) {
+        if let Some(ed) = self.ed() {
+            ed.reveal();
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -3288,6 +3329,8 @@ macro_rules! theme_editor_glue {
                 ed.on_set_preview(move |on| a1.set_preview(on));
                 ed.on_jump(move |p| a2.jump(p.as_str()));
                 ed.on_dialog_answer(move |answer| a3.dialog_answer(answer.as_str()));
+                let a1 = a.clone();
+                ed.on_reveal_file(move || a1.reveal_file());
                 // `view-changed` has no arguments: the view is read from the global's own properties.
                 let weak = <$ui as $crate::__private::slint::ComponentHandle>::as_weak(self);
                 let acts = a.clone();

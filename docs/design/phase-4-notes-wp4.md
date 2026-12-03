@@ -34,7 +34,7 @@ Status: built December 3, 2026, on `e6e9a6b` (uncommitted). Spec: `phase-4-theme
 ## Deviations from §6 and §8.4
 
 1. **App tab hidden** by `state.has-app` (§6.4 says "hidden when the merged app section is empty"; the contract had nothing to say it, so the field was added).
-2. **Banner actions.** §6.9 gives a broken file "Open the file in its folder" and "Delete"; §7.3 gives an externally deleted file "Save again" and "Close". The Slint contract has no `reveal` or `close` callback (the model has `reveal()` but nothing connects it), so a broken file offers Delete, a deleted file Save again. Owner question J6.
+2. **Banner actions.** §6.9 gives a broken file "Open the file in its folder" and "Delete"; §7.3 gives an externally deleted file "Save again" and "Close". The Slint contract had no `reveal` or `close` callback, so a broken file offered Delete only, a deleted file Save again. **The reveal gap is closed (J6, decided yes by the owner, see "J6 follow-up" below):** a broken file and a file with problems now have "Open the file in its folder" in the banner. "Close" for a deleted file is still not there (no close callback; not part of J6).
 3. **Check tab:** no glass floor report per level (§6.7); the Glass tab shows the floor line of the shown level and the page floor on Shared (`state.floor-text`). The reference text under the Check tab is two fixed sentences by mode, not the material's actual references.
 4. **Row layout.** Each row is two lines: label, control, contrast chip, reset on the first; "Inherited from …" or the row's problem on the second, under the control. §6.4 sketches one line with the inherited text at the end. The label column is 208 px (the longest label, `glass.legibility.backdrop`, is 25 characters at 7.8 px).
 5. **Check tab rows** are two lines too (the swatches, the label and the badge; the numbers and "needs 4.5:1" under it): five columns do not fit 520 px in a monospace font.
@@ -43,6 +43,18 @@ Status: built December 3, 2026, on `e6e9a6b` (uncommitted). Spec: `phase-4-theme
 8. **Header** is three rows (name and mode; extends and preview; actions) so that nothing wraps at 520 px; "Unsaved" sits after Save.
 9. **Number rows** show the slider without its own value box and the exact field with the unit beside it.
 10. **Probes TE1 to TE10** are as §10.2 except TE6 (tree order, see above).
+
+## J6 follow-up: "Open the file in its folder" (owner decision, December 3, 2026, on `3a3192f`)
+
+The gap of deviation 2 is closed. `nuk` cannot depend on `nuk-shell` (the dependency goes the other way), so the kit only **raises an event**; the app opens Explorer.
+
+- **Contract (spec §8.4, §8.5):** `KitThemeEditor.reveal-file()` (callback); `KitEditorState.has-file: bool` (the open theme has a file: a user theme, broken or not) and `banner-file: bool` (the banner is about the file: it cannot be read, or it has problems; not for a notice, a change on disk, a built-in). `EditorActions::reveal_file`, wired by `theme_editor_glue!` to `ThemeEditor::reveal`.
+- **Model:** `ThemeEditor::reveal` raises `EditorEvent::Reveal(path)` with the **absolute** path (`std::path::absolute` on the draft's file: a relative `UserDir::Custom` such as `--themes-dir themes` is made absolute, as `reveal_in_explorer` requires); nothing for a built-in or with no theme open. Docs in `edit.rs` (module and event) and spec §8.5.
+- **UI (`theme-editor.slint`):** a ghost icon-only folder button (`Icons.folder`, accessible name and tooltip "Open the file in its folder") in the theme list's header row, right of "Themes", `enabled: state.has-file`. (First tried as a third button, then as a text button in its own row: the 240 px column is too narrow, Duplicate and Delete elided, then the label did; the screenshots showed it.) It comes before the list rows in the Tab order; `enabled: state.has-file` (disabled for a built-in, tooltip "Built-in themes have no file"); an entry "Open the file in its folder" in the narrow layout's More menu (disabled without a file); a small button with the folder icon in the banner when `state.banner-file`. All are kit `Button`s / `Menu` entries: Tab stops, Space or Enter presses them, the accessible name is the label.
+- **Gallery (`demo/theme_editor.rs`):** on `Reveal(path)` the app calls `nuk_shell::dialogs::reveal_in_explorer(path)`, **except in a quiet run** (every scripted run, and the test channel needs `--quiet`): then it logs `{"ev":"reveal-requested","path":…}` and sets the status line, and Explorer is never started. `demo-cmd theme-editor ui-reveal` presses the action (the component's callback). The editor's demo event `reveal` (value: the path) is unchanged.
+- **Tests:** unit `reveal_carries_the_absolute_path_of_the_draft_file` (`edit/tests.rs`: nothing for a built-in or no draft, the absolute path of `ocean.json` for a user theme, the window callback's method does the same, `has-file` / `banner-file` for a clean, a problem and a broken file; E16 still checks the broken one); the key list of the state JSON has the two fields; probe **TE11** (`tests/tests/checks/theme_editor.rs`: the list button is disabled for a built-in and a callback raises nothing; enabled for a user theme, one click, one `Reveal` with the absolute path; the narrow More menu entry raises it; a file with problems and a broken file show the action in their banner, which raises the broken file's path).
+- **Scripts:** `shots-p4-editor.ps1` seeds `unreadable.json` (a syntax error) and has a section "open the file in its folder": a built-in logs nothing, `ocean.json` logs `reveal-requested` with its absolute path (and the `reveal:<path>` event), `warnings.json` has `banner_file` and logs its path, `unreadable.json` is not editable, has `banner_file` and logs its path. New pictures `theme-editor-reveal-warnings` and `theme-editor-reveal-broken` (both themes; added to the list of `check-phase4.ps1`). The existing pictures `default` (built-in: disabled button), `user` (enabled), `narrow` and `issues` also show the action.
+- **Owner:** J6 is marked decided in `phase-4-owner-checks.md`; the known gap is struck; check E19 (a real Explorer) is new.
 
 ## Window material (owner request of 2026-12-03, item d)
 
@@ -62,11 +74,11 @@ Status: built December 3, 2026, on `e6e9a6b` (uncommitted). Spec: `phase-4-theme
 
 ## Pictures
 
-`docs/design/phase-4-shots/theme-editor-<state>.png` (dark main window) and `…-<state>-compare.png` (light), 1100 × 780 (a page of 931 px: the wide layout; `narrow` squeezes the editor to 600 px). States: `default` (Liquid Dark open, read-only), `user`, `glass`, `glass-regular`, `layout`, `type`, `motion`, `app`, `check`, `colour-open`, `dirty`, `unsaved-dialog`, `delete-dialog`, `issues`, `external`, `narrow`, `material-none|acrylic|mica|mica-alt`, `shell-material-none|acrylic|mica|mica-alt`, `saveflow-preview`. The folder is git-ignored. The editor's page at 880 × 700 (the default window) is the narrow layout: `theme-editor-default.png` of `shots-p4-themes.ps1` (written first, then overwritten by `shots-p4-editor.ps1` at 1100 × 780).
+`docs/design/phase-4-shots/theme-editor-<state>.png` (dark main window) and `…-<state>-compare.png` (light), 1100 × 780 (a page of 931 px: the wide layout; `narrow` squeezes the editor to 600 px). States: `default` (Liquid Dark open, read-only), `user`, `glass`, `glass-regular`, `layout`, `type`, `motion`, `app`, `check`, `colour-open`, `dirty`, `unsaved-dialog`, `delete-dialog`, `issues`, `external`, `narrow`, `material-none|acrylic|mica|mica-alt`, `shell-material-none|acrylic|mica|mica-alt`, `saveflow-preview`, and (J6 follow-up) `reveal-warnings`, `reveal-broken`. The folder is git-ignored. The editor's page at 880 × 700 (the default window) is the narrow layout: `theme-editor-default.png` of `shots-p4-themes.ps1` (written first, then overwritten by `shots-p4-editor.ps1` at 1100 × 780).
 
-## Probes TE1 to TE10 (`cargo test -p nuk-tests --test slint`)
+## Probes TE1 to TE11 (`cargo test -p nuk-tests --test slint`)
 
-All ten **PASS** (145 `PASS` lines in the whole run, no `FAIL`, no `SKIP`). Each runs a real `ThemeStore` on a scratch folder (`UserDir::Custom`, `Persist::None`), the real edit model and the probe window.
+All ten of the first run **PASS** (145 `PASS` lines in the whole run, no `FAIL`, no `SKIP`); TE11 (J6 follow-up) passes too. Each runs a real `ThemeStore` on a scratch folder (`UserDir::Custom`, `Persist::None`), the real edit model and the probe window.
 
 | Id | What it proved |
 |---|---|
@@ -80,6 +92,7 @@ All ten **PASS** (145 `PASS` lines in the whole run, no `FAIL`, no `SKIP`). Each
 | TE8 | opening another theme while dirty shows the Unsaved dialog (a group "Unsaved changes", text "Save changes to …?"); Cancel keeps the draft, "Discard changes" opens the other theme without saving, Save writes and opens |
 | TE9 | at 600 px the layout is narrow: no list, a Select "Theme" showing "Liquid Dark copy", a "More theme actions" button whose menu (a list "Theme actions") has Duplicate, Rename, Delete; widening brings the list back |
 | TE10 | on a scratch folder: duplicate, focus the accent field, Enter, Tab to the hex field, type `#3aa0ff` (this window's `Theme.t.accent` changes live, `selected()` does not), Enter, Ctrl+S: the file text equals the expected minimal JSON byte for byte |
+| TE11 | (J6 follow-up, not in the first run) "Open the file in its folder": disabled for a built-in and a callback raises nothing; a user theme raises `Reveal` once with the absolute path; the narrow More menu entry raises it; the banners of a file with problems and of a broken file have the button |
 
 Other test changes: E17 in `edit/tests.rs` (above), the JSON key list of the state, `tests/src/glue_editor.rs` (one `color_glue!`).
 
@@ -161,7 +174,7 @@ run-watched.ps1 -Script check-phase4.ps1                                   "0 ch
 ## Left open, and for the orchestrator
 
 - **Owner's part:** `phase-4-owner-checks.md` (sections A to I are results, J is six decisions).
-- **Spec edits (not made):** §8.4 gains `theme-options`, `fails`, `has-app` and the `View` rule above; §6.9 and §7.3 name "Open the file in its folder" and "Close", which need `reveal()` and a close callback in the Slint contract (J6); §11 WP3's check line `cargo tree -p nuk -e normal unchanged` now differs by one edge (`nuk` → `i-slint-core`, no new package); the check line `cargo build -p nuk-tests` works as written.
+- **Spec edits:** §8.4 now has `fails`, `has-app`, `has-file`, `banner-file` and `reveal-file()` (J6 follow-up; §6.2, §6.3, §6.9, §8.2, §8.5 and TE11 of §10.2 edited with it); **not made:** `theme-options` and the `View` rule above in §8.4, and "Close" of §7.3 (needs a close callback); §11 WP3's check line `cargo tree -p nuk -e normal unchanged` now differs by one edge (`nuk` → `i-slint-core`, no new package); the check line `cargo build -p nuk-tests` works as written.
 - **Mica Alt reference colours** (above) may be wrong: an inactive Mica Alt window showed the Mica fallback, not `#0a0a0a`.
 - **Not run:** a real Narrator, Accessibility Insights, 125 % and 150 % scaling, a real wallpaper behind an active window (the owner's checks); the editor at 880 × 700 in the default gallery window is the narrow layout, pictured by `shots-p4-themes.ps1` (`theme-editor-default.png` before `shots-p4-editor.ps1` overwrites it).
 - Open product questions from WP3 (deviations 1, 2, 8) are J1 to J3.

@@ -13,6 +13,10 @@
 // survives an edit); Slint cannot count or map a model, so Rust sends the counts (`state.fails`, `state.has-app`) and the
 // theme list a second time as `theme-options` (for the Select of the narrow layout).
 //
+// "Open the file in its folder" (a folder icon button in the theme list's header, an entry of the More menu, a button in the
+// banner of a broken or problem file) calls `KitThemeEditor.reveal-file()`; the app shows the file (see `edit.rs`). It is
+// disabled for a built-in, which has no file.
+//
 // What the user sees (section 6): a theme list (built-ins are read-only: Duplicate makes an editable copy), a header (name,
 // mode, extends, live preview, undo, redo, revert, save, use this theme), one banner, tabs (Colours, Glass, Layout, Type,
 // Motion, App, Check, Issues), a filter, and rows with a control per kind. Every colour row is a ColorField; length, float
@@ -68,6 +72,9 @@ export struct KitEditorState {
     can-save: bool, save-blocked: string, preview: bool, external: string, overrides: int, banner: string, banner-tone: string,
     dialog: string /* "" | "unsaved" | "delete" */, dialog-text: string, announce: string, announce-seq: int, floor-text: string,
     fails: int, has-app: bool,
+    // Added with the "Open the file in its folder" action: the open theme has a file (a user theme, broken or not; a built-in
+    // has none), and the banner is about that file (it cannot be read, or it has problems), so it offers the action.
+    has-file: bool, banner-file: bool,
 }
 
 export global KitThemeEditor {
@@ -107,6 +114,9 @@ export global KitThemeEditor {
     callback view-changed();
     callback jump(string);
     callback dialog-answer(string);
+    // "Open the file in its folder": the app shows the open theme's file (the edit model raises `EditorEvent::Reveal` with the
+    // absolute path; `nuk` cannot open Explorer itself).
+    callback reveal-file();
 }
 
 // What the component keeps between its parts (not part of the contract): which colour field to open (the gallery's
@@ -330,8 +340,26 @@ component ThemeList inherits Rectangle {
     VerticalLayout {
         padding: Theme.t.space.m;
         spacing: Theme.t.space.s;
-        Heading {
-            text: @tr("Themes");
+        // The heading and the file action of the open theme. The action is an icon: its name does not fit the 240 px column
+        // next to Duplicate and Delete (they would elide), and a banner button shows the full words for a broken file.
+        HorizontalLayout {
+            spacing: Theme.t.space.s;
+            Heading {
+                text: @tr("Themes");
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            Button {
+                icon: Icons.folder;
+                label: @tr("Open the file in its folder");
+                kind: ButtonKind.ghost;
+                size: ButtonSize.small;
+                enabled: KitThemeEditor.state.has-file;
+                tooltip: root.none-open ? @tr("Open a theme first") : root.builtin-open ? @tr("Built-in themes have no file") : @tr("Open the file in its folder");
+                clicked => {
+                    KitThemeEditor.reveal-file();
+                }
+            }
         }
         ScrollArea {
             vertical-stretch: 1;
@@ -427,6 +455,7 @@ component NarrowBar inherits HorizontalLayout {
                 { id: "duplicate", label: @tr("Duplicate"), kind: MenuEntryKind.item, disabled: root.none-open },
                 { id: "rename", label: @tr("Rename"), kind: MenuEntryKind.item, disabled: root.none-open || root.builtin-open },
                 { id: "delete", label: @tr("Delete"), kind: MenuEntryKind.item, disabled: root.none-open || root.builtin-open },
+                { id: "reveal", label: @tr("Open the file in its folder"), kind: MenuEntryKind.item, disabled: !KitThemeEditor.state.has-file },
             ];
             activated(id) => {
                 if (id == "duplicate") {
@@ -435,6 +464,8 @@ component NarrowBar inherits HorizontalLayout {
                     KitFocus.request("te-name");
                 } else if (id == "delete") {
                     KitThemeEditor.delete(KitThemeEditor.state.open);
+                } else if (id == "reveal") {
+                    KitThemeEditor.reveal-file();
                 }
             }
         }
@@ -1470,6 +1501,18 @@ export component ThemeEditor inherits Rectangle {
                             size: ButtonSize.small;
                             clicked => {
                                 KitThemeEditor.keep-mine();
+                            }
+                        }
+                    }
+                    // A file that cannot be read, or has problems: show it in its folder (to fix it by hand).
+                    if KitThemeEditor.state.banner-file: HorizontalLayout {
+                        alignment: start;
+                        Button {
+                            text: @tr("Open the file in its folder");
+                            icon: Icons.folder;
+                            size: ButtonSize.small;
+                            clicked => {
+                                KitThemeEditor.reveal-file();
                             }
                         }
                     }

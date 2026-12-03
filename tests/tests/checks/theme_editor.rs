@@ -1,4 +1,4 @@
-//! TE1 to TE10: the theme editor (phase-4-themes-editor.md section 10.2), on the testing backend. A real `ThemeStore` on a
+//! TE1 to TE11: the theme editor (phase-4-themes-editor.md section 10.2), on the testing backend. A real `ThemeStore` on a
 //! scratch folder (`UserDir::Custom`, `Persist::None`: nothing of the user's is touched), the real edit model
 //! (`nuk::theme::edit::ThemeEditor`, attached with `theme_editor_glue!`) and the `ThemeEditorProbe` window of
 //! `ui/p-theme-editor.slint` (the ThemeEditor in a 880 px wide window, narrowed by `editor-width`).
@@ -10,7 +10,7 @@
 use super::{Check, Entry, advance, chord, color, ensure, key, settle, type_text};
 use i_slint_backend_testing::{AccessibleRole, ElementHandle, ElementQuery};
 use nuk::color::ColorTarget;
-use nuk::theme::edit::{EditPhase, EditValue, ThemeEditor};
+use nuk::theme::edit::{EditPhase, EditValue, EditorEvent, ThemeEditor};
 use nuk::theme::{Persist, Rgba, ThemeId, ThemeStore, ThemeStoreConfig, UserDir};
 use nuk_tests::ui::{KitFocus, KitThemeEditor, ThemeEditorProbe};
 use slint::platform::Key;
@@ -30,6 +30,7 @@ pub fn checks() -> Vec<Entry> {
         ("TE8", "Unsaved dialog: opening another theme while dirty asks; Cancel, Discard and Save answer it", te8_unsaved),
         ("TE9", "narrow layout (below 760 px): the list is a Select labelled Theme, a More menu has Duplicate, Rename, Delete", te9_narrow),
         ("TE10", "end to end on a scratch folder: duplicate, set accent through the ColorField hex, save; the file is the minimal JSON", te10_end_to_end),
+        ("TE11", "Open the file in its folder: fires reveal for a user theme (absolute path), disabled for a built-in; the More menu and the problem banner offer it", te11_reveal),
     ]
 }
 
@@ -478,6 +479,81 @@ fn te9_narrow() -> Check {
     r.ui.set_editor_width(880.0);
     settle();
     ensure(!r.ui.get_narrow() && !all(&r.ui, AccessibleRole::List).is_empty(), || "widening did not bring the list back".to_string())
+}
+
+/// TE11: "Open the file in its folder". On a user theme the list's button is enabled, named, and raises `Reveal` with the
+/// absolute path of the file; on a built-in (no file) the button is disabled and nothing is raised. Narrow, the More menu has
+/// the entry. A file with problems (and a broken one) shows the action in its banner.
+fn te11_reveal() -> Check {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    const LABEL: &str = "Open the file in its folder";
+    let r = rig()?;
+    let seen: Rc<RefCell<Vec<PathBuf>>> = Rc::new(RefCell::new(Vec::new()));
+    let sink = seen.clone();
+    r.editor.on_event(move |ev| {
+        if let EditorEvent::Reveal(p) = ev {
+            sink.borrow_mut().push(p.clone());
+        }
+    });
+
+    // A built-in: the button is there and disabled, a click raises nothing, and no banner offers it.
+    let button = need(&r.ui, LABEL, AccessibleRole::Button)?;
+    ensure(button.accessible_enabled() == Some(false), || "the button is enabled for a built-in".to_string())?;
+    ensure(!r.global().get_state().has_file && !r.global().get_state().banner_file, || format!("state {:?}", r.global().get_state()))?;
+    ensure(
+        labels(&r.ui, AccessibleRole::Button).iter().filter(|l| l.as_str() == LABEL).count() == 1,
+        || "the built-in banner offers the action".to_string(),
+    )?;
+    r.global().invoke_reveal_file();
+    settle();
+    ensure(seen.borrow().is_empty(), || format!("a built-in raised {:?}", seen.borrow()))?;
+
+    // A user theme: enabled, one click, one event with the absolute path of the file.
+    r.global().invoke_duplicate("builtin:liquid-dark".into());
+    settle();
+    let file = r.theme_file("liquid-dark-copy");
+    ensure(r.global().get_state().has_file && !r.global().get_state().banner_file, || format!("state {:?}", r.global().get_state()))?;
+    let button = need(&r.ui, LABEL, AccessibleRole::Button)?;
+    ensure(button.accessible_enabled() == Some(true), || "the button is disabled for a user theme".to_string())?;
+    button.invoke_accessible_default_action();
+    settle();
+    ensure(*seen.borrow() == [file.clone()], || format!("raised {:?}, wanted {:?}", seen.borrow(), file))?;
+    ensure(seen.borrow()[0].is_absolute(), || "the path is not absolute".to_string())?;
+
+    // Narrow: the More menu has the entry, enabled, and it raises the event too.
+    r.ui.set_editor_width(600.0);
+    settle();
+    need(&r.ui, "More theme actions", AccessibleRole::Button)?.invoke_accessible_default_action();
+    settle();
+    advance(50);
+    let entry = need(&r.ui, LABEL, AccessibleRole::Button)?;
+    ensure(entry.accessible_enabled() != Some(false), || "the menu entry is disabled for a user theme".to_string())?;
+    entry.invoke_accessible_default_action();
+    settle();
+    advance(50);
+    ensure(seen.borrow().len() == 2 && seen.borrow()[1] == file, || format!("after the menu entry: {:?}", seen.borrow()))?;
+    r.ui.set_editor_width(880.0);
+    settle();
+
+    // A file with problems, and a broken one: the banner has the action (a second button next to the list's).
+    std::fs::write(r.theme_file("warn"), r##"{ "name": "Warn", "mode": "dark", "extends": "builtin:liquid-dark", "colour": 1 }"##).map_err(|e| e.to_string())?;
+    std::fs::write(r.theme_file("broken"), "{ \"name\": ").map_err(|e| e.to_string())?;
+    r.store.reload();
+    settle();
+    for (id, wants) in [("user:warn", "This file has"), ("user:broken", "This file cannot be read")] {
+        r.global().invoke_open(id.into());
+        settle();
+        let s = r.global().get_state();
+        ensure(s.banner.starts_with(wants) && s.banner_file && s.has_file, || format!("{id}: banner {:?} banner_file {} has_file {}", s.banner, s.banner_file, s.has_file))?;
+        let n = labels(&r.ui, AccessibleRole::Button).iter().filter(|l| l.as_str() == LABEL).count();
+        ensure(n == 2, || format!("{id}: {n} buttons named {LABEL:?}, wanted the list's and the banner's"))?;
+    }
+    let before = seen.borrow().len();
+    let banner_button = ElementQuery::from_root(&r.ui).match_accessible_label(LABEL).match_accessible_role(AccessibleRole::Button).find_all();
+    banner_button.last().ok_or("no banner button")?.invoke_accessible_default_action();
+    settle();
+    ensure(seen.borrow().len() == before + 1 && seen.borrow().last() == Some(&r.theme_file("broken")), || format!("after the banner button: {:?}", seen.borrow()))
 }
 
 /// TE10: end to end on a scratch folder: duplicate Liquid Dark, open the accent's ColorField, type a hex, Enter; the draft

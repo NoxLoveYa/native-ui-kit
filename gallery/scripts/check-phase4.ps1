@@ -77,7 +77,7 @@ $color = @("default", "open", "open-alpha", "bad-hex")
 $editor = @("default", "user", "glass", "glass-regular", "layout", "type", "motion", "app", "check", "colour-open", "dirty",
     "unsaved-dialog", "delete-dialog", "issues", "external", "narrow", "material-none", "material-acrylic", "material-mica",
     "material-mica-alt", "shell-material-none", "shell-material-acrylic", "shell-material-mica", "shell-material-mica-alt",
-    "saveflow-preview")
+    "saveflow-preview", "reveal-warnings", "reveal-broken")
 $names = @()
 foreach ($page in $themes.Keys) { foreach ($s in $themes[$page]) { $names += "$page-$s" } }
 foreach ($s in $color) { $names += "color-field-$s" }

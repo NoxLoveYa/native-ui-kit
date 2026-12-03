@@ -20,6 +20,9 @@
 //!                        what a click on the list or a button does: the component's own callbacks, which ask first (the
 //!                        Unsaved dialog when the draft is dirty, the Delete dialog)
 //! ui-answer <answer>     save | discard | cancel | delete: what a dialog button does
+//! ui-reveal              what "Open the file in its folder" does (the component's `reveal-file` callback): the editor raises
+//!                        `reveal` with the absolute path of the file; a quiet run logs `reveal-requested` (event `reveal-requested`,
+//!                        field `path`) and never opens Explorer; a built-in has no file and raises nothing
 //! use                    select the open theme (persisted unless `--themes-dir`)
 //! preview on|off         the live preview switch
 //! tab <tab>              colours | glass | layout | type | motion | app | check | issues (every window follows)
@@ -96,7 +99,10 @@ fn report(app: &Rc<App>, ed: &ThemeEditor) {
                 EditorEvent::Deleted(id) => ("deleted", id.to_string()),
                 EditorEvent::ExternalChange(id) => ("external-change", id.to_string()),
                 EditorEvent::Reloaded(id) => ("reloaded", id.to_string()),
-                EditorEvent::Reveal(p) => ("reveal", p.display().to_string()),
+                EditorEvent::Reveal(p) => {
+                    reveal(&app, p);
+                    ("reveal", p.display().to_string())
+                }
             };
             app.demo_event("theme-editor", name, &value);
         }
@@ -112,6 +118,19 @@ fn report(app: &Rc<App>, ed: &ThemeEditor) {
         };
         app.demo_event("theme-editor", name, &value);
     });
+}
+
+/// "Open the file in its folder": the editor raises the event with an absolute path and the app decides (`nuk` cannot open
+/// Explorer). Explorer takes the foreground, so a quiet or test-control run only logs `reveal-requested`.
+fn reveal(app: &Rc<App>, path: &std::path::Path) {
+    if app.quiet() {
+        app.log("reveal-requested", json!({ "path": path.display().to_string() }));
+        app.set_status(format!("reveal {}: off in quiet mode", path.display()));
+        return;
+    }
+    if let Err(e) = nuk_shell::dialogs::reveal_in_explorer(path) {
+        app.set_status(format!("cannot show {}: {e}", path.display()));
+    }
 }
 
 /// The page changed (`App::show_page`): the live preview restyles the whole app, so it stays on this page only.
@@ -246,6 +265,16 @@ pub(crate) fn command(app: &Rc<App>, args: &[&str]) -> Result<Value, String> {
             }
             Ok(json!({ "dialog": g.get_state().dialog.as_str(), "state": state_json(&ed) }))
         }
+        // What a click on "Open the file in its folder" does: the component's callback. A quiet run logs `reveal-requested <path>`
+        // (no Explorer); a built-in raises nothing.
+        ["ui-reveal"] => {
+            let ui = app.main_window().ok_or("no main window")?;
+            let g = ui.global::<KitThemeEditor>();
+            let st = g.get_state();
+            let (has_file, banner_file) = (st.has_file, st.banner_file);
+            g.invoke_reveal_file();
+            Ok(json!({ "has_file": has_file, "banner_file": banner_file, "state": state_json(&ed) }))
+        }
         // The filter field: `filter accent` shows only the rows whose path has "accent"; `filter` alone clears it.
         ["filter", text @ ..] => {
             let ui = app.main_window().ok_or("no main window")?;
@@ -288,6 +317,6 @@ pub(crate) fn command(app: &Rc<App>, args: &[&str]) -> Result<Value, String> {
                 "preview": ed.state().preview,
             }))
         }
-        _ => Err("theme-editor: demo-cmd theme-editor open <id> | dup <id> | set <path> <value> | live <path> <value> | reset <path> | undo | redo | save | revert | rename <name> | delete <id> | use | preview on|off | tab <tab> | level <level> | state | contrast | file | bench <n>".into()),
+        _ => Err("theme-editor: demo-cmd theme-editor open <id> | dup <id> | set <path> <value> | live <path> <value> | reset <path> | undo | redo | save | revert | rename <name> | delete <id> | ui-reveal | use | preview on|off | tab <tab> | level <level> | state | contrast | file | bench <n>".into()),
     }
 }

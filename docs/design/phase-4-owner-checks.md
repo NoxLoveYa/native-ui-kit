@@ -12,7 +12,7 @@ How to fill it in: type **P** (pass), **F** (fail) or **N** (not applicable) in 
 2. The window must be at least 930 px wide for the wide layout (the page is 168 px narrower than the window; below 760 px the editor shows its narrow layout).
 3. The pictures to compare with: `docs\design\phase-4-shots\<page>-<state>.png` (Liquid Dark) and `<page>-<state>-compare.png` (Liquid Light). The editor's are `theme-editor-<state>.png`; the font pass is in `phase-4-shots\font\`, the Phase 3 pictures before this phase in `phase-4-shots\before\`.
 4. Tools: **Accessibility Insights for Windows** (FastPass), **Narrator** (Win+Ctrl+Enter), a contrast tool (TPGi Colour Contrast Analyser), Notepad.
-5. Known gaps (do **not** count them as failures): the five of Phase 3 section 7.2 (**A1** no `menu` role, **A2** no `dialog` role, **A3** no `status`/`alert` role, **A6** text values instead of RangeValue, **A7** no Focus action on switch and radio-button roles), and the two of this phase: **the editor has no "Open the file in its folder" action** (the model raises `Reveal` but the Slint contract has no callback for it) and **the Check tab does not show the glass floor per level** (the Glass tab does).
+5. Known gaps (do **not** count them as failures): the five of Phase 3 section 7.2 (**A1** no `menu` role, **A2** no `dialog` role, **A3** no `status`/`alert` role, **A6** text values instead of RangeValue, **A7** no Focus action on switch and radio-button roles), and the one of this phase: **the Check tab does not show the glass floor per level** (the Glass tab does). (The second gap, the missing "Open the file in its folder" action, is closed: J6 below; check E19.)
 
 ## A. The final themes (WP1; spec 10.4 item 1)
 
@@ -74,13 +74,14 @@ Page `Theme editor`, wide layout.
 | E9 | **Pointer feel**: drag the saturation area and the hue slider and the Slider rows, live preview on | no stutter (the release bench says 0.7 ms per edit); the preview follows the pointer | | |
 | E10 | **Notepad**: open the file of the open draft (`%TEMP%\nuk-owner-themes\<name>.json`), change `accent`, save it. First with a clean draft, then with an unsaved edit in the editor | clean: the draft reloads by itself (a polite announcement "changed on disk and reloaded"); dirty: the banner "changed on disk" with Reload and Keep mine; Keep mine then Save overwrites the file | | |
 | E11 | Delete the open file in Explorer | the banner "was deleted on disk" with **Save again** | | |
-| E12 | A file with problems (copy `gallery\themes-sample\broken.json` into the folder) | listed as "3 warnings"; opened: the banner "This file has 3 problems. Saving rewrites it without them", the Issues tab lists them | | |
-| E13 | A file with a JSON syntax error | listed as Broken; opened: read-only, the error text, a Delete action; Save refuses | | |
+| E12 | A file with problems (copy `gallery\themes-sample\broken.json` into the folder) | listed as "3 warnings"; opened: the banner "This file has 3 problems. Saving rewrites it without them" (with an **Open the file in its folder** button), the Issues tab lists them | | |
+| E13 | A file with a JSON syntax error | listed as Broken; opened: read-only, the error text, a Delete action and an **Open the file in its folder** button; Save refuses | | |
 | E14 | Turn **Preview** off and on | off: the app goes back to the selected theme at once; on: the draft shows again | | |
 | E15 | Leave the page and come back (nav) | the preview stops on other pages and comes back with the page | | |
-| E16 | **Narrow layout**: shrink the window below 930 px | the list becomes a Select "Theme", Duplicate, Rename and Delete are in the "..." menu; rows put the name above the control | | |
+| E16 | **Narrow layout**: shrink the window below 930 px | the list becomes a Select "Theme", Duplicate, Rename, Delete and Open the file in its folder are in the "..." menu; rows put the name above the control | | |
 | E17 | The **Check tab** with a failing pair (set `faint` to something dark) | the tab label shows the count; Fail rows have an icon and the word; a "Go to ..." link jumps to the row and its control has the focus | | |
 | E18 | The **Glass tab**: window material at the top of Shared, a floor line on Regular and Thick | Off, Acrylic, Mica, Mica Alt change the window live; the floor line says what the page or the tint is raised to | | |
+| E19 | **Open the file in its folder** (J6): open a user theme and press the folder icon button in the list's header, right of "Themes" (also: the "..." menu when narrow; the button in the banner of a file with problems or a broken one), by mouse and by Tab and Space or Enter. Open a built-in | Explorer opens with the theme's `.json` selected (a normal run, not quiet); the button has the name "Open the file in its folder" for a screen reader; for a built-in it is disabled and its tooltip says "Built-in themes have no file" | | |
 
 ## F. Contrast spot check (spec 10.4 item 2)
 
@@ -128,4 +129,4 @@ Measure with the contrast tool (picker on the real pixels over a Mica wallpaper,
 | J3 | **Slider steps** (WP3 deviation 2): lengths up to 4 step by 0.1, floats up to 0.2 by 0.001, so shipped values can be set. Keep? | |
 | J4 | **Window material switch on the Shell page** overrides every theme for the app (`set_effective_backdrop`); the editor's switch edits the theme. Keep both? | |
 | J5 | **Unsaved dialog layout**: Save and Cancel, with "Discard changes" as a ghost button in the body (spec 6.10). Keep? | |
-| J6 | **"Open the file in its folder"** is missing (see Known gaps). Add a `reveal()` callback to the Slint contract? | |
+| J6 | **"Open the file in its folder"** is missing (see Known gaps). Add a `reveal()` callback to the Slint contract? | **Decided: yes** (owner, December 3, 2026). Done: `KitThemeEditor.reveal-file()`; a folder icon button in the list's header, an entry of the More menu, a button in the broken-file and problems banners; the model raises `EditorEvent::Reveal(absolute path)` and the app calls `nuk_shell::dialogs::reveal_in_explorer` (spec 8.5). Check E19. |

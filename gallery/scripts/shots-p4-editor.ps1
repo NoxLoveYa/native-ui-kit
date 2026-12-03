@@ -7,6 +7,8 @@
 #     change, no flicker event) while the folder watcher reports the same bytes; undo and redo after the save;
 #   - duplicate, rename (the file is renamed, `extends` of a dependant is rewritten, the selection moves, no `fallback`) and
 #     delete (a selected theme: no `fallback`) on scratch files;
+#   - "Open the file in its folder": `ui-reveal` logs `reveal-requested <path>` (the absolute path of the file) in a quiet run and
+#     never opens Explorer; nothing for a built-in; pictures of the banner of a file with problems and of a broken file;
 #   - an external edit of the open file: a clean draft is reloaded, a dirty one raises `external-change`;
 #   - the bench: 100 finished edits of the accent, timed one by one (debug: recorded; release decides, p95 <= 4 ms).
 # The editor works on a scratch theme folder (`--themes-dir`, `%TEMP%\nuk-gallery-checks\themes-p4-editor`), so the owner's
@@ -43,6 +45,8 @@ Write-Theme "ocean" $oceanText
 Write-Theme "child" "{`n  `"`$schema`": `"./schema.json`",`n  `"schema-version`": 1,`n  `"name`": `"Ocean Child`",`n  `"mode`": `"dark`",`n  `"extends`": `"user:ocean`",`n  `"kit`": {`n    `"accent`": `"#ff8800`"`n  }`n}`n"
 # A file with three warnings (an unknown key, a number out of range, a bad colour).
 Copy-Item (Join-Path $Root "gallery\themes-sample\broken.json") (Join-Path $themes "warnings.json")
+# A file that cannot be read (JSON syntax): its banner offers "Open the file in its folder".
+Write-Theme "unreadable" "{ `"name`": "
 
 # ---- helpers ---------------------------------------------------------------------------------------------------------------
 function Hex([double[]]$c) { return ("#{0:x2}{1:x2}{2:x2}" -f [int]$c[0], [int]$c[1], [int]$c[2]) }
@@ -168,6 +172,41 @@ try {
     $null = Cmd $p "tab issues"
     $null = Shot $p "issues"
     $null = Cmd $p "tab colours"
+
+    # "Open the file in its folder" (J6): the component's callback (`ui-reveal`) raises the editor's `reveal` event with the
+    # absolute path of the file. A quiet run must not open Explorer (it takes the foreground): the gallery logs
+    # `reveal-requested` with the path instead. A built-in has no file: nothing is raised.
+    "==== open the file in its folder ===="
+    function Reveals() { return @(Read-Log | Where-Object { $_.ev -eq "reveal-requested" }) }
+    function Reveal-Events($p) { $ev = Events $p; return @($ev | Where-Object { $_ -like "reveal:*" }) }
+    Clear-Events $p
+    $none = (Reveals).Count
+    $null = Cmd $p "open builtin:liquid-dark"
+    $r = Cmd $p "ui-reveal"
+    Check "a built-in has no file: the action has nothing to show (has_file false) and raises no reveal" ((Ok $r) -and -not $r.result.has_file -and -not $r.result.banner_file -and (Reveals).Count -eq $none -and (Reveal-Events $p).Count -eq 0) "reveal-requested lines: $((Reveals).Count - $none)"
+
+    $ocean = Join-Path $themes "ocean.json"
+    $null = Cmd $p "open user:ocean"
+    $r = Cmd $p "ui-reveal"
+    $hit = @(Reveals | Select-Object -Skip $none)
+    Check "a user theme: ui-reveal logs one reveal-requested with the absolute path of its file" ((Ok $r) -and $r.result.has_file -and $hit.Count -eq 1 -and $hit[0].path -eq $ocean -and [IO.Path]::IsPathRooted($hit[0].path)) "path=$($hit[0].path)"
+    Check "and the editor reported reveal:<path>" ((Reveal-Events $p) -contains "reveal:$ocean") ((Reveal-Events $p) -join ",")
+
+    $warn = Join-Path $themes "warnings.json"
+    $null = Cmd $p "open user:warnings"
+    $r = Cmd $p "ui-reveal"
+    $hit = @(Reveals | Select-Object -Skip $none)
+    Check "a file with problems: its banner offers the action (banner_file) and the path is its file" ((Ok $r) -and $r.result.banner_file -and $hit.Count -eq 2 -and $hit[1].path -eq $warn) "path=$($hit[1].path)"
+    $null = Shot $p "reveal-warnings"
+
+    $unreadable = Join-Path $themes "unreadable.json"
+    $r = Cmd $p "open user:unreadable"
+    Check "an unreadable file opens read-only (not editable) with the action in its banner" ((Ok $r) -and -not $r.result.editable) "open=$($r.result.open)"
+    $r = Cmd $p "ui-reveal"
+    $hit = @(Reveals | Select-Object -Skip $none)
+    Check "a broken file: ui-reveal logs its path" ((Ok $r) -and $r.result.banner_file -and $hit.Count -eq 3 -and $hit[2].path -eq $unreadable) "path=$($hit[2].path)"
+    $null = Shot $p "reveal-broken"
+    $null = Cmd $p "open user:ocean"
 
     # a change on disk
     $null = Cmd $p "open user:ocean"

@@ -434,9 +434,9 @@ Wide (component width ≥ `narrow-below`, default 760 px):
 +--------------------------+----------------------------------------------------------------------+
 ```
 
-- Left column 240 px: the theme list (a `list`, rows like the gallery's Themes page: name, a lock icon for built-ins, a status badge "2 warnings" / "Broken", a dot for the draft with unsaved changes, `accent-soft` on the open theme, a check mark on the selected theme). Under it: Duplicate (primary when a built-in is open), Delete (danger, disabled for built-ins).
+- Left column 240 px: the theme list (a `list`, rows like the gallery's Themes page: name, a lock icon for built-ins, a status badge "2 warnings" / "Broken", a dot for the draft with unsaved changes, `accent-soft` on the open theme, a check mark on the selected theme). Under it: Duplicate (primary when a built-in is open) and Delete (danger, disabled for built-ins). In the list's header, right of "Themes": a ghost folder icon button "Open the file in its folder" (disabled for built-ins, 6.9; it is an icon because the words do not fit the column next to the two buttons).
 - Right: header (name `TextField`, mode `Segmented`, extends `Select`), the action row, an optional `Banner`, `Tabs`, a filter `TextField` with the search icon, and the rows in a `ScrollArea`.
-- Narrow (< 760 px): the list becomes a `Select` "Theme" at the top; Duplicate, Rename and Delete move into a "More" `Menu`; rows wrap (name above the control).
+- Narrow (< 760 px): the list becomes a `Select` "Theme" at the top; Duplicate, Rename, Delete and "Open the file in its folder" move into a "More" `Menu`; rows wrap (name above the control).
 
 ### 6.3 Theme list and actions
 
@@ -516,7 +516,8 @@ Filter: the search field filters the current tab's rows by key path (case-insens
 
 - **On open:** the file's diagnostics (`store.diagnostics(id)`) show in the Issues tab and per row; a `Banner` (warn) says "This file has 3 problems. Saving rewrites it without them: unknown keys are removed and values are clamped." (F1: the draft is the sanitized overlay, so that is what a save writes.)
 - **While editing:** controls cannot produce bad values (ranges, kinds), so the draft's own issues are only: name (empty, > 64 chars, taken), extends (none possible from the Select: it lists only themes that would not form a cycle and are not broken), the 256 KiB cap, and app-section type warnings. Each blocks Save with its message, except app warnings (the store falls back per key, as today).
-- **Broken files** (JSON syntax, newer schema): they open read-only with the store's error ("invalid JSON: line 4 column 9") and two actions: "Open the file in its folder" (the app decides how; the editor raises `reveal(path)`) and "Delete". The editor never rewrites a file it could not parse.
+- **Broken files** (JSON syntax, newer schema): they open read-only with the store's error ("invalid JSON: line 4 column 9") and two actions: "Open the file in its folder" (a button in the banner; the app decides how, 8.5) and "Delete" (the banner's action). The editor never rewrites a file it could not parse. A file with problems (the warn banner) has the same "Open the file in its folder" button, so the user can fix it by hand.
+- **Open the file in its folder** (owner decision J6): a ghost folder icon button in the theme list's header (accessible name and tooltip "Open the file in its folder"; disabled for a built-in, "Built-in themes have no file"), an entry of the More menu when narrow, and the banner button above. It calls `KitThemeEditor.reveal-file()`; the model raises `EditorEvent::Reveal(absolute path)`; the app shows the file (8.5).
 
 ### 6.10 Undo, redo, save shortcut
 
@@ -684,7 +685,8 @@ pub struct EditorState {
 }
 pub enum ExternalState { None, ChangedWhileDirty, Deleted }
 pub enum EditorEvent { Opened(ThemeId), Saved { id: ThemeId, bytes: usize }, Duplicated(ThemeId), Renamed { from: ThemeId, to: ThemeId },
-                       Deleted(ThemeId), ExternalChange(ThemeId), Reloaded(ThemeId), Reveal(PathBuf) }
+                       Deleted(ThemeId), ExternalChange(ThemeId), Reloaded(ThemeId),
+                       Reveal(PathBuf) /* the ABSOLUTE path of the open user theme's file; see 8.5 */ }
 pub enum EditError { NoUserDir, ReadOnly, Unknown(ThemeId), Broken(ThemeId), NotATheme(String /* path */), BadValue { path: String, message: String },
                      NameInvalid(String), NameTaken(String), FolderFull, TooBig(usize), Io(String), Busy }
 
@@ -713,6 +715,7 @@ impl ThemeEditor {
     pub fn state(&self) -> EditorState;
     pub fn draft_json(&self) -> Option<String>;                              // exactly what save writes
     pub fn on_event(&self, f: impl FnMut(&EditorEvent) + 'static);
+    pub fn reveal(&self);                                                   // raises EditorEvent::Reveal(absolute file path); nothing for a built-in (8.5)
 }
 
 // Pure helpers (unit-tested without a store):
@@ -736,6 +739,7 @@ pub trait EditorActions {                                            // one meth
     fn undo(&self); fn redo(&self); fn save(&self); fn revert(&self); fn keep_mine(&self); fn set_preview(&self, on: bool);
     fn view_changed(&self, tab: &str, level: &str, filter: &str); fn jump(&self, path: &str);
     fn dialog_answer(&self, answer: &str /* "save" | "discard" | "cancel" | "delete" */);
+    fn reveal_file(&self);                                                // "Open the file in its folder" (8.5)
 }
 ```
 
@@ -781,7 +785,9 @@ export struct KitEditorPair { id: string, group: string, label: string, fg: colo
 export struct KitEditorIssue { severity: string, path: string, message: string }
 export struct KitEditorState { open: string, name: string, dark: bool, extends: string, editable: bool, dirty: bool, can-undo: bool, can-redo: bool,
                                can-save: bool, save-blocked: string, preview: bool, external: string, overrides: int, banner: string, banner-tone: string,
-                               dialog: string /* "" | "unsaved" | "delete" */, dialog-text: string, announce: string, announce-seq: int, floor-text: string }
+                               dialog: string /* "" | "unsaved" | "delete" */, dialog-text: string, announce: string, announce-seq: int, floor-text: string,
+                               fails: int, has-app: bool,                      // added by WP4 (Slint cannot count a model)
+                               has-file: bool, banner-file: bool }             // added for J6: the open theme has a file; the banner is about it
 export global KitThemeEditor {
     in property <[KitEditorTheme]> themes;  in property <[KitEditorRow]> rows;  in property <[KitEditorPair]> pairs;
     in property <[KitEditorIssue]> issues;  in property <KitEditorState> state;  in property <[SelectOption]> extends-options;
@@ -793,11 +799,28 @@ export global KitThemeEditor {
     callback set-name(string); callback set-mode(bool); callback set-extends(string);
     callback undo(); callback redo(); callback save(); callback revert(); callback keep-mine(); callback set-preview(bool);
     callback view-changed(); callback jump(string); callback dialog-answer(string);
+    callback reveal-file();                                                   // "Open the file in its folder" (J6, 8.5)
 }
 export component ThemeEditor inherits Rectangle { in property <length> narrow-below: 760px; }
 ```
 
 `[string]` and `[color]` fields inside a struct used in a model deserialize through serde as arrays [U, WP1 stub compiles them; WP4 probe TE2 reads them]. `SelectOption` comes from `select.slint` (an import of the composite).
+
+### 8.5 Open the file in its folder (owner decision J6)
+
+`nuk` must not depend on `nuk-shell` (the dependency goes the other way), so the editor never opens Explorer. The Slint component calls `KitThemeEditor.reveal-file()`, the glue calls `EditorActions::reveal_file`, and the edit model (`ThemeEditor::reveal`) raises `EditorEvent::Reveal(path)` with the **absolute** path of the open theme's file (a relative `UserDir::Custom` folder is made absolute with `std::path::absolute`; the file need not exist). A theme without a file (a built-in, or nothing open) raises nothing; the UI also disables the action (`state.has-file`). Broken files and files with problems have a file and raise it.
+
+The app shows the file; on Windows:
+
+```rust
+editor.on_event(|ev| {
+    if let nuk::theme::edit::EditorEvent::Reveal(path) = ev {
+        let _ = nuk_shell::dialogs::reveal_in_explorer(path);   // absolute paths only, no `"` in the path
+    }
+});
+```
+
+The gallery does this in `gallery/src/demo/theme_editor.rs`, except in a quiet or test-control run: Explorer takes the foreground, so it logs `reveal-requested` (field `path`) and sets the status line instead. `demo-cmd theme-editor ui-reveal` presses the action; `shots-p4-editor.ps1` asserts the log line (the absolute path of the file; none for a built-in).
 
 ---
 
@@ -872,6 +895,7 @@ Harness and helpers as Phase 3 (`key`, `chord`, `type_text`, `click_at`, `mock_d
 | TE8 | WP4 | Unsaved dialog: opening another theme while dirty shows the Dialog; Discard / Save / Cancel answers reach `dialog-answer` |
 | TE9 | WP4 | Narrow layout below 760 px: the list is a Select labelled "Theme"; the More menu has Duplicate, Rename, Delete |
 | TE10 | WP4 | End to end on a temp folder (`UserDir::Custom`): duplicate Liquid Dark, set accent through the ColorField hex, save; the file text equals the expected minimal JSON; the probe window's `Theme.t.accent` changed during preview |
+| TE11 | J6 | "Open the file in its folder": for a built-in the list's button is disabled and a callback raises nothing; for a user theme it raises `Reveal` once with the absolute path of the file; the narrow More menu has the entry and raises it; a file with problems and a broken file show the action in their banner |
 
 ### 10.3 Gallery (quiet mode, `--control stdin`, under `run-watched.ps1`)
 

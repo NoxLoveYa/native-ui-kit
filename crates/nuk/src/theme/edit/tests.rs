@@ -1054,6 +1054,54 @@ fn e16_a_file_with_warnings_and_a_broken_file() {
     assert!(r.events.borrow().contains(&EditorEvent::Reveal(r.dir.join("broken.json"))));
 }
 
+// ---- "Open the file in its folder" ----------------------------------------------------------------
+
+fn reveals(r: &Rig) -> Vec<PathBuf> {
+    r.events.borrow().iter().filter_map(|e| if let EditorEvent::Reveal(p) = e { Some(p.clone()) } else { None }).collect()
+}
+
+/// The event carries the absolute path of the draft's file; a built-in has no file and raises nothing; the window's
+/// `reveal-file` callback (the `EditorActions` method) does the same as `reveal()`.
+#[test]
+fn reveal_carries_the_absolute_path_of_the_draft_file() {
+    let warn = r##"{ "name": "Warn", "mode": "dark", "extends": "builtin:liquid-dark", "colour": 1 }"##;
+    let r = rig(&[("ocean", ocean_text()), ("warn", warn.to_string()), ("broken", "{ \"name\": ".to_string())]);
+
+    // Nothing open, then a built-in: no file, no event, and the state says so.
+    r.ed.reveal();
+    assert!(reveals(&r).is_empty());
+    r.ed.open(&ThemeId::builtin("liquid-dark")).unwrap();
+    r.ed.reveal();
+    assert!(reveals(&r).is_empty(), "a built-in has no file");
+    let s = r.ed.0.borrow().state_json();
+    assert_eq!((s["has-file"].as_bool(), s["banner-file"].as_bool()), (Some(false), Some(false)));
+
+    // A user theme: the event holds the absolute path of its file.
+    r.ed.open(&id("user:ocean")).unwrap();
+    r.ed.reveal();
+    let got = reveals(&r);
+    assert_eq!(got, [r.dir.join("ocean.json")]);
+    assert!(got[0].is_absolute(), "{:?}", got[0]);
+    assert!(got[0].exists());
+    let s = r.ed.0.borrow().state_json();
+    assert_eq!((s["has-file"].as_bool(), s["banner-file"].as_bool()), (Some(true), Some(false)), "a clean file has no file banner");
+
+    // The window's callback goes through the same method.
+    let actions: Rc<dyn EditorActions> = Rc::new(Actions(Rc::downgrade(&r.ed.0)));
+    actions.reveal_file();
+    assert_eq!(reveals(&r), [r.dir.join("ocean.json"), r.dir.join("ocean.json")]);
+
+    // A file with problems and a broken one: the banner is about the file and offers the action.
+    r.ed.open(&id("user:warn")).unwrap();
+    let s = r.ed.0.borrow().state_json();
+    assert_eq!((s["has-file"].as_bool(), s["banner-file"].as_bool()), (Some(true), Some(true)));
+    r.ed.open(&id("user:broken")).unwrap();
+    let s = r.ed.0.borrow().state_json();
+    assert_eq!((s["has-file"].as_bool(), s["banner-file"].as_bool()), (Some(true), Some(true)));
+    r.ed.reveal();
+    assert_eq!(reveals(&r).last(), Some(&r.dir.join("broken.json")));
+}
+
 // ---- the contrast readout -----------------------------------------------------------------------
 
 #[test]
@@ -1150,7 +1198,7 @@ fn the_json_has_every_field_of_the_slint_structs() {
         sorted(&[
             "open", "name", "dark", "extends", "editable", "dirty", "can-undo", "can-redo", "can-save", "save-blocked", "preview",
             "external", "overrides", "banner", "banner-tone", "dialog", "dialog-text", "announce", "announce-seq", "floor-text",
-            "fails", "has-app"
+            "fails", "has-app", "has-file", "banner-file"
         ])
     );
     assert_eq!(state["open"], "user:ocean");
