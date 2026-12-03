@@ -22,22 +22,48 @@
 //! Unicode (an unpaired surrogate) arrives unchanged. At most 128 KiB. The reader rejects anything malformed or
 //! oversized and never panics.
 //!
-//! # Trust
+//! # Security model
 //!
-//! The pipe name is predictable (`\\.\pipe\nuk.<app-id>.<session>`), so neither side takes the other on trust:
+//! The pipe name is predictable (`\\.\pipe\nuk.<app-id>.<session>`), so neither side takes the other on trust. What
+//! is protected: the first instance must only act on arguments that a process of the same user, at the same or a
+//! higher integrity level, sent (an elevated app must not be driven by a medium process, a normal one not by a
+//! sandboxed low-integrity one), and a second launch must only hand its arguments to such a process. The processes
+//! of one user at one integrity level trust each other: they could do the same to each other directly.
 //!
-//! - The server creates the pipe with `FILE_FLAG_FIRST_PIPE_INSTANCE` (a name that is taken means no activation,
-//!   see [`InstanceGuard::can_activate`]) and with a DACL that grants **only the current user**. Remote clients are
-//!   rejected. Three instances of the pipe serve in parallel, so a client that connects and says nothing blocks one
-//!   of them for at most 2 s.
-//! - The client opens the pipe with `SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION` (the server cannot act as
-//!   the client), then checks that the process behind the pipe (`GetNamedPipeServerProcessId`) runs in the same
-//!   session and under the same token user. Only then does it write, and only then does it allow that one
-//!   process to take the foreground. An unverified server gets nothing.
-//! - Not reaching a verified server within 2 s (the first instance just exited, or the mutex name is squatted)
-//!   makes the second launch try the mutex once more and then run as an instance of its own, without activation.
+//! **The server** (the first instance):
 //!
-//! A first instance that runs elevated is not reachable from a non-elevated launch: the second then runs on its own.
+//! - creates the pipe with `FILE_FLAG_FIRST_PIPE_INSTANCE` (a name that is taken means no activation, see
+//!   [`InstanceGuard::can_activate`]), `PIPE_REJECT_REMOTE_CLIENTS`, and an explicit security descriptor: the
+//!   owner is the current user (not the default owner, the Administrators group, of an elevated token), the one
+//!   DACL entry grants that user only what a client needs (`FILE_WRITE_DATA`, `FILE_READ_ATTRIBUTES`,
+//!   `READ_CONTROL`, `SYNCHRONIZE`), **not** `FILE_CREATE_PIPE_INSTANCE`, which is the same bit as
+//!   `FILE_APPEND_DATA` and so part of `GENERIC_WRITE`: no client can add an instance. The server needs that
+//!   right itself to create its second and third instance, so it creates all three with a wider DACL and narrows
+//!   every one before it serves (`restrict_pipe`); it fails closed when that does not work;
+//! - puts a mandatory label on the pipe at its **own** integrity level, no-write-up. Without one an elevated
+//!   server's pipe is implicitly medium, and every medium process of the user could write to it;
+//! - after it read a message and before it parses it, impersonates the client (`ImpersonateNamedPipeClient`, at the
+//!   identification level the client asked for, reverted on every path), reads the client's token and drops the
+//!   message unless the client has the same session and user and an integrity level not below the server's
+//!   (`Identity::admits`). Three instances of the pipe serve in parallel and a client that connects and says
+//!   nothing, or sends slowly, holds one for at most 2 s (the deadline is checked before every read).
+//!
+//! **The client** (the second launch) opens the pipe with `SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION` (the
+//! server cannot act as the client) and, with the same `Identity::admits` rule, accepts a server only when:
+//!
+//! - the process behind the pipe (`GetNamedPipeServerProcessId`) runs in the same session, as the same user, at an
+//!   integrity level not below the client's (a low-integrity process of the same user cannot squat the name), and
+//! - the pipe object is owned by the same user. A process id can be reused after the server is gone; the owner of
+//!   the object stays, so an old foreign server whose id a process of ours now has is not taken for ours.
+//!
+//! Only then does it write, and only then does it allow that one process to take the foreground
+//! (`AllowSetForegroundWindow(pid)`). An unverified server gets nothing.
+//!
+//! **When it fails** (no verified server within 2 s, or one that is not trusted: the first instance just exited, the
+//! name is squatted, the first instance runs at a higher level than the second launch can reach) the second launch
+//! tries the mutex once more and then runs as an instance of its own, [`Instance::Primary`] without activation. An
+//! elevated first instance is therefore not reachable from a non-elevated launch, and the other way round (a
+//! stronger launch does not feed a weaker app).
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -53,25 +79,30 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{
     ERROR_ALREADY_EXISTS, ERROR_BROKEN_PIPE, ERROR_FILE_NOT_FOUND, ERROR_IO_PENDING, ERROR_NO_DATA, ERROR_OPERATION_ABORTED, ERROR_PIPE_BUSY,
-    ERROR_PIPE_CONNECTED, GENERIC_WRITE, GetLastError, HANDLE, WAIT_OBJECT_0,
+    ERROR_PIPE_CONNECTED, GetLastError, HANDLE, WAIT_OBJECT_0,
 };
 use windows::Win32::Security::{
-    ACCESS_ALLOWED_ACE, ACL, ACL_REVISION, AddAccessAllowedAce, GetLengthSid, GetTokenInformation, InitializeAcl, InitializeSecurityDescriptor,
-    PSECURITY_DESCRIPTOR, PSID, SECURITY_ATTRIBUTES, SECURITY_DESCRIPTOR, SetSecurityDescriptorDacl, TOKEN_QUERY, TOKEN_USER, TokenUser,
+    ACCESS_ALLOWED_ACE, ACE_FLAGS, ACL, ACL_REVISION, ACL_REVISION_DS, AddAccessAllowedAce, AddMandatoryAce, DACL_SECURITY_INFORMATION,
+    GetKernelObjectSecurity, GetLengthSid, GetSecurityDescriptorOwner, GetSidSubAuthority, GetSidSubAuthorityCount, GetTokenInformation,
+    InitializeAcl, InitializeSecurityDescriptor, OWNER_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID,
+    RevertToSelf, SECURITY_ATTRIBUTES, SECURITY_DESCRIPTOR, SetKernelObjectSecurity, SetSecurityDescriptorDacl, SetSecurityDescriptorOwner,
+    SetSecurityDescriptorSacl, TOKEN_INFORMATION_CLASS, TOKEN_MANDATORY_LABEL, TOKEN_QUERY, TOKEN_USER, TokenIntegrityLevel, TokenSessionId,
+    TokenUser,
 };
 use windows::Win32::Storage::FileSystem::{
-    CreateFileW, FILE_ALL_ACCESS, FILE_ATTRIBUTE_NORMAL, FILE_FLAG_FIRST_PIPE_INSTANCE, FILE_FLAG_OVERLAPPED, FILE_SHARE_MODE, OPEN_EXISTING,
-    PIPE_ACCESS_INBOUND, ReadFile, SECURITY_IDENTIFICATION, SECURITY_SQOS_PRESENT, WriteFile,
+    CreateFileW, FILE_ALL_ACCESS, FILE_ATTRIBUTE_NORMAL, FILE_FLAG_FIRST_PIPE_INSTANCE, FILE_FLAG_OVERLAPPED, FILE_FLAGS_AND_ATTRIBUTES,
+    FILE_READ_ATTRIBUTES, FILE_SHARE_MODE, FILE_WRITE_DATA, OPEN_EXISTING, PIPE_ACCESS_INBOUND, READ_CONTROL, ReadFile, SECURITY_IDENTIFICATION, SECURITY_SQOS_PRESENT, SYNCHRONIZE,
+    WRITE_DAC, WriteFile,
 };
 use windows::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
 use windows::Win32::System::Pipes::{
-    ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, GetNamedPipeServerProcessId, PIPE_READMODE_BYTE, PIPE_REJECT_REMOTE_CLIENTS,
-    PIPE_TYPE_BYTE, PIPE_WAIT, WaitNamedPipeW,
+    ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, GetNamedPipeServerProcessId, ImpersonateNamedPipeClient, PIPE_READMODE_BYTE,
+    PIPE_REJECT_REMOTE_CLIENTS, PIPE_TYPE_BYTE, PIPE_WAIT, WaitNamedPipeW,
 };
 use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
 use windows::Win32::System::Threading::{
-    CreateEventW, CreateMutexW, GetCurrentProcess, GetCurrentProcessId, INFINITE, OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION,
-    ResetEvent, SetEvent, WaitForMultipleObjects,
+    CreateEventW, CreateMutexW, GetCurrentProcess, GetCurrentProcessId, GetCurrentThread, INFINITE, OpenProcess, OpenProcessToken, OpenThreadToken,
+    PROCESS_QUERY_LIMITED_INFORMATION, ResetEvent, SetEvent, WaitForMultipleObjects,
 };
 use windows::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow;
 use windows::core::{HRESULT, PCWSTR};
@@ -250,19 +281,46 @@ fn names(app_id: &str) -> io::Result<Names> {
 
 // --- who is who ---
 
-/// The session and the token user of this process: what a pipe server has to match.
+/// Does `have` meet `need`? Integrity RIDs order as plain numbers (untrusted 0, low 0x1000, medium 0x2000, high
+/// 0x3000, system 0x4000, with levels in between).
+fn integrity_at_least(have: u32, need: u32) -> bool {
+    have >= need
+}
+
+/// The binary SID `S-1-16-<rid>` of an integrity level.
+fn integrity_sid(rid: u32) -> [u8; 12] {
+    let mut sid = [1, 1, 0, 0, 0, 0, 0, 16, 0, 0, 0, 0];
+    sid[8..].copy_from_slice(&rid.to_le_bytes());
+    sid
+}
+
+/// Who a token belongs to: what the two ends of the pipe have to match.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Identity {
     session: u32,
     /// The binary SID of the token user.
     sid: Vec<u8>,
+    /// The mandatory integrity level (RID).
+    integrity: u32,
 }
 
 impl Identity {
     fn current() -> io::Result<Identity> {
         // SAFETY: no preconditions; the pseudo handle needs no closing.
-        let sid = token_user_sid(unsafe { GetCurrentProcess() })?;
-        Ok(Identity { session: current_session(), sid })
+        let token = process_token(unsafe { GetCurrentProcess() })?;
+        Identity::of_token(handle(&token))
+    }
+
+    /// The identity behind `token` (a handle with `TOKEN_QUERY`; an impersonation token needs level identification or more).
+    fn of_token(token: HANDLE) -> io::Result<Identity> {
+        Ok(Identity { session: token_session(token)?, sid: token_sid(token)?, integrity: token_integrity(token)? })
+    }
+
+    /// Does this process trust `peer` (the other end of the pipe)? Same session, same user, and an integrity level
+    /// that is not lower than ours: a process that runs with less right than we do must neither feed this one nor
+    /// be fed by it.
+    fn admits(&self, peer: &Identity) -> bool {
+        peer.session == self.session && peer.sid == self.sid && integrity_at_least(peer.integrity, self.integrity)
     }
 }
 
@@ -270,48 +328,153 @@ fn handle(h: &OwnedHandle) -> HANDLE {
     HANDLE(h.as_raw_handle())
 }
 
-/// The token user of a process, as a binary SID.
-fn token_user_sid(process: HANDLE) -> io::Result<Vec<u8>> {
+/// The token of a process (a valid process handle with query access, or the pseudo handle).
+fn process_token(process: HANDLE) -> io::Result<OwnedHandle> {
     let mut token = HANDLE::default();
-    // SAFETY: `process` is a valid process handle with query access (or the pseudo handle); `token` receives a new handle.
+    // SAFETY: the caller's `process` is valid; `token` receives a new handle.
     unsafe { OpenProcessToken(process, TOKEN_QUERY, &mut token) }.map_err(win_err)?;
     // SAFETY: `OpenProcessToken` returned a new handle, which nothing else owns.
-    let token = unsafe { OwnedHandle::from_raw_handle(token.0) };
+    Ok(unsafe { OwnedHandle::from_raw_handle(token.0) })
+}
+
+/// The token of the calling thread while it impersonates, queryable.
+fn thread_token() -> io::Result<OwnedHandle> {
+    let mut token = HANDLE::default();
+    // SAFETY: the pseudo handle of the current thread is valid; `token` receives a new handle. `openasself = true`:
+    // the access check runs as the process, because an identification-level token cannot pass one.
+    unsafe { OpenThreadToken(GetCurrentThread(), TOKEN_QUERY, true, &mut token) }.map_err(win_err)?;
+    // SAFETY: `OpenThreadToken` returned a new handle, which nothing else owns.
+    Ok(unsafe { OwnedHandle::from_raw_handle(token.0) })
+}
+
+/// `GetTokenInformation` into a buffer that is 8-aligned (which `TOKEN_USER` and `TOKEN_MANDATORY_LABEL` need). Any
+/// pointer in the data points into the same buffer.
+fn token_info(token: HANDLE, class: TOKEN_INFORMATION_CLASS) -> io::Result<Vec<u64>> {
     let mut len = 0u32;
     // SAFETY: a null buffer asks for the needed size, which lands in `len`.
-    let _ = unsafe { GetTokenInformation(handle(&token), TokenUser, None, 0, &mut len) };
+    let _ = unsafe { GetTokenInformation(token, class, None, 0, &mut len) };
     if len == 0 {
         return Err(io::Error::last_os_error());
     }
-    // u64 elements: the buffer starts 8-aligned, which `TOKEN_USER` needs.
     let mut buf = vec![0u64; (len as usize).div_ceil(8)];
     // SAFETY: `buf` holds at least `len` bytes.
-    unsafe { GetTokenInformation(handle(&token), TokenUser, Some(buf.as_mut_ptr().cast()), len, &mut len) }.map_err(win_err)?;
-    // SAFETY: the call filled `buf` with a `TOKEN_USER`, whose SID points into the same buffer (alive here).
-    let sid = unsafe { (*buf.as_ptr().cast::<TOKEN_USER>()).User.Sid };
-    // SAFETY: `sid` is a valid SID inside `buf`; `GetLengthSid` gives its byte length.
-    let n = unsafe { GetLengthSid(sid) } as usize;
-    // SAFETY: the `n` bytes of the SID are inside `buf`.
-    Ok(unsafe { std::slice::from_raw_parts(sid.0.cast::<u8>(), n) }.to_vec())
+    unsafe { GetTokenInformation(token, class, Some(buf.as_mut_ptr().cast()), len, &mut len) }.map_err(win_err)?;
+    Ok(buf)
 }
 
-/// Is the process that serves `pipe` in our session and run by our user? Gives its process id when it is.
+/// A copy of the bytes of a valid SID.
+///
+/// # Safety
+/// `sid` must point at a valid, readable SID.
+unsafe fn copy_sid(sid: PSID) -> Vec<u8> {
+    // SAFETY: the caller promises a valid SID, so `GetLengthSid` gives its byte length.
+    let n = unsafe { GetLengthSid(sid) } as usize;
+    // SAFETY: the `n` bytes of the SID are readable.
+    unsafe { std::slice::from_raw_parts(sid.0.cast::<u8>(), n) }.to_vec()
+}
+
+/// The token user, as a binary SID.
+fn token_sid(token: HANDLE) -> io::Result<Vec<u8>> {
+    let buf = token_info(token, TokenUser)?;
+    // SAFETY: the call filled `buf` with a `TOKEN_USER`, whose SID points into the same buffer (alive here).
+    Ok(unsafe { copy_sid((*buf.as_ptr().cast::<TOKEN_USER>()).User.Sid) })
+}
+
+/// The mandatory integrity level of the token (the last sub-authority of its integrity SID).
+fn token_integrity(token: HANDLE) -> io::Result<u32> {
+    let buf = token_info(token, TokenIntegrityLevel)?;
+    // SAFETY: the call filled `buf` with a `TOKEN_MANDATORY_LABEL`, whose SID points into the same buffer (alive here).
+    let sid = unsafe { (*buf.as_ptr().cast::<TOKEN_MANDATORY_LABEL>()).Label.Sid };
+    // SAFETY: `sid` is a valid SID; the sub-authority count is read before an index is derived from it.
+    unsafe {
+        match *GetSidSubAuthorityCount(sid) {
+            0 => Err(io::Error::from(io::ErrorKind::InvalidData)),
+            n => Ok(*GetSidSubAuthority(sid, u32::from(n) - 1)),
+        }
+    }
+}
+
+/// The session the token belongs to.
+fn token_session(token: HANDLE) -> io::Result<u32> {
+    let buf = token_info(token, TokenSessionId)?;
+    // The first four bytes of the buffer are the `u32` session id.
+    Ok(buf[0] as u32)
+}
+
+/// The owner SID of a kernel object (`handle` needs `READ_CONTROL`).
+fn object_owner(object: HANDLE) -> io::Result<Vec<u8>> {
+    let mut needed = 0u32;
+    // SAFETY: a null descriptor asks for the size.
+    let _ = unsafe { GetKernelObjectSecurity(object, OWNER_SECURITY_INFORMATION.0, None, 0, &mut needed) };
+    if needed == 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let mut buf = vec![0u64; (needed as usize).div_ceil(8)];
+    let psd = PSECURITY_DESCRIPTOR(buf.as_mut_ptr().cast());
+    // SAFETY: `buf` holds `needed` bytes.
+    unsafe { GetKernelObjectSecurity(object, OWNER_SECURITY_INFORMATION.0, Some(psd), needed, &mut needed) }.map_err(win_err)?;
+    let (mut owner, mut defaulted) = (PSID::default(), false.into());
+    // SAFETY: `psd` is the descriptor just read; the out pointers are valid.
+    unsafe { GetSecurityDescriptorOwner(psd, &mut owner, &mut defaulted) }.map_err(win_err)?;
+    if owner.0.is_null() {
+        return Err(io::Error::from(io::ErrorKind::NotFound));
+    }
+    // SAFETY: the owner SID sits inside `buf` (alive here).
+    Ok(unsafe { copy_sid(owner) })
+}
+
+/// Is the server of `pipe` ours? Gives its process id when it is. Both checks must pass:
+///
+/// - the process behind the pipe runs in our session, as our user, at an integrity level not below ours (a low
+///   integrity process of the same user could otherwise squat the name);
+/// - the pipe object itself is owned by our user. A process id can be reused once the server is gone, the owner
+///   of the object cannot: an old server of another user whose id now belongs to one of our processes is refused.
+///   (The write goes to the pipe, not to the process, so a reused id also cannot receive the message.)
 fn verify_server(pipe: HANDLE, me: &Identity) -> Option<u32> {
     let mut pid = 0u32;
     // SAFETY: `pipe` is a valid pipe handle and `pid` a valid out pointer.
     unsafe { GetNamedPipeServerProcessId(pipe, &mut pid) }.ok()?;
-    let mut session = 0u32;
-    // SAFETY: `session` is a valid out pointer.
-    unsafe { ProcessIdToSessionId(pid, &mut session) }.ok()?;
-    if session != me.session {
-        return None;
-    }
     // SAFETY: plain query; the handle is owned below. A server of another user (or higher integrity) is not
     // openable, which also counts as "not ours".
     let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.ok()?;
     // SAFETY: `OpenProcess` returned a new handle, which nothing else owns.
     let process = unsafe { OwnedHandle::from_raw_handle(process.0) };
-    (token_user_sid(handle(&process)).ok()? == me.sid).then_some(pid)
+    let token = process_token(handle(&process)).ok()?;
+    if !me.admits(&Identity::of_token(handle(&token)).ok()?) {
+        return None;
+    }
+    (object_owner(pipe).ok()? == me.sid).then_some(pid)
+}
+
+/// The thread impersonates the client of a pipe for as long as this value lives, and reverts on every path.
+struct Impersonating;
+
+impl Impersonating {
+    /// `pipe` is the server end, after it read from the client.
+    fn client_of(pipe: HANDLE) -> Option<Impersonating> {
+        // SAFETY: `pipe` is a valid pipe handle.
+        unsafe { ImpersonateNamedPipeClient(pipe) }.ok()?;
+        Some(Impersonating)
+    }
+}
+
+impl Drop for Impersonating {
+    fn drop(&mut self) {
+        // SAFETY: no preconditions.
+        if unsafe { RevertToSelf() }.is_err() {
+            // The thread keeps the client's token. The client connected with identification level, so the token
+            // cannot be used to act, but say so.
+            eprintln!("nuk-shell: single instance: RevertToSelf failed");
+        }
+    }
+}
+
+/// Is the client of `pipe`, whose message the server has just read, one that this process trusts (`Identity::admits`)?
+/// The client's token is read under identification-level impersonation.
+fn client_is_trusted(pipe: HANDLE, me: &Identity) -> bool {
+    let Some(_impersonating) = Impersonating::client_of(pipe) else { return false };
+    let Ok(token) = thread_token() else { return false };
+    Identity::of_token(handle(&token)).is_ok_and(|client| me.admits(&client))
 }
 
 // --- wire format ---
@@ -448,11 +611,12 @@ fn forward(pipe: &str, message: &[u8], me: &Identity, timeout: Duration) -> Forw
     let deadline = Instant::now() + timeout;
     loop {
         // SAFETY: `name` is NUL-terminated and outlives the call. SQOS identification: the server learns who we are
-        // and cannot act as us.
+        // and cannot act as us. Access: write data, and read the owner. Not `GENERIC_WRITE`, which on a pipe also
+        // carries `FILE_CREATE_PIPE_INSTANCE`.
         let file = unsafe {
             CreateFileW(
                 PCWSTR(name.as_ptr()),
-                GENERIC_WRITE.0,
+                CLIENT_ACCESS,
                 FILE_SHARE_MODE(0),
                 None,
                 OPEN_EXISTING,
@@ -494,57 +658,119 @@ struct Listener {
     threads: Vec<JoinHandle<()>>,
 }
 
-/// One instance of the pipe. The DACL grants `FILE_ALL_ACCESS` to the SID `user` and to nobody else.
-fn create_pipe(name: &[u16], first: bool, user: &[u8]) -> io::Result<OwnedHandle> {
-    // The ACL: its header plus one ACCESS_ALLOWED_ACE, whose last member (`SidStart`) is the first DWORD of the SID.
+/// What a client needs on the pipe: write the message, read the owner (`verify_server`), wait on the handle, and the
+/// attributes (`CreateFileW` always asks for `FILE_READ_ATTRIBUTES`). Not `FILE_CREATE_PIPE_INSTANCE`, the right to
+/// add an instance, which is the same bit as `FILE_APPEND_DATA` and so also part of `GENERIC_WRITE`: a client must
+/// not open the pipe with that.
+const CLIENT_ACCESS: u32 = FILE_WRITE_DATA.0 | FILE_READ_ATTRIBUTES.0 | READ_CONTROL.0 | SYNCHRONIZE.0;
+/// The DACL while the server creates its instances: creating the second and third checks the access of the new server
+/// handle (`FILE_CREATE_PIPE_INSTANCE`, read, `WRITE_DAC`, ...) against the first instance's DACL, so the user gets
+/// everything. It is replaced by [`CLIENT_ACCESS`] (`restrict_pipe`) before the first client is served.
+const CREATION_ACCESS: u32 = FILE_ALL_ACCESS.0;
+/// `SYSTEM_MANDATORY_LABEL_NO_WRITE_UP`: a process of lower integrity cannot open the object for writing.
+const LABEL_NO_WRITE_UP: u32 = 1;
+
+/// Build a security descriptor and pass it to `f`: owner `user`, a DACL with one entry (`access` for `user`), and,
+/// when `label` is given, a SACL with a mandatory label of that integrity level and no-write-up.
+fn with_descriptor<R>(user: &[u8], access: u32, label: Option<u32>, f: impl FnOnce(PSECURITY_DESCRIPTOR) -> R) -> io::Result<R> {
+    let user_sid = PSID(user.as_ptr().cast_mut().cast());
+    // The DACL: its header plus one ACCESS_ALLOWED_ACE, whose last member (`SidStart`) is the first DWORD of the SID.
     let acl_len = (size_of::<ACL>() + size_of::<ACCESS_ALLOWED_ACE>() - size_of::<u32>() + user.len()).next_multiple_of(4);
     let mut acl_buf = vec![0u32; acl_len / 4];
     let acl = acl_buf.as_mut_ptr().cast::<ACL>();
-    // SAFETY: `acl` points at `acl_len` zeroed, DWORD-aligned bytes. `user` is a valid SID (from `token_user_sid`).
+    // SAFETY: `acl` points at `acl_len` zeroed, DWORD-aligned bytes. `user` is a valid SID (from `token_sid`).
     unsafe {
         InitializeAcl(acl, acl_len as u32, ACL_REVISION).map_err(win_err)?;
-        AddAccessAllowedAce(acl, ACL_REVISION, FILE_ALL_ACCESS.0, PSID(user.as_ptr().cast_mut().cast())).map_err(win_err)?;
+        AddAccessAllowedAce(acl, ACL_REVISION, access, user_sid).map_err(win_err)?;
+    }
+    // The SACL: its header plus one mandatory label ACE (4 bytes header, 4 bytes policy, the SID).
+    let label_sid = label.map(integrity_sid);
+    let sacl_len = (size_of::<ACL>() + 8 + label_sid.map_or(0, |s| s.len())).next_multiple_of(4);
+    let mut sacl_buf = vec![0u32; sacl_len / 4];
+    let sacl = sacl_buf.as_mut_ptr().cast::<ACL>();
+    if let Some(sid) = &label_sid {
+        // SAFETY: `sacl` points at `sacl_len` zeroed, DWORD-aligned bytes; `sid` is a valid SID.
+        unsafe {
+            InitializeAcl(sacl, sacl_len as u32, ACL_REVISION_DS).map_err(win_err)?;
+            AddMandatoryAce(sacl, ACL_REVISION_DS, ACE_FLAGS(0), LABEL_NO_WRITE_UP, PSID(sid.as_ptr().cast_mut().cast())).map_err(win_err)?;
+        }
     }
     let mut sd = SECURITY_DESCRIPTOR::default();
     let psd = PSECURITY_DESCRIPTOR((&raw mut sd).cast::<c_void>());
-    // SAFETY: `psd` points at a `SECURITY_DESCRIPTOR` that lives past the calls; `acl` outlives them too.
+    // SAFETY: `psd` points at a `SECURITY_DESCRIPTOR` that lives past the calls; the ACLs and the SID outlive them too.
     unsafe {
         // SECURITY_DESCRIPTOR_REVISION
         InitializeSecurityDescriptor(psd, 1).map_err(win_err)?;
+        SetSecurityDescriptorOwner(psd, Some(user_sid), false).map_err(win_err)?;
         SetSecurityDescriptorDacl(psd, true, Some(acl), false).map_err(win_err)?;
+        if label_sid.is_some() {
+            SetSecurityDescriptorSacl(psd, true, Some(sacl), false).map_err(win_err)?;
+        }
     }
-    let attributes = SECURITY_ATTRIBUTES { nLength: size_of::<SECURITY_ATTRIBUTES>() as u32, lpSecurityDescriptor: psd.0, bInheritHandle: false.into() };
+    Ok(f(psd))
+}
+
+/// One instance of the pipe. Owner and only DACL entry: the SID `user` ([`CREATION_ACCESS`] for now, see
+/// `restrict_pipe`). Mandatory label: integrity level `label`, no-write-up, so a process below that level cannot open it
+/// at all (an elevated server gets a label above medium here; without it the object is implicitly medium).
+fn create_pipe(name: &[u16], first: bool, user: &[u8], label: u32) -> io::Result<OwnedHandle> {
     let first = if first { FILE_FLAG_FIRST_PIPE_INSTANCE } else { Default::default() };
-    // SAFETY: `name` is NUL-terminated and outlives the call; `attributes`, the descriptor and the ACL are alive
-    // during the call (the system copies them).
-    let pipe = unsafe {
-        CreateNamedPipeW(
-            PCWSTR(name.as_ptr()),
-            PIPE_ACCESS_INBOUND | FILE_FLAG_OVERLAPPED | first,
-            PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
-            PIPE_INSTANCES,
-            0,
-            MAX_MESSAGE as u32,
-            0,
-            Some(&attributes),
-        )
-    };
-    if pipe.is_invalid() {
-        return Err(io::Error::last_os_error());
-    }
-    // SAFETY: `CreateNamedPipeW` returned a new handle, which nothing else owns.
-    Ok(unsafe { OwnedHandle::from_raw_handle(pipe.0) })
+    // `WRITE_DAC` on the handle: `restrict_pipe` replaces the DACL through it.
+    let mode = PIPE_ACCESS_INBOUND | FILE_FLAG_OVERLAPPED | first | FILE_FLAGS_AND_ATTRIBUTES(WRITE_DAC.0);
+    with_descriptor(user, CREATION_ACCESS, Some(label), |psd| {
+        let attributes =
+            SECURITY_ATTRIBUTES { nLength: size_of::<SECURITY_ATTRIBUTES>() as u32, lpSecurityDescriptor: psd.0, bInheritHandle: false.into() };
+        // SAFETY: `name` is NUL-terminated and outlives the call; `attributes` and the descriptor are alive during the
+        // call (the system copies them).
+        let pipe = unsafe {
+            CreateNamedPipeW(
+                PCWSTR(name.as_ptr()),
+                mode,
+                PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
+                PIPE_INSTANCES,
+                0,
+                MAX_MESSAGE as u32,
+                0,
+                Some(&attributes),
+            )
+        };
+        if pipe.is_invalid() {
+            return Err(io::Error::last_os_error());
+        }
+        // SAFETY: `CreateNamedPipeW` returned a new handle, which nothing else owns.
+        Ok(unsafe { OwnedHandle::from_raw_handle(pipe.0) })
+    })?
+}
+
+/// Replace the DACL of an instance by a single entry, [`CLIENT_ACCESS`] for `user`: from now on no client, not even
+/// one of the same user, may add an instance of the pipe (`FILE_CREATE_PIPE_INSTANCE`).
+fn restrict_pipe(pipe: &OwnedHandle, user: &[u8]) -> io::Result<()> {
+    with_descriptor(user, CLIENT_ACCESS, None, |psd| {
+        // SAFETY: `pipe` is a valid handle with `WRITE_DAC`; `psd` is a valid descriptor with a DACL.
+        unsafe { SetKernelObjectSecurity(handle(pipe), DACL_SECURITY_INFORMATION, psd) }.map_err(win_err)
+    })?
 }
 
 impl Listener {
     fn start(pipe_name: &str, sink: Sink, me: &Identity) -> io::Result<Listener> {
+        Listener::start_labelled(pipe_name, sink, me, me.integrity)
+    }
+
+    /// `label` is the integrity level of the pipe's mandatory label, which is [`Identity::integrity`] for a real
+    /// listener; the tests lower it to let a low-integrity client in and see that the server turns it away.
+    fn start_labelled(pipe_name: &str, sink: Sink, me: &Identity, label: u32) -> io::Result<Listener> {
         let name = wide(pipe_name);
         // The first instance fails when the name exists: that is what tells a squatted name from a free one.
-        let mut pipes = vec![create_pipe(&name, true, &me.sid)?];
+        let mut pipes = vec![create_pipe(&name, true, &me.sid, label)?];
         // Further instances join the pipe that is ours now. When one fails, fewer serve.
         while pipes.len() < PIPE_INSTANCES as usize {
-            let Ok(p) = create_pipe(&name, false, &me.sid) else { break };
+            let Ok(p) = create_pipe(&name, false, &me.sid, label) else { break };
             pipes.push(p);
+        }
+        // Every instance, before any client is served. Failing here fails the whole listener: no pipe rather than
+        // one that anybody of the user's processes could add instances to.
+        for p in &pipes {
+            restrict_pipe(p, &me.sid)?;
         }
         // SAFETY: no preconditions; a manual-reset event, not signalled.
         let stop = unsafe { CreateEventW(None, true, false, None) }.map_err(win_err)?;
@@ -553,8 +779,8 @@ impl Listener {
         // On an error below, dropping the half-built listener stops the threads that already run.
         let mut listener = Listener { stop, threads: Vec::new() };
         for (n, pipe) in pipes.into_iter().enumerate() {
-            let (stop, sink) = (listener.stop.try_clone()?, sink.clone());
-            listener.threads.push(std::thread::Builder::new().name(format!("nuk-single-instance-{n}")).spawn(move || serve(&pipe, &stop, &sink))?);
+            let (stop, sink, me) = (listener.stop.try_clone()?, sink.clone(), me.clone());
+            listener.threads.push(std::thread::Builder::new().name(format!("nuk-single-instance-{n}")).spawn(move || serve(&pipe, &stop, &sink, &me))?);
         }
         Ok(listener)
     }
@@ -598,8 +824,9 @@ fn wait(io_done: HANDLE, stop: HANDLE, timeout: Option<Duration>) -> Wake {
     }
 }
 
-/// The pipe thread of one instance: accept a client, read its message, hand it to the sink, repeat until `stop` is set.
-fn serve(pipe: &OwnedHandle, stop: &OwnedHandle, sink: &Sink) {
+/// The pipe thread of one instance: accept a client, read its message, check who sent it (`client_is_trusted`), hand
+/// it to the sink, repeat until `stop` is set. A message from a client that is not trusted is dropped unparsed.
+fn serve(pipe: &OwnedHandle, stop: &OwnedHandle, sink: &Sink, me: &Identity) {
     let (Some(connect_event), Some(read_event)) = (new_event(), new_event()) else { return };
     let mut failures = 0u32;
     loop {
@@ -634,7 +861,8 @@ fn serve(pipe: &OwnedHandle, stop: &OwnedHandle, sink: &Sink) {
         };
         failures = 0;
         if connected
-            && let Some(bytes) = read_message(pipe, &read_event, stop)
+            && let Some(bytes) = read_message(pipe, &read_event, stop, READ_TIMEOUT)
+            && client_is_trusted(handle(pipe), me)
             && let Some(activation) = decode(&bytes)
         {
             sink(activation);
@@ -658,12 +886,18 @@ fn finish_io(pipe: &OwnedHandle, ov: &mut OVERLAPPED) {
     }
 }
 
-/// Read until the client closes. `None` when the message is too big, too slow, or the thread is stopping.
-fn read_message(pipe: &OwnedHandle, event: &OwnedHandle, stop: &OwnedHandle) -> Option<Vec<u8>> {
-    let deadline = Instant::now() + READ_TIMEOUT;
+/// Read until the client closes. `None` when the message is too big, takes longer than `timeout`, or the thread is
+/// stopping.
+fn read_message(pipe: &OwnedHandle, event: &OwnedHandle, stop: &OwnedHandle, timeout: Duration) -> Option<Vec<u8>> {
+    let deadline = Instant::now() + timeout;
     let mut data = Vec::new();
     let mut chunk = [0u8; 4096];
     loop {
+        // A client that trickles bytes never leaves a read pending (each read finds data at once), so the deadline
+        // has to be looked at here and not only while waiting.
+        if Instant::now() >= deadline {
+            return None;
+        }
         // SAFETY: `event` is a valid event.
         let _ = unsafe { ResetEvent(handle(event)) };
         let mut ov = OVERLAPPED { hEvent: handle(event), ..Default::default() };
@@ -706,12 +940,25 @@ fn read_message(pipe: &OwnedHandle, event: &OwnedHandle, stop: &OwnedHandle) -> 
 mod tests {
     use super::*;
     use std::sync::mpsc;
+    use windows::Win32::Foundation::{ERROR_ACCESS_DENIED, WAIT_EVENT};
+    use windows::Win32::Storage::FileSystem::{FILE_APPEND_DATA, FILE_CREATE_PIPE_INSTANCE};
     use windows::Win32::Security::{
-        ACL_SIZE_INFORMATION, AclSizeInformation, DACL_SECURITY_INFORMATION, GetAce, GetAclInformation, GetKernelObjectSecurity,
-        GetSecurityDescriptorDacl,
+        ACL_SIZE_INFORMATION, AclSizeInformation, CREATE_RESTRICTED_TOKEN_FLAGS, LABEL_SECURITY_INFORMATION, CreateRestrictedToken, DuplicateTokenEx, GetAce,
+        GetAclInformation, GetSecurityDescriptorDacl, GetSecurityDescriptorSacl, SECURITY_IMPERSONATION_LEVEL,
+        SetTokenInformation, TOKEN_ACCESS_MASK, TOKEN_ADJUST_DEFAULT, TOKEN_ASSIGN_PRIMARY, TOKEN_DUPLICATE, TOKEN_TYPE, TokenImpersonation,
+        TokenPrimary,
     };
+    use windows::Win32::System::Threading::{
+        CREATE_UNICODE_ENVIRONMENT, CreateProcessAsUserW, DETACHED_PROCESS, PROCESS_INFORMATION, STARTUPINFOW, SetThreadToken, TerminateProcess,
+        WaitForSingleObject,
+    };
+    use windows::core::PWSTR;
 
     const SHORT: Duration = Duration::from_millis(300);
+    const IL_LOW: u32 = 0x1000;
+    const IL_MEDIUM: u32 = 0x2000;
+    const IL_HIGH: u32 = 0x3000;
+    const IL_SYSTEM: u32 = 0x4000;
 
     fn test_id(tag: &str) -> String {
         format!("nuk-tests.{tag}.{}", std::process::id())
@@ -776,7 +1023,7 @@ mod tests {
         let deadline = Instant::now() + Duration::from_secs(2);
         loop {
             // SAFETY: `name` is NUL-terminated and outlives the call.
-            let h = unsafe { CreateFileW(PCWSTR(name.as_ptr()), GENERIC_WRITE.0, FILE_SHARE_MODE(0), None, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, None) };
+            let h = unsafe { CreateFileW(PCWSTR(name.as_ptr()), CLIENT_ACCESS, FILE_SHARE_MODE(0), None, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, None) };
             match h {
                 // SAFETY: a new handle, which nothing else owns.
                 Ok(h) => return unsafe { OwnedHandle::from_raw_handle(h.0) },
@@ -918,42 +1165,448 @@ mod tests {
         assert_eq!(rx.recv_timeout(Duration::from_secs(5)).expect("delivered").args, vec![os("secret")]);
     }
 
-    /// M1: the pipe's DACL has one entry, for the current user.
-    #[test]
-    fn the_pipe_grants_only_the_current_user() {
-        let me = Identity::current().unwrap();
-        let name = wide(&names(&test_id("dacl")).unwrap().pipe);
-        let pipe = create_pipe(&name, true, &me.sid).unwrap();
+    // --- N1/N2: who may talk to whom ---
 
+    /// The entries of an object's ACL as (type, mask, SID), for the DACL or the SACL (`LABEL_SECURITY_INFORMATION`).
+    fn acl_entries(object: HANDLE, info: u32, sacl: bool) -> Vec<(u8, u32, Vec<u8>)> {
         let mut needed = 0u32;
         // SAFETY: a null descriptor asks for the size.
-        let _ = unsafe { GetKernelObjectSecurity(handle(&pipe), DACL_SECURITY_INFORMATION.0, None, 0, &mut needed) };
+        let _ = unsafe { GetKernelObjectSecurity(object, info, None, 0, &mut needed) };
         assert!(needed > 0);
         let mut buf = vec![0u64; (needed as usize).div_ceil(8)];
         let psd = PSECURITY_DESCRIPTOR(buf.as_mut_ptr().cast());
         // SAFETY: `buf` holds `needed` bytes.
-        unsafe { GetKernelObjectSecurity(handle(&pipe), DACL_SECURITY_INFORMATION.0, Some(psd), needed, &mut needed) }.unwrap();
+        unsafe { GetKernelObjectSecurity(object, info, Some(psd), needed, &mut needed) }.unwrap();
         let (mut present, mut defaulted) = (false.into(), false.into());
         let mut acl: *mut ACL = std::ptr::null_mut();
         // SAFETY: `psd` is the descriptor just read; the out pointers are valid.
-        unsafe { GetSecurityDescriptorDacl(psd, &mut present, &mut acl, &mut defaulted) }.unwrap();
-        assert!(present.as_bool() && !acl.is_null(), "an explicit DACL");
-        let mut info = ACL_SIZE_INFORMATION::default();
-        // SAFETY: `acl` is the DACL inside `buf`; `info` has the size the call is told.
-        unsafe { GetAclInformation(acl, (&raw mut info).cast(), size_of::<ACL_SIZE_INFORMATION>() as u32, AclSizeInformation) }.unwrap();
-        assert_eq!(info.AceCount, 1, "one entry only");
-        let mut ace: *mut c_void = std::ptr::null_mut();
-        // SAFETY: index 0 exists (count is 1).
-        unsafe { GetAce(acl, 0, &mut ace) }.unwrap();
-        // SAFETY: `ace` points at an ACE of the DACL inside `buf`.
-        let ace = unsafe { &*ace.cast::<ACCESS_ALLOWED_ACE>() };
-        assert_eq!(ace.Header.AceType, 0, "ACCESS_ALLOWED_ACE_TYPE");
-        let sid = PSID((&raw const ace.SidStart).cast_mut().cast());
-        // SAFETY: the SID sits inside the ACE.
-        let sid = unsafe { std::slice::from_raw_parts(sid.0.cast::<u8>(), GetLengthSid(sid) as usize) };
-        assert_eq!(sid, me.sid.as_slice(), "the entry is the current user");
-        // A second instance with the same DACL joins the first.
-        assert!(create_pipe(&name, false, &me.sid).is_ok());
+        unsafe {
+            if sacl {
+                GetSecurityDescriptorSacl(psd, &mut present, &mut acl, &mut defaulted)
+            } else {
+                GetSecurityDescriptorDacl(psd, &mut present, &mut acl, &mut defaulted)
+            }
+        }
+        .unwrap();
+        assert!(present.as_bool() && !acl.is_null(), "an explicit ACL");
+        let mut size = ACL_SIZE_INFORMATION::default();
+        // SAFETY: `acl` is the ACL inside `buf`; `size` has the size the call is told.
+        unsafe { GetAclInformation(acl, (&raw mut size).cast(), size_of::<ACL_SIZE_INFORMATION>() as u32, AclSizeInformation) }.unwrap();
+        (0..size.AceCount)
+            .map(|i| {
+                let mut ace: *mut c_void = std::ptr::null_mut();
+                // SAFETY: `i` is below the count.
+                unsafe { GetAce(acl, i, &mut ace) }.unwrap();
+                // SAFETY: `ace` points at an ACE inside `buf`; every ACE type used here is header, mask, SID.
+                let ace = unsafe { &*ace.cast::<ACCESS_ALLOWED_ACE>() };
+                // SAFETY: the SID sits inside the ACE.
+                let sid = unsafe { copy_sid(PSID((&raw const ace.SidStart).cast_mut().cast())) };
+                (ace.Header.AceType, ace.Mask, sid)
+            })
+            .collect()
+    }
+
+    /// N1b: no entry of the pipe's DACL carries the right to add an instance, the owner is the user, and the label is
+    /// at the server's integrity level with no-write-up. A further instance is refused once the DACL is narrowed.
+    #[test]
+    fn the_pipe_grants_the_user_no_right_to_add_instances() {
+        let me = Identity::current().unwrap();
+        let name = wide(&names(&test_id("dacl")).unwrap().pipe);
+        let first = create_pipe(&name, true, &me.sid, me.integrity).unwrap();
+        // While the server builds its instances, the creating DACL lets the second one join the first.
+        let second = create_pipe(&name, false, &me.sid, me.integrity).unwrap();
+        for p in [&first, &second] {
+            restrict_pipe(p, &me.sid).unwrap();
+        }
+
+        for p in [&first, &second] {
+            let dacl = acl_entries(handle(p), DACL_SECURITY_INFORMATION.0, false);
+            assert_eq!(dacl.len(), 1, "one entry only");
+            let (kind, mask, sid) = &dacl[0];
+            assert_eq!(*kind, 0, "ACCESS_ALLOWED_ACE_TYPE");
+            assert_eq!(sid, &me.sid, "the entry is the current user");
+            assert_eq!(*mask, CLIENT_ACCESS, "write data, read attributes and control, synchronize, and nothing else");
+            assert_eq!(mask & (FILE_CREATE_PIPE_INSTANCE.0 | FILE_APPEND_DATA.0), 0, "no right to add an instance");
+            assert_eq!(mask & 0xf000_0000, 0, "no generic rights");
+            assert_eq!(object_owner(handle(p)).unwrap(), me.sid, "the owner is the user, whoever the token's default owner is");
+
+            let label = acl_entries(handle(p), LABEL_SECURITY_INFORMATION.0, true);
+            assert_eq!(label.len(), 1);
+            let (kind, policy, sid) = &label[0];
+            assert_eq!(*kind, 0x11, "SYSTEM_MANDATORY_LABEL_ACE_TYPE");
+            assert_eq!(*policy, LABEL_NO_WRITE_UP);
+            assert_eq!(sid.as_slice(), integrity_sid(me.integrity), "the label is the server's own level");
+        }
+
+        // The user's own process cannot add another instance any more.
+        let e = create_pipe(&name, false, &me.sid, me.integrity).unwrap_err();
+        assert_eq!(e.raw_os_error(), Some(ERROR_ACCESS_DENIED.0 as i32), "{e}");
+    }
+
+    /// N1: the real listener ends with the narrowed DACL on every instance, and a client that opens with the access
+    /// `forward` asks for gets in.
+    #[test]
+    fn the_listener_serves_with_the_narrowed_dacl() {
+        let id = test_id("narrowed");
+        let (sink, rx) = channel_sink();
+        let guard = primary(acquire_test(&id, &[], "C:\\first", sink));
+        assert!(guard.can_activate());
+        let pipe = names(&id).unwrap().pipe;
+        // The DACL of the instance a client reaches, read through the client's own handle (it opens with
+        // `READ_CONTROL`): one entry, and not the one the instances were created with.
+        let client = open_client(&pipe).unwrap();
+        let dacl = acl_entries(handle(&client), DACL_SECURITY_INFORMATION.0, false);
+        assert_eq!(dacl.len(), 1);
+        assert_eq!(dacl[0].1, CLIENT_ACCESS, "the listener narrows the instances before it serves");
+        drop(client);
+        raw_send(&pipe, &encode(&launch(&["narrow"], "C:\\x"))).unwrap();
+        assert_eq!(rx.recv_timeout(Duration::from_secs(5)).expect("delivered").args, vec![os("narrow")]);
+    }
+
+    /// Open the pipe the way `forward` does (same access and SQOS flags), without checking the server.
+    fn open_client(pipe: &str) -> io::Result<OwnedHandle> {
+        let name = wide(pipe);
+        let deadline = Instant::now() + Duration::from_secs(2);
+        loop {
+            // SAFETY: `name` is NUL-terminated and outlives the call.
+            let h = unsafe {
+                CreateFileW(
+                    PCWSTR(name.as_ptr()),
+                    CLIENT_ACCESS,
+                    FILE_SHARE_MODE(0),
+                    None,
+                    OPEN_EXISTING,
+                    FILE_ATTRIBUTE_NORMAL | SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION,
+                    None,
+                )
+            };
+            match h {
+                // SAFETY: a new handle, which nothing else owns.
+                Ok(h) => return Ok(unsafe { OwnedHandle::from_raw_handle(h.0) }),
+                Err(e) if is_code(&e, ERROR_PIPE_BUSY) && Instant::now() < deadline => std::thread::sleep(Duration::from_millis(10)),
+                Err(e) => return Err(win_err(e)),
+            }
+        }
+    }
+
+    /// Open the pipe with `open_client` and write `message`, without checking the server.
+    fn raw_send(pipe: &str, message: &[u8]) -> io::Result<()> {
+        let file = open_client(pipe)?;
+        let mut written = 0u32;
+        // SAFETY: `file` is a valid pipe handle; `message` and `written` outlive the call.
+        unsafe { WriteFile(handle(&file), Some(message), Some(&mut written), None) }.map_err(win_err)
+    }
+
+    /// `S-1-16-<rid>` as the integrity level of `token`.
+    fn set_integrity(token: HANDLE, rid: u32) {
+        let sid = integrity_sid(rid);
+        // The structure, immediately followed by nothing: the SID is referenced by pointer.
+        let label = TOKEN_MANDATORY_LABEL { Label: windows::Win32::Security::SID_AND_ATTRIBUTES { Sid: PSID(sid.as_ptr().cast_mut().cast()), Attributes: 0x20 } };
+        // SAFETY: `token` has `TOKEN_ADJUST_DEFAULT`; `label` and the SID it points at live past the call. The size is
+        // the structure plus the SID, as `TOKEN_MANDATORY_LABEL` is documented.
+        unsafe { SetTokenInformation(token, TokenIntegrityLevel, (&raw const label).cast(), (size_of::<TOKEN_MANDATORY_LABEL>() + sid.len()) as u32) }
+            .unwrap();
+    }
+
+    /// A copy of the process token, at integrity level `rid`: an impersonation token for a thread, or a primary one
+    /// (also stripped of privileges and group rights, `CreateRestrictedToken`) to start a process with.
+    fn token_at(rid: u32, kind: TOKEN_TYPE) -> OwnedHandle {
+        let mut own = HANDLE::default();
+        // SAFETY: the pseudo handle is valid; `own` receives a new handle.
+        unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_DUPLICATE | TOKEN_QUERY | TOKEN_ASSIGN_PRIMARY | TOKEN_ADJUST_DEFAULT, &mut own) }.unwrap();
+        // SAFETY: a new handle, which nothing else owns.
+        let own = unsafe { OwnedHandle::from_raw_handle(own.0) };
+        let mut new = HANDLE::default();
+        if kind == TokenPrimary {
+            // SAFETY: `own` is a valid token with `TOKEN_DUPLICATE`; `new` receives a new handle.
+            unsafe { CreateRestrictedToken(handle(&own), CREATE_RESTRICTED_TOKEN_FLAGS(1), None, None, None, &mut new) }.unwrap();
+        } else {
+            // 0x02000000: MAXIMUM_ALLOWED.
+            // SAFETY: as above.
+            unsafe { DuplicateTokenEx(handle(&own), TOKEN_ACCESS_MASK(0x0200_0000), None, SECURITY_IMPERSONATION_LEVEL(2), kind, &mut new) }.unwrap();
+        }
+        // SAFETY: a new handle, which nothing else owns.
+        let new = unsafe { OwnedHandle::from_raw_handle(new.0) };
+        set_integrity(handle(&new), rid);
+        new
+    }
+
+    /// Run `f` on this thread with a low-integrity impersonation token: whoever it connects to sees a low client.
+    fn as_low<R>(f: impl FnOnce() -> R) -> R {
+        struct Revert;
+        impl Drop for Revert {
+            fn drop(&mut self) {
+                // SAFETY: no thread token handle is passed, which ends the impersonation.
+                unsafe { SetThreadToken(None, None) }.unwrap();
+            }
+        }
+        let token = token_at(IL_LOW, TokenImpersonation);
+        // SAFETY: `None` is the calling thread; `token` is a valid impersonation token.
+        unsafe { SetThreadToken(None, Some(handle(&token))) }.unwrap();
+        let _revert = Revert;
+        f()
+    }
+
+    /// The integrity comparison: `have >= need`, as numbers, across the levels Windows defines.
+    #[test]
+    fn integrity_levels_order_as_numbers() {
+        let levels = [0, IL_LOW, 0x1100, IL_MEDIUM, 0x2100, IL_HIGH, IL_SYSTEM];
+        for (i, &need) in levels.iter().enumerate() {
+            for (j, &have) in levels.iter().enumerate() {
+                assert_eq!(integrity_at_least(have, need), j >= i, "have {have:#x}, need {need:#x}");
+            }
+        }
+        assert_eq!(integrity_sid(IL_MEDIUM), [1, 1, 0, 0, 0, 0, 0, 16, 0x00, 0x20, 0, 0], "S-1-16-8192");
+        assert_eq!(integrity_sid(IL_HIGH), [1, 1, 0, 0, 0, 0, 0, 16, 0x00, 0x30, 0, 0], "S-1-16-12288");
+    }
+
+    /// N1a/N2: the trust decision, on made-up identities (no elevation needed).
+    #[test]
+    fn admits_decides_by_session_user_and_integrity() {
+        let me = Identity { session: 2, sid: vec![1, 1, 0, 0, 0, 0, 0, 5, 21, 0, 0, 0], integrity: IL_MEDIUM };
+        assert!(me.admits(&me.clone()), "the same identity");
+        assert!(me.admits(&Identity { integrity: IL_HIGH, ..me.clone() }), "a stronger peer of the same user");
+        assert!(me.admits(&Identity { integrity: IL_SYSTEM, ..me.clone() }));
+        assert!(!me.admits(&Identity { integrity: IL_LOW, ..me.clone() }), "a low peer");
+        assert!(!me.admits(&Identity { integrity: 0, ..me.clone() }), "an untrusted peer");
+        assert!(!me.admits(&Identity { integrity: IL_MEDIUM - 1, ..me.clone() }), "just below ours is below");
+        let other_user = Identity { sid: vec![1, 1, 0, 0, 0, 0, 0, 5, 22, 0, 0, 0], ..me.clone() };
+        assert!(!me.admits(&other_user));
+        assert!(!me.admits(&Identity { session: 3, ..me.clone() }), "another session");
+        // An elevated process (high) admits no medium peer, but a high one.
+        let elevated = Identity { integrity: IL_HIGH, ..me.clone() };
+        assert!(!elevated.admits(&me));
+        assert!(elevated.admits(&elevated.clone()));
+    }
+
+    /// The real token reads: user, session and integrity of this process, and of a low copy of its token.
+    #[test]
+    fn identity_reads_the_token() {
+        let me = Identity::current().unwrap();
+        assert_eq!(me.session, current_session());
+        assert!(me.integrity >= IL_LOW, "a process at untrusted level could not run this test: {:#x}", me.integrity);
+        assert!(me.integrity <= IL_SYSTEM);
+        assert_eq!(me.sid[0], 1, "a SID, revision 1");
+
+        for kind in [TokenImpersonation, TokenPrimary] {
+            let token = token_at(IL_LOW, kind);
+            let low = Identity::of_token(handle(&token)).unwrap();
+            assert_eq!(low.integrity, IL_LOW);
+            assert_eq!((low.session, &low.sid), (me.session, &me.sid), "same user and session, lower level");
+            assert!(!me.admits(&low) || me.integrity == IL_LOW);
+        }
+        // Under impersonation, the thread token is what `client_is_trusted` reads.
+        let seen = as_low(|| Identity::of_token(handle(&thread_token().unwrap())).unwrap());
+        assert_eq!(seen.integrity, IL_LOW);
+        // And the impersonation is over.
+        assert!(thread_token().is_err(), "the thread must be back to the process token");
+    }
+
+    /// N1a: a process of a lower level cannot even open the pipe: the mandatory label has no-write-up. (A pipe of an
+    /// elevated server is labelled high, so that a medium process of the same user cannot write to it.)
+    #[test]
+    fn a_low_integrity_client_cannot_open_the_pipe() {
+        let id = test_id("low-open");
+        let (sink, rx) = channel_sink();
+        let _guard = primary(acquire_test(&id, &[], "C:\\first", sink));
+        let pipe = names(&id).unwrap().pipe;
+        let msg = encode(&launch(&["from-low"], "C:\\x"));
+        let e = as_low(|| raw_send(&pipe, &msg)).unwrap_err();
+        assert_eq!(e.raw_os_error(), Some(ERROR_ACCESS_DENIED.0 as i32), "{e}");
+        assert!(rx.recv_timeout(Duration::from_millis(300)).is_err());
+        // The same message at the server's own level goes through.
+        raw_send(&pipe, &msg).unwrap();
+        assert_eq!(rx.recv_timeout(Duration::from_secs(5)).expect("delivered").args, vec![os("from-low")]);
+    }
+
+    /// N1a: the server's own check. The label is lowered to let a low-integrity client in (as it would be in an
+    /// elevated server whose label was missing): its message is written, read, and dropped unparsed, and the same
+    /// instance serves the next, trusted client (so the impersonation was reverted).
+    #[test]
+    fn the_server_drops_a_message_from_a_low_integrity_client() {
+        let id = test_id("low-client");
+        let me = Identity::current().unwrap();
+        if me.integrity <= IL_LOW {
+            return; // nothing lower to test with
+        }
+        let pipe = names(&id).unwrap().pipe;
+        let (sink, rx) = channel_sink();
+        let _listener = Listener::start_labelled(&pipe, sink, &me, IL_LOW).unwrap();
+
+        let msg = encode(&launch(&["from-low"], "C:\\x"));
+        // Several rounds: the three instances each see a low client, and each must revert.
+        for _ in 0..4 {
+            as_low(|| raw_send(&pipe, &msg)).expect("the low label lets the client in and write");
+            assert!(rx.recv_timeout(Duration::from_millis(300)).is_err(), "a low-integrity client must not be believed");
+        }
+        for n in 0..4 {
+            assert_eq!(forward(&pipe, &encode(&launch(&["from-me", &n.to_string()], "C:\\y")), &me, CONNECT_TIMEOUT), Forward::Sent);
+            let got = rx.recv_timeout(Duration::from_secs(5)).expect("a trusted message after the refused ones");
+            assert_eq!(got.args, vec![os("from-me"), os(&n.to_string())]);
+        }
+    }
+
+    /// N2: the helper process of `a_low_integrity_server_is_not_verified`: it squats the pipe name with default
+    /// security and waits to be killed. Does nothing unless the parent started it.
+    #[test]
+    #[ignore = "helper process of a_low_integrity_server_is_not_verified"]
+    fn low_integrity_squatter_child() {
+        let Some(pipe) = std::env::var_os("NUK_TEST_SQUAT_PIPE") else { return };
+        let squat = squat(pipe.to_str().unwrap());
+        // Take one client after the other, reading nothing, for a minute at most.
+        let end = Instant::now() + Duration::from_secs(60);
+        while Instant::now() < end {
+            // SAFETY: `squat` is a valid pipe handle (not overlapped, so the call blocks until a client connects).
+            let _ = unsafe { ConnectNamedPipe(handle(&squat), None) };
+            std::thread::sleep(Duration::from_millis(50));
+            // SAFETY: as above.
+            let _ = unsafe { DisconnectNamedPipe(handle(&squat)) };
+        }
+    }
+
+    /// A child process that is killed (and waited for) when dropped.
+    struct Child(OwnedHandle);
+
+    impl Drop for Child {
+        fn drop(&mut self) {
+            // SAFETY: a valid process handle with terminate and synchronize access (`CreateProcessAsUserW`).
+            unsafe {
+                let _ = TerminateProcess(handle(&self.0), 1);
+                let _: WAIT_EVENT = WaitForSingleObject(handle(&self.0), 5000);
+            }
+        }
+    }
+
+    /// Start this test binary as the helper, with a low-integrity primary token and no console.
+    fn spawn_low_integrity_squatter(pipe: &str) -> io::Result<Child> {
+        let token = token_at(IL_LOW, TokenPrimary);
+        let exe = std::env::current_exe()?;
+        let mut cmd = wide(&format!("\"{}\" --exact single_instance::tests::low_integrity_squatter_child --ignored", exe.display()));
+        let mut env: Vec<u16> = Vec::new();
+        let extra = [(OsString::from("NUK_TEST_SQUAT_PIPE"), OsString::from(pipe))];
+        for (k, v) in std::env::vars_os().chain(extra) {
+            env.extend(k.encode_wide().chain([u16::from(b'=')]).chain(v.encode_wide()).chain([0]));
+        }
+        env.push(0);
+        let si = STARTUPINFOW { cb: size_of::<STARTUPINFOW>() as u32, ..Default::default() };
+        let mut pi = PROCESS_INFORMATION::default();
+        // SAFETY: `cmd` is a NUL-terminated, writable buffer; `env` a double-NUL-terminated block; both outlive the
+        // call. `token` is a primary token with `TOKEN_ASSIGN_PRIMARY | TOKEN_DUPLICATE | TOKEN_QUERY`.
+        unsafe {
+            CreateProcessAsUserW(
+                Some(handle(&token)),
+                PCWSTR::null(),
+                Some(PWSTR(cmd.as_mut_ptr())),
+                None,
+                None,
+                false,
+                DETACHED_PROCESS | CREATE_UNICODE_ENVIRONMENT,
+                Some(env.as_ptr().cast()),
+                PCWSTR::null(),
+                &si,
+                &mut pi,
+            )
+        }
+        .map_err(win_err)?;
+        // SAFETY: `CreateProcessAsUserW` returned two new handles, which nothing else owns.
+        drop(unsafe { OwnedHandle::from_raw_handle(pi.hThread.0) });
+        // SAFETY: as above.
+        Ok(Child(unsafe { OwnedHandle::from_raw_handle(pi.hProcess.0) }))
+    }
+
+    /// N2a: a low-integrity process of the same user that squats the pipe name is not believed. The control: with the
+    /// integrity requirement lowered to its level, the same server passes (so the refusal is about the level).
+    #[test]
+    fn a_low_integrity_server_is_not_verified() {
+        let me = Identity::current().unwrap();
+        if me.integrity <= IL_LOW {
+            return;
+        }
+        let pipe = names(&test_id("low-squat")).unwrap().pipe;
+        let _child = spawn_low_integrity_squatter(&pipe).expect("a low-integrity helper process starts");
+        let msg = encode(&launch(&["for-the-squatter"], "C:\\x"));
+        // The helper needs a moment to start and create the pipe; `forward` waits for the name.
+        assert_eq!(forward(&pipe, &msg, &me, Duration::from_secs(15)), Forward::Unverified, "the message must not be written");
+        let as_low_user = Identity { integrity: IL_LOW, ..me.clone() };
+        assert_eq!(forward(&pipe, &msg, &as_low_user, Duration::from_secs(5)), Forward::Sent, "control: user, session and owner match");
+    }
+
+    /// N2b: `verify_server` also reads the pipe object's owner. The real server owns its pipe as the user (set
+    /// explicitly, so an elevated server, whose default owner is the Administrators group, passes too).
+    ///
+    /// Not testable here: a pipe with a different owner. Setting an owner other than the token user or a group of
+    /// the token needs `SeRestorePrivilege`, which a test does not have, so the refusal itself is covered by the
+    /// decision `owner == me.sid` only.
+    #[test]
+    fn the_server_owns_its_pipe_as_the_user() {
+        let id = test_id("owner");
+        let me = Identity::current().unwrap();
+        let (sink, _rx) = channel_sink();
+        let _guard = primary(acquire_test(&id, &[], "C:\\first", sink));
+        let pipe = names(&id).unwrap().pipe;
+        assert_eq!(forward(&pipe, &encode(&launch(&[], "C:\\x")), &me, SHORT), Forward::Sent);
+
+        let name = wide(&names(&test_id("owner2")).unwrap().pipe);
+        let p = create_pipe(&name, true, &me.sid, me.integrity).unwrap();
+        assert_eq!(object_owner(handle(&p)).unwrap(), me.sid);
+    }
+
+    /// N4: the deadline is looked at at the top of the read loop, not only while a read is pending. A message that
+    /// is already in the pipe (every read finds data at once, none ever waits) is refused after the deadline. Without
+    /// the check, a read that never waits never meets the deadline, and the same bytes were taken as a message.
+    #[test]
+    fn the_read_deadline_holds_when_no_read_waits() {
+        let me = Identity::current().unwrap();
+        let name = wide(&names(&test_id("deadline")).unwrap().pipe);
+        let server = create_pipe(&name, true, &me.sid, me.integrity).unwrap();
+        let pipe = names(&test_id("deadline")).unwrap().pipe;
+        // Several chunks, written and closed before the server reads anything.
+        let message = encode(&launch(&["x"; 3000], "C:\\x"));
+        assert!(message.len() > 3 * 4096 && message.len() <= MAX_MESSAGE);
+        {
+            let client = open_client(&pipe).unwrap();
+            let mut written = 0u32;
+            // SAFETY: `client` is a valid pipe handle; the buffer and `written` outlive the call.
+            unsafe { WriteFile(handle(&client), Some(&message), Some(&mut written), None) }.unwrap();
+            assert_eq!(written as usize, message.len());
+        }
+        let (connect_event, read_event, stop) = (new_event().unwrap(), new_event().unwrap(), new_event().unwrap());
+        let mut ov = OVERLAPPED { hEvent: handle(&connect_event), ..Default::default() };
+        // SAFETY: `server` is a valid overlapped pipe handle; the client has written and closed, so the call answers at once.
+        let connect = unsafe { ConnectNamedPipe(handle(&server), Some(&mut ov)) };
+        assert!(connect.is_err_and(|e| is_code(&e, ERROR_PIPE_CONNECTED) || is_code(&e, ERROR_NO_DATA)), "the call answers at once");
+
+        assert_eq!(read_message(&server, &read_event, &stop, Duration::ZERO), None, "past the deadline before the first read");
+        // The data is still in the pipe (the refused read took none), so with time, it is the whole message.
+        assert_eq!(read_message(&server, &read_event, &stop, READ_TIMEOUT).as_deref(), Some(message.as_slice()));
+    }
+
+    /// N4: a client that sends one byte every 20 ms is cut off by the server at the read deadline, and the instance
+    /// serves the next client.
+    #[test]
+    fn a_trickling_client_is_cut_off_at_the_deadline() {
+        let id = test_id("trickle");
+        let (sink, rx) = channel_sink();
+        let _guard = primary(acquire_test(&id, &[], "C:\\first", sink));
+        let pipe = names(&id).unwrap().pipe;
+
+        let file = open_client(&pipe).unwrap();
+        let t0 = Instant::now();
+        let cut_off = loop {
+            let mut written = 0u32;
+            // SAFETY: `file` is a valid pipe handle; the buffer and `written` outlive the call.
+            if unsafe { WriteFile(handle(&file), Some(b"x"), Some(&mut written), None) }.is_err() {
+                break t0.elapsed();
+            }
+            assert!(t0.elapsed() < Duration::from_secs(5), "the server never cut the client off");
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        assert!(cut_off >= READ_TIMEOUT - Duration::from_millis(200), "cut off after {cut_off:?}, before the deadline");
+        assert!(cut_off < READ_TIMEOUT + Duration::from_millis(1500), "cut off after {cut_off:?}");
+        assert!(rx.recv_timeout(Duration::from_millis(100)).is_err(), "a trickle is never delivered");
+        drop(file);
+        raw_send(&pipe, &encode(&launch(&["after"], "C:\\x"))).unwrap();
+        assert_eq!(rx.recv_timeout(Duration::from_secs(5)).expect("delivered").args, vec![os("after")]);
     }
 
     /// M6: silent clients that hold every pipe instance delay a real activation by about the read timeout, not more.

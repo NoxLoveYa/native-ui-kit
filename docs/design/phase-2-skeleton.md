@@ -1057,6 +1057,8 @@ pub fn acquire(app_id: &str) -> std::io::Result<Instance>;
 impl InstanceGuard {
     /// Call on the UI thread after Platform::init(). Activations queued before this call are delivered then.
     pub fn on_activate(&self, f: impl FnMut(Activation) + 'static);
+    /// false when the pipe name was taken by someone else: this instance runs, but gets no activations.
+    pub fn can_activate(&self) -> bool;
 }
 ```
 
@@ -1064,13 +1066,22 @@ Mechanism:
 
 1. **App id:** validated with `^[A-Za-z0-9._-]{1,64}$` (it goes into kernel object names).
 2. **Mutex:** `CreateMutexW(None, true, "Local\\nuk.<app-id>.instance")`. If `GetLastError() == ERROR_ALREADY_EXISTS`, this is the secondary instance. `Local\` scopes it to the user's session. The handle lives in `InstanceGuard` and is released on drop or process exit.
-3. **Primary:** starts a listener thread with the pipe `\\.\pipe\nuk.<app-id>.<session-id>` (`ProcessIdToSessionId`).
-   - The pipe is created `PIPE_ACCESS_INBOUND`, with `FILE_FLAG_FIRST_PIPE_INSTANCE` on the first instance, `PIPE_TYPE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS`, and the default security (other users cannot write).
-   - Loop: `ConnectNamedPipe`, read one message, `DisconnectNamedPipe`.
-   - Messages go to a queue until `on_activate` registers. Then each is delivered with `slint::invoke_from_event_loop` to a `thread_local` callback.
-   - If `FILE_FLAG_FIRST_PIPE_INSTANCE` fails (name squatted), log once and run without activation.
-4. **Secondary:** `WaitNamedPipeW` for up to 2 s, retried every 100 ms, because the primary may still be starting. Then `CreateFileW(GENERIC_WRITE)`, `AllowSetForegroundWindow(ASFW_ANY)` (so the primary may take the foreground) [U: foreground-lock rules], write the message, close, return `Secondary`. If the pipe never appears → return `Secondary` anyway (the primary exists, by the mutex).
-5. **Wire format:** `b"NUK1"`, u32 LE arg count, then per string (cwd first, then args) a u32 LE byte length and UTF-8 bytes. Total ≤ 64 KiB. The reader rejects anything malformed or oversized, and never panics.
+3. **Primary:** starts three listener threads, one per instance of the pipe `\\.\pipe\nuk.<app-id>.<session-id>` (`ProcessIdToSessionId`), so a client that connects and says nothing holds one instance for at most the 2 s read deadline.
+   - The pipe is created `PIPE_ACCESS_INBOUND | FILE_FLAG_OVERLAPPED`, with `FILE_FLAG_FIRST_PIPE_INSTANCE` on the first instance, `PIPE_TYPE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS`, and an **explicit security descriptor** (audit N1), not the default one:
+     - owner: the current user (not the token's default owner, which is the Administrators group when elevated);
+     - DACL: one entry, the user, with `FILE_WRITE_DATA | FILE_READ_ATTRIBUTES | READ_CONTROL | SYNCHRONIZE` and **no `FILE_CREATE_PIPE_INSTANCE`** (= `FILE_APPEND_DATA`, part of `GENERIC_WRITE`), so no client can add an instance. Creating the second and third instance needs the right to add one, so all three are created with `FILE_ALL_ACCESS` for the user and then narrowed with `SetKernelObjectSecurity` (`WRITE_DAC` on the handle) before the first client is served. If that fails, no pipe (fail closed);
+     - SACL: a mandatory label at the server's **own** integrity level with no-write-up. Without it an elevated server's pipe is implicitly medium and any medium process of the user could write to it.
+   - Loop: `ConnectNamedPipe`, read one message (overlapped, 2 s deadline for the whole message, checked before every read, audit N4), **check the client**, `DisconnectNamedPipe`. The check: `ImpersonateNamedPipeClient` (the client connected with SQOS identification, which is enough to read its token; reverted on every path by a guard), `OpenThreadToken`, and `Identity::admits`: same session, same token user, and `TokenIntegrityLevel` not below the server's own. A message from a client that fails the check is dropped without being parsed.
+   - Messages go to a queue until `on_activate` registers. Then each is delivered with `slint::invoke_from_event_loop` to a `thread_local` callback. The queue holds at most 16 activations; the oldest go first.
+   - If `FILE_FLAG_FIRST_PIPE_INSTANCE` fails (name squatted), log once and run without activation (`InstanceGuard::can_activate()` is false).
+4. **Secondary:** `CreateFileW` with `FILE_WRITE_DATA | FILE_READ_ATTRIBUTES | READ_CONTROL | SYNCHRONIZE` (not `GENERIC_WRITE`, which carries `FILE_CREATE_PIPE_INSTANCE`) and `SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION`, retried every 100 ms for up to 2 s (`WaitNamedPipeW` on `ERROR_PIPE_BUSY`), because the primary may still be starting. It writes **only to a verified server** (audit M1, N2):
+   - the process behind the pipe (`GetNamedPipeServerProcessId`) is in the same session, has the same token user and an integrity level not below the client's (`Identity::admits`, the same rule as on the server side; a low-integrity process of the same user cannot squat the name);
+   - the pipe object is owned by the same user (`GetKernelObjectSecurity` with `READ_CONTROL`): a reused process id does not make an old foreign server ours, the owner of the object stays.
+   Then `AllowSetForegroundWindow(pid)` for that one process (so the primary may take the foreground; not `ASFW_ANY`) [U: foreground-lock rules], write the message, close, return `Secondary`.
+   If no verified server is reached within 2 s (it exited, the name is squatted, the server is not trusted, or the primary runs at a level the secondary cannot reach, e.g. elevated), the secondary tries the mutex once more and then returns **`Primary` without activation**, not `Secondary` (a launch that vanishes into an unreachable instance would lose the user's arguments, and a squatter could suppress the app).
+5. **Wire format:** `b"NUK2"`, u32 LE argument count, then the working directory and each argument as a u32 LE length in UTF-16 code units and the units (u16 LE). UTF-16, so a Windows argument that is not valid Unicode arrives unchanged (audit M4): `Activation.args` is `Vec<OsString>`, `args_lossy()` gives `Vec<String>`. Total ≤ 128 KiB. The reader rejects anything malformed or oversized, and never panics.
+
+Security model in one line: the pipe talks only to processes of the same user and session at the same or a higher integrity level, in both directions, and nothing can add instances to it or write to it from below. Tests (`single_instance.rs`): the DACL read back (no `FILE_CREATE_PIPE_INSTANCE`, owner, label), a low-integrity token on a thread against the real pipe (refused at open by the label) and against a pipe whose label is lowered (read, then dropped by the server check), and a low-integrity helper process that squats the name (not verified). Not tested: a pipe owned by a different user (needs `SeRestorePrivilege` to set), and an elevated server (the tests run at medium; the label and check use the token's own level, covered by the decision-table test).
 
 The default reaction is the app's: the gallery calls `bring_to_front` and logs the args.
 
