@@ -1,17 +1,669 @@
-// STUB (WP6): the Typical screen page. Replace with the state matrix and the live demo (phase-3-widgets.md section 8.3); keep the
-// exported names: TypicalPage and DemoTypical.
-import { PageHeader } from "../parts/page-header.slint";
+// The Typical screen: one app window that uses every widget family, the way Better-Mic's main screen does (title bar with
+// the run controls and a Settings popover, a tab bar, a toolbar with a preset Select, a latency Segmented, Collapse all
+// and an Add filter Menu, a warning Banner, a reorderable chain of collapsible Cards holding a Switch, Sliders and a
+// Select, a levels footer with Meters, a Toast with Undo, a remove-confirm Dialog and an Advanced Drawer with a TextField).
+// This is the budget screen of phase-3-widgets.md section 10: the shots of the `default` state are what `perf` measures.
+//
+// Demo states (`demo typical <state>`): default (Settings popover open, toast with Undo), calm (nothing open, nothing
+// floating: the static screen), select (the preset Select open), menu (the Add filter menu open), dialog (the remove
+// confirm), drawer (the Advanced drawer, an overlay below 980 px), devices (the Devices tab).
+// `demo-cmd typical rows | move <from> <to> | remove <index> | add <gate|limiter|gain> | collapse | expand | toast | undo`
+// (src/demo/typical.rs); events: moved, removed, added, undone, toggled, switched, opened, closed.
 import { Theme } from "@nuk/tokens.slint";
+import { TitleBar } from "@nuk/title-bar.slint";
+import { Tabs, TabPanel } from "@nuk/tabs.slint";
+import { Button, ButtonKind } from "@nuk/button.slint";
+import { Popover, PopoverAlign } from "@nuk/popup.slint";
+import { ToggleRow } from "@nuk/switch.slint";
+import { Select, SelectOption } from "@nuk/select.slint";
+import { Segmented, SegmentItem } from "@nuk/segmented.slint";
+import { Menu, MenuEntry, MenuEntryKind } from "@nuk/menu.slint";
+import { Banner, BannerTone } from "@nuk/banner.slint";
+import { Card } from "@nuk/card.slint";
+import { Slider } from "@nuk/slider.slint";
+import { ReorderList, ReorderRow } from "@nuk/reorder.slint";
+import { Meter, MeterScale } from "@nuk/meter.slint";
+import { Toast } from "@nuk/toast.slint";
+import { Dialog } from "@nuk/dialog.slint";
+import { Drawer } from "@nuk/drawer.slint";
+import { TextField } from "@nuk/text-field.slint";
+import { Icons } from "@nuk/icon.slint";
+import { Gallery } from "../state.slint";
 
-export global DemoTypical { }
+// One filter of the chain. Rust owns the model; the cards bind to its fields two-way, so a fold, a switch, a slider or a
+// select writes back and the state survives a reorder (a moved row is built again from the model).
+export struct ChainRow { id: string, title: string, kind: string, on: bool, open: bool, value: float, option: string }
+
+export global DemoTypical {
+    in-out property <[ChainRow]> rows;
+    // The page asks Rust for what floats over it (the toast) when a demo state is applied.
+    callback request(string);
+    callback moved(int, int);
+    callback remove(int);
+    callback add(string /* kind */);
+    callback fold-all(bool);
+    // `demo-cmd typical ...` for what only the page can do.
+    in-out property <string> cmd;
+    in-out property <int> seq;
+}
+
+// A status dot and a word, in the title bar.
+component Status inherits Rectangle {
+    in property <bool> running;
+
+    width: 52px;
+    Rectangle {
+        x: 0px;
+        y: (parent.height - self.height) / 2;
+        width: 8px;
+        height: 8px;
+        border-radius: 4px;
+        background: root.running ? Theme.t.accent : Theme.t.faint;
+    }
+    Text {
+        x: 16px;
+        text: root.running ? "Live" : "Idle";
+        color: root.running ? Theme.t.accent : Theme.t.dim;
+        font-size: Theme.t.font.small;
+        vertical-alignment: center;
+    }
+}
+
+// What a card holds in its body, by the kind of filter.
+component Params inherits VerticalLayout {
+    in property <string> kind;
+    in-out property <float> value;
+    in-out property <string> option;
+    callback released(float);
+
+    spacing: Theme.t.space.m;
+    if root.kind == "denoise": VerticalLayout {
+        spacing: Theme.t.space.xs;
+        Text {
+            text: "Method";
+            color: Theme.t.dim;
+            font-size: Theme.t.font.small;
+            accessible-role: none;
+        }
+        Select {
+            label: "Method";
+            options: [
+                { value: "rnnoise", label: "RNNoise (CPU)" },
+                { value: "nvidia", label: "NVIDIA Noise Removal (RTX)", disabled: true, reason: "Needs an RTX graphics card" },
+            ];
+            value <=> root.option;
+        }
+    }
+    Slider {
+        label: root.kind == "denoise" ? "Intensity" : root.kind == "gate" ? "Open threshold" : root.kind == "gain" ? "Gain" : "Threshold";
+        show-label: true;
+        unit: root.kind == "denoise" ? "" : "dB";
+        minimum: root.kind == "denoise" ? 0 : root.kind == "gain" ? -30 : -60;
+        maximum: root.kind == "denoise" ? 1 : root.kind == "gain" ? 30 : 0;
+        step: root.kind == "denoise" ? 0.01 : 0.5;
+        has-default: true;
+        default-value: root.kind == "denoise" ? 1 : root.kind == "gain" ? 0 : -26;
+        value <=> root.value;
+        released(v) => {
+            root.released(v);
+        }
+    }
+}
 
 export component TypicalPage inherits Rectangle {
-    VerticalLayout {
-        alignment: start;
-        padding: Theme.t.space.xl;
-        PageHeader {
-            title: "Typical screen";
-            subtitle: "In progress (WP6).";
+    private property <string> want: Gallery.demo;
+    private property <string> applied: "-";
+    private property <int> seq: DemoTypical.seq;
+    private property <string> tab: "chain";
+    private property <bool> running: true;
+    private property <bool> previewing;
+    private property <bool> autostart: true;
+    private property <bool> tray;
+    private property <bool> banner-open: true;
+    private property <string> preset: "fifine";
+    private property <string> latency: "balanced";
+    private property <string> mic: "fifine";
+    private property <string> cable: "cable";
+    private property <string> preset-name: "Fifine";
+    private property <bool> keep: true;
+    private property <bool> drawer-open;
+    // The row the confirm dialog asks about.
+    private property <int> pending: -1;
+    private property <string> pending-title: pending >= 0 && pending < DemoTypical.rows.length ? DemoTypical.rows[pending].title : "";
+    private property <bool> dlg-open: dlg.open;
+    private property <[SelectOption]> presets: [
+        { value: "fifine", label: "Fifine" },
+        { value: "podcast", label: "Podcast voice" },
+        { value: "clean", label: "Clean and quiet" },
+        { value: "stream", label: "Stream" },
+        { value: "call", label: "Call" },
+    ];
+    private property <[SegmentItem]> latencies: [
+        { value: "low", label: "Low" },
+        { value: "balanced", label: "Balanced" },
+        { value: "safe", label: "Safe" },
+    ];
+    private property <[MenuEntry]> filters: [
+        { label: "Dynamics", kind: MenuEntryKind.heading },
+        { id: "gate", label: "Noise gate", detail: "Silences the mic when you stop talking", icon: Icons.sliders, kind: MenuEntryKind.item },
+        { id: "limiter", label: "Limiter", detail: "A hard ceiling that stops clipping", icon: Icons.stop, kind: MenuEntryKind.item },
+        { kind: MenuEntryKind.separator },
+        { label: "Level", kind: MenuEntryKind.heading },
+        { id: "gain", label: "Gain", detail: "Raise or lower the overall volume", icon: Icons.plus, badge: "New", kind: MenuEntryKind.item },
+    ];
+
+    function close-all() {
+        settings.close();
+        add-menu.close();
+        preset-select.close();
+        dlg.close();
+        root.drawer-open = false;
+    }
+    function apply() {
+        root.close-all();
+        root.tab = root.want == "devices" ? "devices" : "chain";
+        if (root.want == "default") {
+            settings.show();
+        } else if (root.want == "select") {
+            preset-select.show();
+        } else if (root.want == "menu") {
+            add-menu.show(false);
+        } else if (root.want == "dialog") {
+            root.pending = 1;
+            dlg.show();
+        } else if (root.want == "drawer") {
+            root.drawer-open = true;
         }
+        DemoTypical.request(root.want);
+        root.applied = root.want;
+    }
+    // Applies the demo state once the page has its size (the popups place themselves from it).
+    Timer {
+        interval: 80ms;
+        running: root.applied != root.want;
+        triggered => {
+            root.apply();
+        }
+    }
+    changed seq => {
+        if (DemoTypical.cmd == "settings") {
+            settings.toggle();
+        } else if (DemoTypical.cmd == "advanced") {
+            root.drawer-open = !root.drawer-open;
+        }
+    }
+    changed dlg-open => {
+        Gallery.demo-event("typical", dlg-open ? "opened" : "closed", "remove-dialog");
+    }
+
+    VerticalLayout {
+        // The app's title bar. The caption buttons are the real ones: the pane below keeps a click from closing the gallery.
+        Rectangle {
+            height: Theme.t.size.titlebar;
+            TitleBar {
+                title: "Better Mic";
+                HorizontalLayout {
+                    spacing: Theme.t.space.s;
+                    padding-left: Theme.t.space.s;
+                    padding-right: Theme.t.space.s;
+                    Status {
+                        running: root.running;
+                    }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        min-width: 0px;
+                    }
+                    Rectangle {
+                        width: 92px;
+                        Button {
+                            y: (parent.height - self.height) / 2;
+                            text: root.previewing ? "Previewing" : "Preview";
+                            checked: root.previewing;
+                            enabled: root.running;
+                            clicked => {
+                                root.previewing = !root.previewing;
+                                Gallery.demo-event("typical", "clicked", "preview");
+                            }
+                        }
+                    }
+                    Rectangle {
+                        width: 72px;
+                        Button {
+                            y: (parent.height - self.height) / 2;
+                            text: root.running ? "Stop" : "Start";
+                            kind: root.running ? ButtonKind.danger : ButtonKind.primary;
+                            clicked => {
+                                root.running = !root.running;
+                                Gallery.demo-event("typical", "clicked", "run");
+                            }
+                        }
+                    }
+                    // The Settings anchor and its popover share one box.
+                    Rectangle {
+                        width: 104px;
+                        Rectangle {
+                            y: (parent.height - self.height) / 2;
+                            height: Theme.t.size.control;
+                            Button {
+                                text: "Settings";
+                                icon: Icons.sliders;
+                                checked: settings.open;
+                                focus-id: "typical-settings";
+                                clicked => {
+                                    settings.toggle();
+                                }
+                            }
+                            settings := Popover {
+                                label: "Settings";
+                                align: PopoverAlign.end;
+                                min-panel-width: 320px;
+                                opened => {
+                                    Gallery.demo-event("typical", "opened", "settings");
+                                }
+                                closed => {
+                                    Gallery.demo-event("typical", "closed", "settings");
+                                }
+                                VerticalLayout {
+                                    ToggleRow {
+                                        label: "Launch on Windows startup";
+                                        hint: "Starts in the tray and begins processing automatically.";
+                                        checked <=> root.autostart;
+                                        toggled(on) => {
+                                            Gallery.demo-event("typical", "toggled", "autostart:" + (on ? "on" : "off"));
+                                        }
+                                    }
+                                    ToggleRow {
+                                        label: "Minimize to tray when closed";
+                                        hint: "Closing the window keeps the mic running. Quit from the tray icon.";
+                                        checked <=> root.tray;
+                                        toggled(on) => {
+                                            Gallery.demo-event("typical", "toggled", "tray:" + (on ? "on" : "off"));
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            TouchArea {
+                x: parent.width - 3 * Theme.t.size.caption-button;
+                width: 3 * Theme.t.size.caption-button;
+            }
+        }
+
+        // The stage: what the Drawer may cover.
+        stage := Rectangle {
+            vertical-stretch: 1;
+            min-height: 0px;
+            clip: true;
+
+            VerticalLayout {
+                x: 0px;
+                y: 0px;
+                width: parent.width - drawer.reserved-width;
+                height: parent.height;
+
+                tabs := Tabs {
+                    tabs: [
+                        { id: "chain", label: "Chain", icon: Icons.sliders },
+                        { id: "devices", label: "Devices", icon: Icons.monitor },
+                        { id: "log", label: "Log", icon: Icons.log },
+                    ];
+                    current <=> root.tab;
+                    changed(id) => {
+                        Gallery.demo-event("typical", "tab", id);
+                    }
+                }
+
+                body := Rectangle {
+                    vertical-stretch: 1;
+                    min-height: 0px;
+
+                    // Always built (hidden on another tab), so the popups of the toolbar can be reached by id.
+                    TabPanel {
+                        visible: root.tab == "chain";
+                        label: "Chain";
+                        VerticalLayout {
+                            padding: Theme.t.space.l;
+                            padding-top: Theme.t.space.m;
+                            padding-bottom: 0px;
+                            spacing: Theme.t.space.m;
+
+                            // The toolbar: preset Select, latency Segmented, then the actions.
+                            HorizontalLayout {
+                                spacing: Theme.t.space.m;
+                                height: Theme.t.size.control;
+                                Rectangle {
+                                    width: 200px;
+                                    preset-select := Select {
+                                        width: parent.width;
+                                        height: Theme.t.size.control;
+                                        label: "Preset";
+                                        options: root.presets;
+                                        value <=> root.preset;
+                                        selected(v) => {
+                                            Gallery.demo-event("typical", "preset", v);
+                                        }
+                                    }
+                                }
+                                Rectangle {
+                                    width: 210px;
+                                    Segmented {
+                                        y: (parent.height - self.height) / 2;
+                                        label: "Latency";
+                                        items: root.latencies;
+                                        value <=> root.latency;
+                                        selected(v) => {
+                                            Gallery.demo-event("typical", "latency", v);
+                                        }
+                                    }
+                                }
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                    min-width: 0px;
+                                }
+                                Rectangle {
+                                    width: 112px;
+                                    Button {
+                                        y: (parent.height - self.height) / 2;
+                                        text: "Collapse all";
+                                        kind: ButtonKind.ghost;
+                                        clicked => {
+                                            DemoTypical.fold-all(true);
+                                        }
+                                    }
+                                }
+                                Rectangle {
+                                    width: 116px;
+                                    Button {
+                                        y: (parent.height - self.height) / 2;
+                                        text: "Add filter";
+                                        icon: Icons.plus;
+                                        checked: add-menu.open;
+                                        focus-id: "typical-add";
+                                        clicked => {
+                                            add-menu.toggle(false);
+                                        }
+                                    }
+                                    add-menu := Menu {
+                                        label: "Add filter";
+                                        entries: root.filters;
+                                        align: PopoverAlign.end;
+                                        activated(id) => {
+                                            DemoTypical.add(id);
+                                        }
+                                    }
+                                }
+                                Rectangle {
+                                    width: Theme.t.size.control;
+                                    Button {
+                                        y: (parent.height - self.height) / 2;
+                                        icon: Icons.sliders;
+                                        label: "Advanced";
+                                        kind: ButtonKind.ghost;
+                                        checked: root.drawer-open;
+                                        focus-id: "typical-advanced";
+                                        clicked => {
+                                            root.drawer-open = !root.drawer-open;
+                                        }
+                                    }
+                                }
+                            }
+
+                            if root.banner-open: Banner {
+                                tone: BannerTone.warn;
+                                title: "VB-Cable isn't installed";
+                                detail: "It's the virtual microphone driver. The installer asks for administrator rights.";
+                                action-text: "Download and install";
+                                action-primary: true;
+                                dismissible: true;
+                                action => {
+                                    Gallery.demo-event("typical", "banner", "install");
+                                }
+                                dismissed => {
+                                    root.banner-open = false;
+                                    Gallery.demo-event("typical", "banner", "dismissed");
+                                }
+                            }
+
+                            // The signal chain: cards in a list that reorders by grip, by keys, or by Alt+Up and Alt+Down.
+                            chain := ReorderList {
+                                vertical-stretch: 1;
+                                min-height: 96px;
+                                count: DemoTypical.rows.length;
+                                label: "Signal chain";
+                                moved(a, b) => {
+                                    DemoTypical.moved(a, b);
+                                }
+                                for r[i] in DemoTypical.rows: row := ReorderRow {
+                                    state <=> chain.state;
+                                    index: i;
+                                    label: r.title;
+                                    Card {
+                                        title: r.title;
+                                        badge: r.on ? "" : "Bypassed";
+                                        summary: r.kind == "denoise" ? (r.option == "rnnoise" ? "RNNoise" : "NVIDIA") : "\{r.value} dB";
+                                        chevron-start: true;
+                                        active: r.on;
+                                        expanded <=> r.open;
+                                        has-switch: true;
+                                        switch-on <=> r.on;
+                                        switch-label: r.title + " enabled";
+                                        actions: [
+                                            { id: "up", label: "Move up", icon: Icons.up, disabled: !row.can-move-up },
+                                            { id: "down", label: "Move down", icon: Icons.down, disabled: !row.can-move-down },
+                                            { id: "remove", label: "Remove", icon: Icons.close },
+                                        ];
+                                        toggled(v) => {
+                                            Gallery.demo-event("typical", "toggled", r.id + ":" + (v ? "open" : "folded"));
+                                        }
+                                        switched(v) => {
+                                            Gallery.demo-event("typical", "switched", r.id + ":" + (v ? "on" : "off"));
+                                        }
+                                        action(id) => {
+                                            if (id == "up") {
+                                                row.move-up();
+                                            } else if (id == "down") {
+                                                row.move-down();
+                                            } else {
+                                                root.pending = i;
+                                                dlg.show();
+                                            }
+                                        }
+                                        Params {
+                                            kind: r.kind;
+                                            value <=> r.value;
+                                            option <=> r.option;
+                                            released(v) => {
+                                                Gallery.demo-event("typical", "value", r.id + ":" + v);
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if root.tab == "devices": TabPanel {
+                        label: "Devices";
+                        VerticalLayout {
+                            alignment: start;
+                            padding: Theme.t.space.l;
+                            spacing: Theme.t.space.m;
+                            for d in [
+                                { name: "Microphone", id: "mic" },
+                                { name: "Output (virtual cable)", id: "out" },
+                            ]: VerticalLayout {
+                                spacing: Theme.t.space.xs;
+                                Text {
+                                    text: d.name;
+                                    color: Theme.t.dim;
+                                    font-size: Theme.t.font.small;
+                                    accessible-role: none;
+                                }
+                                Select {
+                                    label: d.name;
+                                    options: d.id == "mic" ? [
+                                        { value: "fifine", label: "Microphone (FIFINE K669)" },
+                                        { value: "webcam", label: "Webcam microphone" },
+                                    ] : [
+                                        { value: "cable", label: "CABLE Input (VB-Audio Virtual Cable)" },
+                                        { value: "speakers", label: "Speakers" },
+                                    ];
+                                    value: d.id == "mic" ? root.mic : root.cable;
+                                    selected(v) => {
+                                        Gallery.demo-event("typical", "device", d.id + ":" + v);
+                                    }
+                                }
+                            }
+                            HorizontalLayout {
+                                alignment: start;
+                                Button {
+                                    text: "Refresh";
+                                    icon: Icons.reset;
+                                }
+                            }
+                        }
+                    }
+
+                    if root.tab == "log": TabPanel {
+                        label: "Log";
+                        Text {
+                            x: Theme.t.space.l;
+                            y: Theme.t.space.l;
+                            text: "Nothing logged yet.";
+                            color: Theme.t.dim;
+                        }
+                    }
+                }
+
+                // The footer: the levels (flat, no glass).
+                Rectangle {
+                    height: 112px;
+                    Rectangle {
+                        x: Theme.t.space.l;
+                        y: Theme.t.space.s;
+                        width: parent.width - 2 * Theme.t.space.l;
+                        height: parent.height - Theme.t.space.s - Theme.t.space.m;
+                        border-radius: Theme.t.radius.surface;
+                        background: Theme.t.surface;
+                        border-width: 1px;
+                        border-color: Theme.t.line;
+                        VerticalLayout {
+                            padding: Theme.t.space.m;
+                            padding-top: Theme.t.space.s;
+                            spacing: Theme.t.space.xs;
+                            HorizontalLayout {
+                                Text {
+                                    text: "LEVELS";
+                                    color: Theme.t.dim;
+                                    font-size: Theme.t.font.caption;
+                                    font-weight: Theme.t.font.weight-semibold;
+                                    letter-spacing: Theme.t.font.label-tracking;
+                                    accessible-role: none;
+                                }
+                                Text {
+                                    text: "12 ms buffered, exclusive cable";
+                                    color: Theme.t.faint;
+                                    font-size: Theme.t.font.small;
+                                    horizontal-alignment: right;
+                                    accessible-role: none;
+                                }
+                            }
+                            Meter {
+                                label: "In";
+                                value: 0.62;
+                                peak: 0.74;
+                                warn-at: 0.667;
+                                danger-at: 0.85;
+                                value-text: "-16 dB";
+                            }
+                            Meter {
+                                label: "Out";
+                                value: 0.7;
+                                peak: 0.8;
+                                warn-at: 0.667;
+                                danger-at: 0.85;
+                                value-text: "-12 dB";
+                            }
+                            MeterScale {
+                                ticks: [
+                                    { at: 0, label: "-60" }, { at: 0.1667, label: "-50" }, { at: 0.3333, label: "-40" },
+                                    { at: 0.5, label: "-30" }, { at: 0.6667, label: "-20" }, { at: 0.8333, label: "-10" },
+                                    { at: 1, label: "0" },
+                                ];
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Last in the stage: it draws on top of the content; docked it would take its width (`reserved-width`).
+            drawer := Drawer {
+                title: "Advanced";
+                open <=> root.drawer-open;
+                footer-note: "Saved as you go";
+                opener-focus-id: "typical-advanced";
+                closed => {
+                    Gallery.demo-event("typical", "closed", "drawer");
+                }
+                VerticalLayout {
+                    spacing: Theme.t.space.l;
+                    TextField {
+                        label: "Preset name";
+                        show-label: true;
+                        placeholder: "Preset name";
+                        hint: "Shown in the preset list.";
+                        error: root.preset-name == "" ? "Give the preset a name." : "";
+                        text <=> root.preset-name;
+                        edited(t) => {
+                            Gallery.demo-event("typical", "name", t);
+                        }
+                    }
+                    ToggleRow {
+                        label: "Keep the preset after a restart";
+                        hint: "Otherwise the chain goes back to the last saved preset.";
+                        checked <=> root.keep;
+                        toggled(on) => {
+                            Gallery.demo-event("typical", "toggled", "keep:" + (on ? "on" : "off"));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // The remove confirm. The kit does not close the dialog: the page does.
+    dlg := Dialog {
+        width: parent.width;
+        height: parent.height;
+        title: "Remove " + root.pending-title + "?";
+        text: "The filter and its settings are taken out of the chain. You can undo it for a few seconds.";
+        primary-text: "Remove";
+        primary-danger: true;
+        accepted => {
+            if (root.pending >= 0) {
+                DemoTypical.remove(root.pending);
+            }
+            dlg.close();
+        }
+        cancelled => {
+            dlg.close();
+        }
+    }
+
+    // Last in the page tree: it draws on top and its buttons come last in the Tab order. Above the footer, bottom centre.
+    Toast {
+        max-width: 520px;
+        x: (parent.width - self.width) / 2;
+        y: parent.height - self.height - 112px - Theme.t.space.s;
+    }
+
+    // Dirties the frame for the `perf` command (every frame it forces toggles this).
+    Rectangle {
+        width: 1px;
+        height: 1px;
+        background: Gallery.perf-tick ? #00000001 : #00000002;
     }
 }
