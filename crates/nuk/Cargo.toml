@@ -18,6 +18,11 @@ theme-edit = ["theme-files"]               # the theme editor's edit model (nuk:
 
 [dependencies]
 slint = { workspace = true, features = ["accessibility", "serde"] }
+# The kit's .slint files embed SVG icons; the code Slint generates for an app calls `load_image_from_embedded_data`, which
+# exists only with core's `image-decoders`. Only a renderer (or the testing backend) switches it on, so an app crate built
+# on its own, or `cargo build -p nuk-tests`, failed to compile. `slint` has no public feature for it, hence this line.
+# No new package: `image` and `clru` are what every renderer already pulls in.
+i-slint-core = { workspace = true, features = ["image-decoders"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
 serde_path_to_error = { workspace = true }

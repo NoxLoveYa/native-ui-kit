@@ -7,7 +7,7 @@ use crate::pages;
 use crate::quiet;
 use crate::shell;
 use crate::ui::{DiagRow, Gallery, GalleryWindow, ThemeRow, TrayTheme};
-use nuk::theme::{GlassQuality, Mode, Origin, Severity, ThemeEvent, ThemeId, ThemeInfo, ThemeStatus, ThemeStore, WatchGuard};
+use nuk::theme::{GlassQuality, Mode, Origin, Severity, ThemeEvent, ThemeId, ThemeInfo, ThemeStatus, ThemeStore, WatchGuard, WindowBackdrop};
 use nuk_shell::autostart::Autostart;
 use nuk_shell::chrome::{Chrome, ChromeOptions};
 use serde_json::{Value, json};
@@ -313,6 +313,8 @@ impl App {
     pub(crate) fn show_page(&self, id: &str) {
         let Some(id) = pages::known(id) else { return };
         self.for_each_window(|ui, _| ui.global::<Gallery>().set_page(id.into()));
+        // The theme editor's live preview restyles the whole app: it stays on its own page.
+        crate::demo::theme_editor::on_page(id);
     }
 
     /// Set the demo state of the page in every window (`Gallery.demo`).
@@ -345,6 +347,33 @@ impl App {
     /// The scale factor of the main window.
     pub(crate) fn scale(&self) -> f32 {
         self.main_window().map_or(1.0, |ui| ui.window().scale_factor())
+    }
+
+    /// The window material switch of the Shell page and the `material` control command: the app's override of every
+    /// theme's `window-backdrop` (`none`, `acrylic`, `mica`, `mica-alt`); the store re-applies at once and the main
+    /// window's chrome follows.
+    pub(crate) fn set_material(&self, id: &str) -> Result<(), String> {
+        let m = match id {
+            "none" => WindowBackdrop::None,
+            "acrylic" => WindowBackdrop::Acrylic,
+            "mica" => WindowBackdrop::Mica,
+            "mica-alt" => WindowBackdrop::MicaAlt,
+            other => return Err(format!("unknown window material '{other}' (none, acrylic, mica or mica-alt)")),
+        };
+        self.store.set_effective_backdrop(Some(m));
+        self.log("material", json!({ "material": id }));
+        self.refresh_all();
+        Ok(())
+    }
+
+    /// The material the windows show now, as the id the switch uses.
+    fn material_id(&self) -> &'static str {
+        match self.store.resolved().backdrop {
+            WindowBackdrop::None => "none",
+            WindowBackdrop::Acrylic => "acrylic",
+            WindowBackdrop::Mica => "mica",
+            WindowBackdrop::MicaAlt => "mica-alt",
+        }
     }
 
     /// Set the glass quality ceiling and re-apply the theme in every window. Returns how long that took, in ms.
@@ -658,9 +687,11 @@ impl App {
         };
         let diag_count = self.store.diagnostics(&selected).len();
         let note = self.note.borrow().clone();
+        let material = self.material_id();
 
         self.for_each_window(|ui, fixed| {
             let g = ui.global::<Gallery>();
+            g.set_material(material.into());
             match fixed {
                 Some(id) => {
                     let (name, mode) = find(id).map_or((id.to_string(), ""), |t| (t.name.clone(), mode_text(t.mode)));

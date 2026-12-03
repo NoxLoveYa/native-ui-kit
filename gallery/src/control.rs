@@ -27,6 +27,8 @@
 //! demo-cmd <page> <args> a command of the page's demo (src/demo/<page>.rs)
 //! events [clear]         the demo-event lines since the last clear
 //! glass full|reduced|off set the glass quality ceiling (`ThemeStore::set_glass_quality`)
+//! material none|acrylic|mica|mica-alt  the window material switch of the Shell page (the app's override of every
+//!                        theme's `window-backdrop`)
 //! geom <name>            the physical rectangle a page reported with `Gallery.report-rect`
 //! stats <x> <y> <w> <h>  mean, variance and Laplacian variance of a region of the main window picture
 //! profile <x0> <y0> <x1> <y1> <n>  n samples along a line of the main window picture
@@ -92,6 +94,7 @@ enum Cmd {
     DemoRun(String, Vec<String>),
     Events(bool),
     Glass(GlassQuality),
+    Material(String),
     Geom(String),
     Stats(i32, i32, i32, i32),
     Profile(i32, i32, i32, i32, usize),
@@ -162,6 +165,7 @@ fn parse(line: &str) -> Result<Cmd, String> {
             "off" => Ok(Cmd::Glass(GlassQuality::Off)),
             other => Err(format!("glass: unknown argument '{other}' (full, reduced or off)")),
         },
+        "material" => one("none|acrylic|mica|mica-alt").map(Cmd::Material),
         "geom" => one("<name>").map(Cmd::Geom),
         "stats" => {
             let v = numbers::<i32>(name, &args, 4)?;
@@ -186,7 +190,7 @@ pub(crate) fn start(app: &Rc<App>) {
     APP.with(|a| *a.borrow_mut() = Rc::downgrade(app));
     app.log(
         "control-ready",
-        json!({ "commands": "page theme inspect reload list diag autostart compare pixel shot ping quit demo demo-cmd events glass geom stats profile perf" }),
+        json!({ "commands": "page theme inspect reload list diag autostart compare pixel shot ping quit demo demo-cmd events glass material geom stats profile perf" }),
     );
     std::thread::spawn(|| {
         use std::io::BufRead;
@@ -358,6 +362,10 @@ fn run(app: &Rc<App>, n: u64, line: &str, cmd: Cmd) -> Result<Option<Value>, Str
         Cmd::Glass(q) => {
             let apply_ms = app.set_glass_quality(q);
             json!({ "quality": format!("{:?}", store.resolved().quality).to_lowercase(), "apply_ms": apply_ms })
+        }
+        Cmd::Material(id) => {
+            app.set_material(&id)?;
+            json!({ "material": id, "backdrop": format!("{:?}", store.resolved().backdrop).to_lowercase() })
         }
         Cmd::Geom(name) => {
             let Some((x, y, w, h)) = app.rect(&name) else {
@@ -549,6 +557,7 @@ mod tests {
         assert_eq!(parse("glass off"), Ok(Cmd::Glass(GlassQuality::Off)));
         assert_eq!(parse("glass reduced"), Ok(Cmd::Glass(GlassQuality::Reduced)));
         assert_eq!(parse("glass full"), Ok(Cmd::Glass(GlassQuality::Full)));
+        assert_eq!(parse("material mica-alt"), Ok(Cmd::Material("mica-alt".into())));
         assert_eq!(parse("geom regular-white"), Ok(Cmd::Geom("regular-white".into())));
         assert_eq!(parse("stats 10 20 30 40"), Ok(Cmd::Stats(10, 20, 30, 40)));
         assert_eq!(parse("profile 1 2 3 4 16"), Ok(Cmd::Profile(1, 2, 3, 4, 16)));
@@ -558,7 +567,7 @@ mod tests {
     #[test]
     fn bad_phase_3_lines_are_errors() {
         for bad in [
-            "demo", "demo glass", "demo a b c", "demo-cmd", "events now", "glass", "glass dim", "geom", "geom a b", "stats 1 2 3",
+            "demo", "demo glass", "demo a b c", "demo-cmd", "events now", "glass", "glass dim", "material", "material a b", "geom", "geom a b", "stats 1 2 3",
             "stats 1 2 3 x", "profile 1 2 3 4", "profile 1 2 3 4 -1", "profile 1 2 3 4 x", "perf", "perf x", "perf -1",
         ] {
             assert!(parse(bad).is_err(), "{bad:?} should not parse");

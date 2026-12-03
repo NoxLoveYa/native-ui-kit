@@ -2,6 +2,7 @@
 // activation and the chrome state that Win32 reports.
 import { Theme } from "@nuk/tokens.slint";
 import { WindowChrome } from "@nuk/chrome.slint";
+import { Segmented } from "@nuk/segmented.slint";
 import { Gallery } from "../state.slint";
 import { PageHeader } from "../parts/page-header.slint";
 import { GButton } from "../parts/g-button.slint";
@@ -54,6 +55,23 @@ export component ShellPage inherits Rectangle {
                     checked: Gallery.close-to-tray;
                     toggled(on) => { Gallery.close-to-tray-toggled(on); }
                 }
+            }
+
+            Panel {
+                Caption { text: "Window material (Phase 4: the same switch as the theme editor's Glass tab)"; }
+                Segmented {
+                    label: "Window material";
+                    description: "Overrides the window-backdrop of every theme in this app. Off makes the page opaque; Acrylic and Mica Alt get a page floor so text stays readable.";
+                    value <=> Gallery.material;
+                    items: [
+                        { value: "none", label: "Off", tooltip: "", state-only: false },
+                        { value: "acrylic", label: "Acrylic", tooltip: "", state-only: false },
+                        { value: "mica", label: "Mica", tooltip: "", state-only: false },
+                        { value: "mica-alt", label: "Mica Alt", tooltip: "", state-only: false },
+                    ];
+                    selected(v) => { Gallery.material-chosen(v); }
+                }
+                Caption { text: "The theme editor changes the window-backdrop of the theme being edited; this switch overrides it for the whole app (the compare window shows the page tokens, its backdrop is fixed)."; wrap: word-wrap; }
             }
 
             Panel {

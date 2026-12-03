@@ -1152,7 +1152,11 @@ impl Draft {
             judged.window_backdrop = material;
         }
         let pairs = contrast::check(&judged, self.doc.mode);
-        self.eff = Some(Effective { kit, json, app: composed.app, app_issues, pairs });
+        // A built-in has no base to merge over, so the app's own defaults (`ThemeStoreConfig::app_defaults`) would be missing
+        // from the preview, and a window whose app struct has required fields would refuse it: take the store's resolved
+        // app section of the built-in.
+        let app = if self.is_builtin() { store.base_view(&self.id).map_or(composed.app, |b| b.app) } else { composed.app };
+        self.eff = Some(Effective { kit, json, app, app_issues, pairs });
     }
 
     fn preview(&self) -> Option<Preview> {
@@ -1913,6 +1917,10 @@ impl EditorInner {
         let s = self.state();
         let (banner, tone) = self.banner();
         let (dialog, dialog_text) = self.dialog_json();
+        // Slint cannot count over a model: the Check tab's label and the App tab's presence come as numbers (WP4).
+        let eff = self.draft.as_ref().and_then(|d| d.eff.as_ref());
+        let fails = eff.map_or(0, |e| e.pairs.iter().filter(|p| !p.pass && p.kind != PairKind::Advisory).count());
+        let has_app = eff.is_some_and(|e| e.app.as_object().is_some_and(|m| !m.is_empty()));
         serde_json::json!({
             "open": s.open.as_ref().map(|i| i.as_str().to_string()).unwrap_or_default(),
             "name": s.name, "dark": s.mode == Mode::Dark,
@@ -1923,6 +1931,7 @@ impl EditorInner {
             "overrides": s.overrides, "banner": banner, "banner-tone": tone,
             "dialog": dialog, "dialog-text": dialog_text,
             "announce": self.announce, "announce-seq": self.announce_seq, "floor-text": self.floor_text(),
+            "fails": fails, "has-app": has_app,
         })
     }
 
@@ -2736,11 +2745,15 @@ impl ThemeEditor {
     }
 
     fn set_view(&self, tab: &str, level: &str, filter: &str, announce_view: bool) {
-        {
+        let moved = {
             let mut st = self.0.borrow_mut();
+            let moved = st.view.tab != tab || st.view.level != level || st.view.filter != filter;
             st.view = ViewState { tab: tab.to_string(), level: level.to_string(), filter: filter.to_string() };
-        }
-        self.publish(P_ROWS | P_STATE | if announce_view { P_VIEW } else { 0 });
+            moved
+        };
+        // A view that changed goes to every window (a second window follows the first). The window that made the change
+        // gets its own values back, which changes nothing: the callback runs synchronously, so no key was typed since.
+        self.publish(P_ROWS | P_STATE | if announce_view || moved { P_VIEW } else { 0 });
     }
 
     fn jump(&self, path: &str) {
@@ -3167,7 +3180,9 @@ pub mod __glue {
 /// `KitEditorState` and `SelectOption` are looked up where the macro is called (the generated structs sit in the same
 /// module as the globals).
 ///
-/// The macro keeps one model per list and updates it in place, and replaces it only when its length changes.
+/// The macro keeps one model per list and updates it in place, and replaces it only when its length changes. Writing the
+/// theme list (`themes`) also writes `theme-options`, the same list as `[SelectOption]` for the Select of the narrow layout
+/// (Slint cannot map one model to another).
 #[macro_export]
 macro_rules! theme_editor_glue {
     ($ui:path) => {
@@ -3178,7 +3193,31 @@ macro_rules! theme_editor_glue {
                 use $crate::theme::edit::EditorPart;
                 let ed = <$ui as $crate::__private::slint::ComponentHandle>::global::<KitThemeEditor>(self);
                 match part {
-                    EditorPart::Themes => g::sync_model::<KitEditorTheme>(ed.get_themes(), v, |m| ed.set_themes(m)),
+                    EditorPart::Themes => {
+                        g::sync_model::<KitEditorTheme>(ed.get_themes(), v, |m| ed.set_themes(m));
+                        // The Select of the narrow layout takes `[SelectOption]`, and Slint cannot map one model to another.
+                        let items: ::std::vec::Vec<SelectOption> = v
+                            .as_array()
+                            .map(|a| {
+                                a.iter()
+                                    .map(|t| {
+                                        let status = g::text(t, "status");
+                                        let mut s = SelectOption::default();
+                                        s.value = g::text(t, "id").into();
+                                        s.label = if status.is_empty() { g::text(t, "name").into() } else { format!("{} ({status})", g::text(t, "name")).into() };
+                                        s.disabled = t.get("broken").and_then(|d| d.as_bool()).unwrap_or(false);
+                                        s.reason = if s.disabled { "This theme file cannot be read".into() } else { "".into() };
+                                        s
+                                    })
+                                    .collect()
+                            })
+                            .unwrap_or_default();
+                        let current = ed.get_theme_options();
+                        let same = current.row_count() == items.len() && (0..items.len()).all(|i| current.row_data(i).as_ref() == Some(&items[i]));
+                        if !same {
+                            ed.set_theme_options(ModelRc::new(VecModel::from(items)));
+                        }
+                    }
                     EditorPart::Rows => g::sync_model::<KitEditorRow>(ed.get_rows(), v, |m| ed.set_rows(m)),
                     EditorPart::Pairs => g::sync_model::<KitEditorPair>(ed.get_pairs(), v, |m| ed.set_pairs(m)),
                     EditorPart::Issues => g::sync_model::<KitEditorIssue>(ed.get_issues(), v, |m| ed.set_issues(m)),

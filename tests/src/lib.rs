@@ -9,6 +9,8 @@ pub mod ui {
     #![allow(missing_docs, unreachable_pub, clippy::all)]
     slint::include_modules!();
     nuk::glue!(ProbeWindow, app = AppTheme: AppTokens);
+    // The theme editor's probe shows the live preview (TE10): its `Theme.t` follows the store.
+    nuk::glue!(ThemeEditorProbe);
     // `KitFocus` is exported by probe.slint; the focus checks (F2, F3) drive the FocusProbe window with it.
     nuk::focus_glue!(FocusProbe);
     // The toast contract compiles against `KitToast` (the checks of the toast are WP4's, on their own probe).

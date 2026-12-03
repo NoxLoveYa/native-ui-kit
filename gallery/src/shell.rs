@@ -79,6 +79,17 @@ pub(crate) fn wire(app: &Rc<App>, ui: &GalleryWindow) {
             }
         }
     });
+    g.on_material_chosen({
+        let app = Rc::downgrade(app);
+        move |m| {
+            if let Some(app) = app.upgrade() {
+                match app.set_material(&m) {
+                    Ok(()) => app.set_status(format!("window material {m}")),
+                    Err(e) => app.set_status(e),
+                }
+            }
+        }
+    });
     g.on_close_to_tray_toggled({
         let app = Rc::downgrade(app);
         move |on| {

@@ -56,4 +56,8 @@ export global Gallery {
     callback message();
     callback autostart-toggled(bool);
     callback close-to-tray-toggled(bool);
+    // The window material (`none`, `acrylic`, `mica`, `mica-alt`): the app's override of every theme's `window-backdrop`
+    // (`ThemeStore::set_effective_backdrop`), the same switch as the theme editor's Glass tab. Rust keeps it in step.
+    in-out property <string> material: "mica";
+    callback material-chosen(string);
 }

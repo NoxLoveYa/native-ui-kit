@@ -1,0 +1,173 @@
+# Phase 4 WP4 notes: the theme editor UI, the gallery page, acceptance
+
+Status: built December 3, 2026, on `e6e9a6b` (uncommitted). Spec: `phase-4-themes-editor.md` §6 (UX), §8.4 (Slint contract), §9 (load only what you use), §10 (TE1 to TE10, the scripts, the owner checks), §11 WP4, §12 (done check), §14 (owner answers). Contracts from `phase-4-notes-wp1.md` (with WP1b, WP1c), `phase-4-notes-wp2.md`, `phase-4-notes-wp3.md`.
+
+## What was built
+
+- **`crates/nuk/ui/theme-editor.slint`** (takes over the WP1 stub): the `KitThemeEditor` global and the five `KitEditor*` structs of §8.4 (with the additions below), and `ThemeEditor`. Wide layout (240 px theme list, then header, banner, tabs, filter and rows); narrow layout below `narrow-below` (760 px): the list is a `Select` "Theme" and Duplicate, Rename and Delete are in a "More" `Menu`. Header: name `TextField`, mode `Segmented`, extends `Select`, live preview `Switch`, Undo, Redo, Revert, Save, "Use this theme". One `Banner` (read-only, problems, a change on disk, the last refused edit) with the actions Duplicate, Reload (+ Keep mine), Save again, Delete. Tabs Colours, Glass (a level `Segmented`, the floor line, the note on the Shared values), Layout, Type, Motion, App (hidden when the theme has no app tokens), Check (the label counts the failing pairs), Issues (the label counts the problems). Rows come from the model: a `ColorField` per colour, a `Slider` and a number field per bounded number (the field alone for a free app number), a `Switch`, a `Segmented` per enum (the window material first in the Shared section, labelled "Window material: Off, Acrylic, Mica, Mica Alt": owner request, item d), a `TextField` per string; built-ins show text rows ("accent: #2ee6d6"). Overridden rows: an accent dot, "Overridden; inherited value … from …", a reset icon. Colour rows: a contrast chip (worst pair, icon and number). Check tab: one text element per pair with pass or fail in its label, links to the tokens of a failing pair (`jump`, then the row's control takes the focus). Issues tab. One kit `Dialog` for the Unsaved and Delete questions. Keys: Ctrl+S, Ctrl+Z, Ctrl+Y, Ctrl+Shift+Z (the editor's `KeyBinding`s are found before `KitRoot`'s toast undo; a focused text field keeps its own Ctrl+Z). A hidden polite live region for the announcements.
+- **Public functions of the component** (additive, used by the gallery's demo states and the probes): `show-tab(tab, level)`, `show-colour(path)`, `hide-colour()`; `out property narrow`.
+- **Tests:** `tests/ui/p-theme-editor.slint` (the probe window), `tests/tests/checks/theme_editor.rs` (TE1 to TE10), one `nuk::glue!` line for the probe in `tests/src/lib.rs` and a `nuk::color_glue!` line in `tests/src/glue_editor.rs`.
+- **Gallery:** `gallery/ui/pages/w-theme-editor.slint` (the page: the editor, its demo states, a footer with the app's accent as a pixel to read), `gallery/src/demo/theme_editor.rs` (the one `ThemeEditor` of the app, attached to both windows; `demo-cmd theme-editor …`; store and editor events as demo events), `gallery/scripts/shots-p4-editor.ps1`, `gallery/scripts/check-phase4.ps1`. The Shell page got the window material switch (`gallery/ui/pages/shell.slint`, `ui/state.slint`, `src/shell.rs`, `App::set_material` in `src/app.rs`, and a `material` command of the control channel).
+- **Docs:** `phase-4-owner-checks.md`, this file.
+
+## Changes outside the files WP4 owns (the orchestrator must accept them)
+
+1. **The `nuk-tests` standalone build (the known issue).** Cause: the kit's `.slint` files embed SVG icons; the code Slint generates for such an app calls `sp::load_image_from_embedded_data`, which exists only with `i-slint-core`'s `image-decoders`. `slint` has no public feature for it; a renderer (femtovg) or `i-slint-backend-testing` switches it on, and nuk-tests had neither as a normal dependency, so `cargo build -p nuk-tests` alone failed with 33 errors (`cargo test -p nuk-tests` worked: the dev-dependency turns the feature on). Fix: `crates/nuk/Cargo.toml` depends on `i-slint-core` with `image-decoders`, declared in the workspace (`Cargo.toml`: `i-slint-core = { version = "=1.19.1", default-features = false }`). No new package (`Cargo.lock` gains one dependency line under `nuk`). So any app built against the kit compiles alone. Proof: `cargo build -p nuk-tests` and `cargo build -p nuk-gallery`, each on its own, finish (and the throwaway apps of the size measurement build with `nuk` and `slint` only).
+2. **Contract additions (§8.4), all additive:**
+   - `KitThemeEditor.theme-options: [SelectOption]`, written by `theme_editor_glue!` together with `themes` (the narrow layout's Select takes `[SelectOption]` and Slint cannot map one model to another). Macro change in `edit.rs`.
+   - `KitEditorState.fails: int` (required contrast pairs that fail) and `has-app: bool` (the merged app section is not empty). Slint cannot count over a model, so the Check tab's label and the App tab's presence need them. `state_json` in `edit.rs`; the key test of the JSON follows.
+   - `ThemeEditor::set_view` (WP3's `view_changed` handler) now publishes the `View` part to every window when the tab, the level or the filter changed. Without it a tab click in the main window left the compare window's tab bar on Colours while its rows were the glass rows. The window that made the change gets its own values back (no change; the callback runs synchronously).
+3. **A WP3 bug found by the gallery: a built-in's preview had no app tokens.** Opening a built-in previews it (WP3 deviation 8). A built-in draft has no base to merge over, so its app section was empty and a window whose app struct has required fields (the gallery's `AppTokens`) refused the preview: "cannot apply theme tokens at `.`: missing field `patch-grey`" as the first thing on the page. `Draft::recompute` now takes the store's resolved app section of the built-in (`base_view(id).app`). Test E17 (`a_built_in_previews_with_the_app_defaults`); the App tab of a built-in lists the defaults.
+4. **`ThemeEditor` root sizes.** Used as a direct child of a window (no explicit size) the component produced a Slint binding-loop warning ("deprecated and may cause panic at runtime"): its layouts change with `narrow`, which depends on the width. The root now has fixed `min/max-width/height`, `preferred-width/height` and stretch 1 (found with the size-measurement app; the gallery and the probes size it explicitly and never warned).
+5. Small edits: `gallery/src/pages.rs` (the page is `Ready`), `gallery/src/app.rs` (`show_page` ends the editor's preview off its page, see below), `gallery/src/control.rs` (`material`), `edit/tests.rs` (E17, the state key list).
+
+## How it works (the parts that are easy to get wrong)
+
+- **Binding trap.** `Slider`, `Switch`, `Select`, `Segmented`, `TextField` and `ColorField` write their own value when the user acts, which ends a one-way binding (WP2's note). Every control sits in a small component (`ColourControl`, `NumberControl`, `FlagControl`, `TextControl`, `ChoiceControl`; `ViewTabs`, `LevelPicker`, `FilterBar`; the header controls in `ThemeEditor` itself) that keeps a private mirror of the model value and re-assigns it from a `changed` handler. Handlers cannot sit beside an element inside an `if` (Slint scoping), which is why the slider has its own small wrapper element and the tabs, the level picker and the filter are components.
+- **Rows update in place.** The glue keeps the rows `VecModel` and calls `set_row_data` only where a row differs; a Slint `for` keeps its element for that row. TE7: a focused slider keeps the focus after its own row changes and after a sibling changes, and the model's address is the same.
+- **Enums.** A model cannot be mapped in Slint: the Segmented's items are a literal of two, three or four entries indexed into `choices`; the words come from one pure function (`EditorFmt.choice`).
+- **Focus requests.** Every row control has `focus-id: "te:<path>"`; `KitFocus.request` after a jump (a 60 ms timer lets the rows arrive), and `te-name` for the name field after Duplicate (a 400 ms flag, text not selected: `TextField` has no select-all call) and for the More menu's Rename.
+- **Dialogs.** `state.dialog` drives one `Dialog` (`show()` / `close()` from a `changed` handler); Cancel, Escape and the scrim answer `cancel`, the primary button answers `save` or `delete`, the ghost "Discard changes" button in the body answers `discard`.
+- **Probes need a tall window.** The testing backend finds only elements that are on screen, so rows below the ScrollArea's fold are not found; `ThemeEditorProbe` is 2600 px tall. The Tab order (TE6) is checked as the order of the focusable elements in the tree (Slint's Tab order is the tree order): the backend has no focus query. A scripted `Return` on a field needs the field to have the focus first (a default action opens the panel without it, and then Ctrl+S has no focus item to bubble from): TE10 takes the focus with `KitFocus.request("te:kit.accent")`.
+- **The live preview and pages.** The preview restyles every window that follows the selection, so `App::show_page` calls `demo::theme_editor::on_page`: leaving the page turns the preview off, coming back restores it. An app embedding the editor does the same with `ThemeEditor::set_preview` (the component cannot see its own destruction).
+
+## Deviations from §6 and §8.4
+
+1. **App tab hidden** by `state.has-app` (§6.4 says "hidden when the merged app section is empty"; the contract had nothing to say it, so the field was added).
+2. **Banner actions.** §6.9 gives a broken file "Open the file in its folder" and "Delete"; §7.3 gives an externally deleted file "Save again" and "Close". The Slint contract has no `reveal` or `close` callback (the model has `reveal()` but nothing connects it), so a broken file offers Delete, a deleted file Save again. Owner question J6.
+3. **Check tab:** no glass floor report per level (§6.7); the Glass tab shows the floor line of the shown level and the page floor on Shared (`state.floor-text`). The reference text under the Check tab is two fixed sentences by mode, not the material's actual references.
+4. **Row layout.** Each row is two lines: label, control, contrast chip, reset on the first; "Inherited from …" or the row's problem on the second, under the control. §6.4 sketches one line with the inherited text at the end. The label column is 208 px (the longest label, `glass.legibility.backdrop`, is 25 characters at 7.8 px).
+5. **Check tab rows** are two lines too (the swatches, the label and the badge; the numbers and "needs 4.5:1" under it): five columns do not fit 520 px in a monospace font.
+6. **Duplicate focuses the name field but does not select its text** (§6.3).
+7. **No Rename item beyond the name field**: Rename in the More menu focuses the name field (the name is renamed there, and the file at Save).
+8. **Header** is three rows (name and mode; extends and preview; actions) so that nothing wraps at 520 px; "Unsaved" sits after Save.
+9. **Number rows** show the slider without its own value box and the exact field with the unit beside it.
+10. **Probes TE1 to TE10** are as §10.2 except TE6 (tree order, see above).
+
+## Window material (owner request of 2026-12-03, item d)
+
+- The editor: a `Segmented` "Window material" at the top of the Glass tab's Shared section (the `kit.window-backdrop` choice row, words Off, Acrylic, Mica, Mica Alt). In a draft it previews live (WP3's `follow_theme`), the floor line says what the page alpha is raised to for Acrylic.
+- The Shell page: the same four-way switch, an override of every theme's `window-backdrop` (`ThemeStore::set_effective_backdrop`), kept in step by `refresh_all`; the control command `material <id>` presses it.
+- **What the quiet pictures show** (inactive windows only; the page pixel at the nav column's padding, dark theme):
+
+| Material | Page pixel | Meaning |
+|---|---|---|
+| Off | `#090b0e` | `bg` at alpha 1, exactly (a) |
+| Acrylic | `#0e1013` | `bg` at alpha 0.93 over the system's fallback for an inactive Acrylic window |
+| Mica | `#141517` | `bg` over the Mica fallback `#202020` (F20) |
+| Mica Alt | `#141517` | **the same as Mica**: an inactive Mica Alt window shows the same fallback as Mica, not the WinUI `SolidBackgroundFillColorBaseAlt` `#0a0a0a` that WP1c used for `MICA_ALT_*`. Owner check A7 looks at an active window; if Mica Alt does not look darker there either, the constants are wrong |
+
+  The script asserts Off (`#090b0e` ±3), Mica (`#141517` ±3) and that Off and Mica differ; Acrylic and Mica Alt are recorded.
+- Pictures: `docs/design/phase-4-shots/theme-editor-material-{none,acrylic,mica,mica-alt}[-compare].png` (the Glass tab in the live preview) and `theme-editor-shell-material-{…}[-compare].png` (the Shell page).
+
+## Pictures
+
+`docs/design/phase-4-shots/theme-editor-<state>.png` (dark main window) and `…-<state>-compare.png` (light), 1100 × 780 (a page of 931 px: the wide layout; `narrow` squeezes the editor to 600 px). States: `default` (Liquid Dark open, read-only), `user`, `glass`, `glass-regular`, `layout`, `type`, `motion`, `app`, `check`, `colour-open`, `dirty`, `unsaved-dialog`, `delete-dialog`, `issues`, `external`, `narrow`, `material-none|acrylic|mica|mica-alt`, `shell-material-none|acrylic|mica|mica-alt`, `saveflow-preview`. The folder is git-ignored. The editor's page at 880 × 700 (the default window) is the narrow layout: `theme-editor-default.png` of `shots-p4-themes.ps1` (written first, then overwritten by `shots-p4-editor.ps1` at 1100 × 780).
+
+## Probes TE1 to TE10 (`cargo test -p nuk-tests --test slint`)
+
+All ten **PASS** (145 `PASS` lines in the whole run, no `FAIL`, no `SKIP`). Each runs a real `ThemeStore` on a scratch folder (`UserDir::Custom`, `Persist::None`), the real edit model and the probe window.
+
+| Id | What it proved |
+|---|---|
+| TE1 | the list is a `list` "Themes"; its rows are `list-item`s ("Liquid Dark, built-in theme, selected"), item index and count, the open row is `item-selected`; a built-in has no ColorField, no Reset, no slider, a disabled name field and Delete, an enabled Duplicate, and its rows are `text` elements "accent: #2ee6d6"; Duplicate through the button opens the editable copy |
+| TE2 | a colour row holds an expandable ColorField trigger; a length row a Slider (with step and range) and a number field "radius.control (exact value)"; a bool row a Switch; the window material row a `radio-group` "Window material" with Off, Acrylic, Mica, Mica Alt, and `choices` = none, acrylic, mica, mica-alt reach the model; choosing Acrylic changes it; a string row a text input holding the font family |
+| TE3 | no Reset button before an override; after one exactly "Reset accent to the inherited value", its field described as "Overridden; inherited value #2ee6d6 from Liquid Dark", an untouched one as "Inherited from Liquid Dark"; the Reset button works |
+| TE4 | Ctrl+S saves, Ctrl+Z undoes, Ctrl+Y and Ctrl+Shift+Z redo; with the focus in the name field Ctrl+Z does **not** reach the editor's undo and Ctrl+S still saves (F15 and its [U]: the editor's `KeyBinding` is gated on `KitFocus.text-editing`, so it does not matter whether the `TextInput` accepts Ctrl+Z) |
+| TE5 | with a failing pair the tab label is "Check (N)" and N equals the failing rows, passing and failing rows are `text` elements ending ", pass" / ", fail" with "needs 4.5 to 1", advisory rows end ", advisory", the link "Go to faint" jumps to the Colours tab and `KitFocus` is acknowledged by `te:kit.faint` |
+| TE6 | the focusable parts come in the order list, Duplicate, Delete, name, mode, extends, preview, Undo, Redo, Revert, Save, Use this theme, tabs, filter, first row control (tree order, see above) |
+| TE7 | a focused slider keeps the focus after its own row changes in place and after a sibling changes; the rows model is the same `VecModel` |
+| TE8 | opening another theme while dirty shows the Unsaved dialog (a group "Unsaved changes", text "Save changes to …?"); Cancel keeps the draft, "Discard changes" opens the other theme without saving, Save writes and opens |
+| TE9 | at 600 px the layout is narrow: no list, a Select "Theme" showing "Liquid Dark copy", a "More theme actions" button whose menu (a list "Theme actions") has Duplicate, Rename, Delete; widening brings the list back |
+| TE10 | on a scratch folder: duplicate, focus the accent field, Enter, Tab to the hex field, type `#3aa0ff` (this window's `Theme.t.accent` changes live, `selected()` does not), Enter, Ctrl+S: the file text equals the expected minimal JSON byte for byte |
+
+Other test changes: E17 in `edit/tests.rs` (above), the JSON key list of the state, `tests/src/glue_editor.rs` (one `color_glue!`).
+
+## Scripts and the scripted result
+
+`gallery/scripts/shots-p4-editor.ps1` (new) and `gallery/scripts/check-phase4.ps1` (new). `check-phase4.ps1` runs `shots-p4-themes.ps1`, `shots-p4-color.ps1`, `shots-p4-editor.ps1`, then `check-phase3.ps1` (shots-wp1..5, the typical page, the perf budget), then checks every expected picture of the three Phase 4 scripts in both themes (176 files: above 10 KB, written by this run), and prints "N check(s) failed".
+
+Final run, `run-watched.ps1 -Script check-phase4.ps1`: **807 `PASS` lines, 0 `FAIL`, "0 check(s) failed"** (every sub-script and every picture).
+
+**Watcher exit 2, and why it is not the gallery.** The watcher counted 0 foreground pid changes, 0 cursor-clip changes and 2 "foreground window changes (same process)": the owner's browser (another app, pid 43596) changed its own window title ('another app' → 'WinUI Desktop' → 'another app', 46 ms apart). Every `quiet-shown` line of every gallery log of the run (21 lines in 11 logs) has `fg_pid_before == fg_pid_after == 43596`: the gallery never took the foreground. Noted, GUI runs not stopped (the rule: stop only when the gallery took focus).
+
+### The save flow (evidence from the run)
+
+| Step | Result |
+|---|---|
+| `dup builtin:liquid-dark`, `set kit.accent #3aa0ff` | events `previewed:user:liquid-dark-copy`, no `applied` |
+| the app's accent chip (`geom te-accent`, `pixel`) in the main window | `#3aa0ff` |
+| the same pixel in the compare picture (fixed to Liquid Light) | `#077066`, unchanged |
+| `save`, events right after (the write-through) | `list-changed`, `previewed`, `saved` |
+| the same events after 1000 ms (the watcher has delivered the same bytes) | **identical: nothing was added** (no echo apply, no list change, no flicker event); exactly one `saved`, zero `applied` |
+| the file (`file`) | `{ "$schema": "./schema.json", "schema-version": 1, "name": "Liquid Dark copy", "mode": "dark", "extends": "builtin:liquid-dark", "kit": { "accent": "#3aa0ff" } }`, pretty, LF, final newline: **one kit key, `accent`** |
+| `undo` after the save | dirty again, 0 overrides (the stacks survive a save) |
+| `redo` | clean again, draft hash equal to the saved one |
+
+(§10.3 says "zero `list-changed` after the save's own write-through": the write-through itself reports one `list-changed` and one `previewed` at once; what must be zero is anything after it, and it is.)
+
+Other flows of `shots-p4-editor.ps1`, all passing: the Unsaved dialog (Cancel keeps the draft, Discard opens the other theme and drops the change), the Delete dialog (names the dependant, Cancel keeps the file), a file with three warnings (3 issues), an external edit while dirty (`external-change`) and while clean (`reloaded`), `dup user:ocean` (same overrides, `ocean-copy.json`), a second copy of Liquid Dark (`liquid-dark-copy-2`), delete of a theme (file gone), **rename of the selected theme** (`renamed:user:ocean>user:deep-sea`, `deep-sea.json` exists and `ocean.json` is gone, the dependant's `extends` is `user:deep-sea`, `selected` = `user:deep-sea`, **no `fallback`**), **delete of the selected theme** (`deleted`, no `fallback`, the app moved to Liquid Dark, the dependant is Broken).
+
+### Bench and perf budget
+
+| | Result |
+|---|---|
+| `bench 100` (a finished edit of the accent: compose, resolve, apply to every window that follows the preview, publish rows, pairs, state, themes, presets), **release** | p50 0.73 ms, **p95 0.79 to 0.81 ms** in five rounds (worst 0.81 ms), max 1.10 ms: **≤ 4 ms: pass** (an earlier run: worst round p95 1.27 ms) |
+| the same, debug | p50 2.55 ms, p95 2.73 ms, max 2.98 ms (recorded) |
+| Phase 3 perf budget, typical page, p95(glass full) − p95(glass off), **release** | **0.32 ms** (rounds 0.21 to 0.38; p95 full 1.58 ms, off 1.27 ms) ≤ 1.0 ms: **pass**; debug 1.84 ms (information); the toast stayed on screen |
+
+`bench` measures the model's `set(Commit)`; live edits are coalesced to one apply per event-loop turn, so a drag costs no more than this per frame. It does not include the frame's layout and paint (the Phase 3 `perf` command measures those: the editor page is not in that budget).
+
+### Window material (pictures and page pixels)
+
+See "Window material" above. All four materials were pictured through the live preview (Glass tab) and through the Shell page, both themes.
+
+## Executable sizes (release, `opt-level 3`, thin LTO, `strip`; five throwaway apps outside the workspace, one shared target dir, the repo's `Cargo.lock`, `nuk` and `slint` only; none was run)
+
+| Binary | Bytes | MiB | What |
+|---|---|---|---|
+| `size-a` | 24 773 120 | 23.63 | a window with one kit `Button` (the floor: Slint, femtovg-wgpu, wgpu, nuk, the two bundled font files of WP1b) |
+| `size-a2` | 24 773 120 | 23.63 | the same with `nuk/theme-edit` on, nothing of it used |
+| `size-b` | 24 773 120 | 23.63 | the same plus `theme-editor.slint` and `color-field.slint` **imported and not instantiated** (feature on) |
+| `size-d` | 25 334 784 | 24.16 | one `ColorField` instantiated and wired (`color_glue!`) |
+| `size-c` | 29 513 216 | 28.15 | the whole `ThemeEditor` instantiated and wired (`theme_editor_glue!`, `color_glue!`, `ThemeEditor::new`, `attach`) |
+| `nuk-gallery` release + `test-control` | 42 623 488 | 40.65 | the whole gallery (26 pages, all demos, the editor) |
+
+- **Unused imports and the unused feature cost 0 bytes** (a2 = b = a, byte for byte): F10 and §9 hold for the editor and ColorField.
+- **A ColorField costs +561 664 B** (+2.3 %); **the whole editor +4 740 096 B** (+19.1 %): the edit model, the contrast table, the rows with every control kind, the panels and dialogs, and every widget they pull in. That is more than the 2.2 MB of "every Phase 3 widget": the generated code of the editor's rows and of the ColorField panels dominates. Recorded, not optimised (an app that embeds the editor pays it; one that does not pays nothing).
+- The gallery (test-control build) is about 4.2 MB larger than the font-only gallery of WP1b (38 456 832 B, no test-control): the ColorField and editor pages and demos, and the control channel (about 0.3 MB of it, measured in Phase 3).
+
+## Done check (§12), final tree
+
+```
+cargo build -p nuk-tests               (alone, fresh target dir)           exit 0
+cargo build -p nuk-gallery             (alone, same fresh dir)             exit 0
+RUSTFLAGS=-D warnings cargo build --workspace --all-targets                exit 0
+cargo clippy --workspace --all-targets -- -D warnings                      exit 0
+cargo clippy -p nuk --features theme-edit --all-targets -- -D warnings     exit 0
+cargo build -p nuk --no-default-features                                   exit 0
+cargo test --workspace                                                     exit 0 (nuk 166 passed, 5 ignored; nuk-shell 35; gallery 20)
+cargo test -p nuk --features theme-edit                                    150 passed, 5 ignored (E1-E17, C1-C5, K1)
+cargo test -p nuk --features theme-edit,theme-watch                        166 passed (the real-watcher E8 among them)
+cargo test -p nuk                                                          98 passed, 5 ignored (feature off)
+cargo test -p nuk-tests --test slint | Select-String "^(FAIL|SKIP)"        no output (145 PASS lines; TE1-TE10 PASS)
+Get-ChildItem crates\nuk\ui\*.slint -Exclude glass.slint | Select-String "Theme\.t\.glass"   no output
+run-watched.ps1 -Script check-phase4.ps1                                   "0 check(s) failed", 807 PASS lines;
+   watcher: foreground pid changes 0, cursor clip changes 0, foreground window changes 2 (the owner's another app, same process; see above)
+```
+
+(`cargo test -p nuk-gallery --features test-control` also passes: 32 tests, the new `material` command parses.)
+
+## Left open, and for the orchestrator
+
+- **Owner's part:** `phase-4-owner-checks.md` (sections A to I are results, J is six decisions).
+- **Spec edits (not made):** §8.4 gains `theme-options`, `fails`, `has-app` and the `View` rule above; §6.9 and §7.3 name "Open the file in its folder" and "Close", which need `reveal()` and a close callback in the Slint contract (J6); §11 WP3's check line `cargo tree -p nuk -e normal unchanged` now differs by one edge (`nuk` → `i-slint-core`, no new package); the check line `cargo build -p nuk-tests` works as written.
+- **Mica Alt reference colours** (above) may be wrong: an inactive Mica Alt window showed the Mica fallback, not `#0a0a0a`.
+- **Not run:** a real Narrator, Accessibility Insights, 125 % and 150 % scaling, a real wallpaper behind an active window (the owner's checks); the editor at 880 × 700 in the default gallery window is the narrow layout, pictured by `shots-p4-themes.ps1` (`theme-editor-default.png` before `shots-p4-editor.ps1` overwrites it).
+- Open product questions from WP3 (deviations 1, 2, 8) are J1 to J3.
+
+## File list
+
+Changed: `Cargo.toml`, `Cargo.lock`, `crates/nuk/Cargo.toml`, `crates/nuk/src/theme/edit.rs` (state fields, `theme-options`, `set_view`, the built-in's app section, docs), `crates/nuk/src/theme/edit/tests.rs` (E17, key list), `crates/nuk/ui/theme-editor.slint` (the component), `tests/{src/lib.rs,src/glue_editor.rs,ui/p-theme-editor.slint,tests/checks/theme_editor.rs}`, `gallery/{src/app.rs,src/control.rs,src/demo/theme_editor.rs,src/pages.rs,src/shell.rs,ui/state.slint,ui/pages/shell.slint,ui/pages/w-theme-editor.slint}`.
+
+New: `gallery/scripts/shots-p4-editor.ps1`, `gallery/scripts/check-phase4.ps1`, `docs/design/phase-4-owner-checks.md`, this file. Pictures (git-ignored): `docs/design/phase-4-shots/theme-editor-*.png` (50 files).

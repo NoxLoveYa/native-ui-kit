@@ -1,10 +1,26 @@
-// Probe of the theme editor checks (TE1 to TE10). STUB (Phase 4 WP1): WP4 fills it. It compiles the final ThemeEditor
-// interface and instantiates it.
+// Probe of the theme editor checks (TE1 to TE10): a ThemeEditor in a window 880 px wide (wide layout) that a check can narrow
+// with `editor-width` (below 760 px: the narrow layout). KitRoot feeds KitWindow (popups, the dialog) and owns Ctrl+Z (the
+// toast's undo), which the editor's own Ctrl+Z must find first. `accent` follows `Theme.t.accent` of this window, so a check
+// sees a live preview arrive (`nuk::glue!(ThemeEditorProbe)` is in tests/src/lib.rs).
 import { ThemeEditor } from "@nuk/theme-editor.slint";
+import { KitRoot } from "@nuk/root.slint";
+import { Theme } from "@nuk/tokens.slint";
 
 export component ThemeEditorProbe inherits Window {
-    width: 880px;
-    height: 640px;
+    // Tall: the testing backend only finds elements that are on screen, so a row below the fold of the ScrollArea would not
+    // be found. 2600 px holds the longest tab (the Check tab: 42 pairs).
+    preferred-width: 900px;
+    preferred-height: 2600px;
+    in-out property <length> editor-width: 880px;
+    out property <color> accent: Theme.t.accent;
+    out property <bool> narrow: ed.narrow;
+    public function show-tab(tab: string, level: string) { ed.show-tab(tab, level); }
+    public function show-colour(path: string) { ed.show-colour(path); }
 
-    ThemeEditor { }
+    KitRoot {
+        ed := ThemeEditor {
+            width: root.editor-width;
+            height: parent.height;
+        }
+    }
 }

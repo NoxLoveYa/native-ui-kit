@@ -5,9 +5,11 @@
 
 #![allow(unused_imports)]
 
-use crate::ui::{KitEditorIssue, KitEditorPair, KitEditorRow, KitEditorState, KitEditorTheme, KitThemeEditor, SelectOption, ThemeEditorProbe};
+use crate::ui::{KitColorParse, KitColorText, KitEditorIssue, KitEditorPair, KitEditorRow, KitEditorState, KitEditorTheme, KitThemeEditor, SelectOption, ThemeEditorProbe};
 
 nuk::theme_editor_glue!(ThemeEditorProbe);
+// The colour rows type hex through `KitColorText.parse` (TE10): `ThemeEditorProbe::wire_color()`.
+nuk::color_glue!(ThemeEditorProbe);
 
 #[cfg(test)]
 mod tests {

@@ -1,26 +1,103 @@
-// Theme editor: the kit's ThemeEditor on a page. STUB (Phase 4 WP1): WP4 fills it.
-// Demo states (phase-4-themes-editor.md 6.12): default, user, glass, layout, type, motion, app, check, colour-open, dirty,
-// issues, unsaved-dialog, delete-dialog, external, narrow. `demo-cmd theme-editor <open|dup|set|live|reset|undo|redo|save|
-// revert|rename|delete|use|preview|tab|level|state|contrast|file|bench> ...` drives it from code.
+// Theme editor: the kit's ThemeEditor on a page, working on the gallery's theme folder (`--themes-dir`). At 880 px the page is
+// 711 px wide, which is the narrow layout (below 760 px); a window of 930 px or more shows the wide one.
+//
+// Demo states (phase-4-themes-editor.md 6.12): `default` (the editor as the commands left it; closes a colour panel),
+// `colours` (the Colours tab), a tab of its own (`glass`,
+// `glass-regular`, `layout`, `type`, `motion`, `app`, `check`, `issues`), `colour-open` (the accent's ColorField panel is
+// open) and `narrow` (the editor is 600 px wide). The states that need data (a user theme, unsaved changes, the Unsaved and
+// Delete dialogs, a change on disk) are made with `demo-cmd theme-editor ...`:
+//   open <id> | dup <id> | set <path> <value> | live <path> <value> | reset <path> | undo | redo | save | revert |
+//   rename <name...> | delete <id> | use | preview on|off | tab <tab> | level <level> | state | contrast | file | bench <n>
+// Events (`events`): applied, previewed, list-changed, fallback (the store), opened, duplicated, saved, renamed, deleted,
+// reloaded, external-change, reveal (the editor). See src/demo/theme_editor.rs.
 import { Theme } from "@nuk/tokens.slint";
-import { PageHeader } from "../parts/page-header.slint";
+import { ThemeEditor, KitThemeEditor } from "@nuk/theme-editor.slint";
+import { Gallery } from "../state.slint";
+import { RectReporter } from "../parts/reporter.slint";
 
 export global DemoThemeEditor {
-    // `demo-cmd theme-editor ...`: Rust names the command and bumps the counter, the page acts on it.
+    // Reserved for the demo; the commands run in Rust (`demo-cmd` reaches the editor model directly).
     in-out property <string> command;
     in-out property <int> command-seq;
 }
 
 export component ThemeEditorPage inherits Rectangle {
-    Flickable {
-        VerticalLayout {
-            alignment: start;
-            padding: Theme.t.space.xl;
-            spacing: Theme.t.space.m;
+    private property <string> want: Gallery.demo;
+    private property <string> applied;
 
-            PageHeader {
-                title: "Theme editor";
-                subtitle: "Not built yet (Phase 4, work packages 3 and 4).";
+    function apply() {
+        ed.hide-colour();
+        if (root.want == "glass") {
+            ed.show-tab("glass", "shared");
+        } else if (root.want == "glass-regular") {
+            ed.show-tab("glass", "regular");
+        } else if (root.want == "layout" || root.want == "type" || root.want == "motion" || root.want == "app" || root.want == "check" || root.want == "issues") {
+            ed.show-tab(root.want, "shared");
+        } else if (root.want == "colour-open") {
+            ed.show-tab("colours", "shared");
+            ed.show-colour("kit.accent");
+        } else if (root.want == "colours") {
+            ed.show-tab("colours", "shared");
+        }
+        // `default` and the others change nothing else: the editor stays where the commands put it.
+        root.applied = root.want;
+    }
+
+    // The main window opens the selected theme when the editor shows for the first time (the compare window has its own
+    // copy of this page and a fixed theme: it follows the same editor).
+    init => {
+        if (!Gallery.fixed-theme && KitThemeEditor.state.open == "") {
+            KitThemeEditor.open(Gallery.theme-id);
+        }
+    }
+
+    // A demo state is applied once the page has its size (the colour panel is a popup and places itself from it).
+    Timer {
+        interval: 80ms;
+        running: root.applied != root.want;
+        triggered => {
+            root.apply();
+        }
+    }
+
+    ed := ThemeEditor {
+        x: 0px;
+        y: 0px;
+        width: root.want == "narrow" ? min(600px, parent.width) : parent.width;
+        height: parent.height - 24px;
+    }
+
+    // What the app itself shows of the preview: this window's accent. A script reads its pixels (`geom te-accent`) to see
+    // that the preview reached this window and not the compare window (which is fixed to its own theme).
+    Rectangle {
+        y: parent.height - 24px;
+        height: 24px;
+        Rectangle {
+            height: 1px;
+            background: Theme.t.line;
+        }
+        HorizontalLayout {
+            padding-left: Theme.t.space.m;
+            spacing: Theme.t.space.s;
+            alignment: start;
+            Text {
+                text: @tr("App accent");
+                color: Theme.t.dim;
+                font-size: Theme.t.font.small;
+                vertical-alignment: center;
+            }
+            Rectangle {
+                width: 16px;
+                Rectangle {
+                    width: 12px;
+                    height: 12px;
+                    y: (parent.height - self.height) / 2;
+                    background: Theme.t.accent;
+                    border-radius: 3px;
+                    RectReporter {
+                        name: "te-accent";
+                    }
+                }
             }
         }
     }

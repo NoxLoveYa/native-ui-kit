@@ -868,6 +868,27 @@ fn e14_app_section() {
     assert!(r.ed.issues().is_empty(), "and the warning goes with the bad value");
 }
 
+/// E17 (WP4): a built-in is previewed when it is opened. The app's own defaults must be in what the windows get (the
+/// gallery's app struct has required fields, and its window refused a built-in's preview without them), and the App tab of
+/// a built-in lists them.
+#[test]
+fn a_built_in_previews_with_the_app_defaults() {
+    let r = build(&[], true, false);
+    r.ed.open(&id("builtin:liquid-dark")).unwrap();
+    assert!(r.ed.state().preview && r.ed.issues().is_empty());
+    assert_eq!(r.window.last_app()["meter-red"]["red"], 0xff, "the preview carries the app defaults");
+    assert!(r.ed.state().open.is_some_and(|i| i.is_builtin()));
+    let paths: Vec<String> = r.ed.rows(View::App, "").into_iter().map(|x| x.path).collect();
+    assert_eq!(paths, ["app.label", "app.meter-red"]);
+    assert!(r.ed.rows(View::App, "").iter().all(|x| !x.editable), "read-only");
+    // The counts Slint cannot make itself (WP4): the App tab shows, and the Check tab's number is the failing pairs.
+    let state = r.ed.0.borrow().state_json();
+    assert_eq!(state["has-app"], true);
+    let failing = r.ed.contrast().iter().filter(|p| !p.pass && p.kind != PairKind::Advisory).count();
+    assert_eq!(state["fails"], failing);
+    assert_eq!(failing, 0, "the built-in themes pass every required pair");
+}
+
 #[test]
 fn app_values_that_are_not_scalars_are_read_only_rows() {
     let t = r##"{ "name": "A", "mode": "dark", "extends": "builtin:liquid-dark", "app": { "list": [1, 2], "n": 3, "f": 1.5, "on": true, "deep": { "a": { "b": { "c": 1 } } } } }"##;
@@ -1128,7 +1149,8 @@ fn the_json_has_every_field_of_the_slint_structs() {
         keys(&state),
         sorted(&[
             "open", "name", "dark", "extends", "editable", "dirty", "can-undo", "can-redo", "can-save", "save-blocked", "preview",
-            "external", "overrides", "banner", "banner-tone", "dialog", "dialog-text", "announce", "announce-seq", "floor-text"
+            "external", "overrides", "banner", "banner-tone", "dialog", "dialog-text", "announce", "announce-seq", "floor-text",
+            "fails", "has-app"
         ])
     );
     assert_eq!(state["open"], "user:ocean");
