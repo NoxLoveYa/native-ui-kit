@@ -15,6 +15,7 @@
 //! material <theme|none|acrylic|mica|mica-alt>   as the Select does: { backdrop } is what the windows show
 //! settings                      the text of settings.json
 //! close                         what the window's X does (the close handler runs)
+//! size <w> <h>                  resize the window (logical px, 360..4000): a taller window shows the whole Settings page
 {%- if autostart %}
 //! autostart on|off|query        { name, enabled, stale, command }
 {%- endif %}
@@ -122,6 +123,13 @@ fn command(app: &Rc<App>, cmd: &str, words: &[&str]) -> Result<Value, String> {
             // What the title bar's X, Alt+F4 and the taskbar's Close all end in: the close handler decides.
             ui.window().dispatch_event(slint::platform::WindowEvent::CloseRequested);
             Ok(json!({}))
+        }
+        ("size", [w, h]) => {
+            let parse = |s: &str| s.parse::<f32>().ok().filter(|v| (360.0..=4000.0).contains(v));
+            let (Some(w), Some(h)) = (parse(w), parse(h)) else { return Err("size <w> <h>: logical pixels between 360 and 4000".into()) };
+            let ui = app.window().ok_or("no window")?;
+            ui.window().set_size(slint::LogicalSize::new(w, h));
+            Ok(json!({ "width": w, "height": h }))
         }
         {%- if autostart %}
         ("autostart", [what @ ("on" | "off" | "query")]) => {

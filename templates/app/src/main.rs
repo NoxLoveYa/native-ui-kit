@@ -120,7 +120,8 @@ impl Args {
         if cfg!(feature = "test-control") { self.log.clone() } else { None }
     }
 
-    /// The tray icon is created in a quiet run too (the proof only).
+    /// The tray icon is created in a quiet run too (the proof only). Only the tray code calls it.
+    #[allow(dead_code)]
     fn quiet_tray(&self) -> bool {
         cfg!(feature = "test-control") && self.quiet_tray
     }

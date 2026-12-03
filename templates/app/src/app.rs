@@ -85,7 +85,8 @@ pub(crate) struct App {
     watch: RefCell<Option<WatchGuard>>,
     page: RefCell<String>,
     themes: Rc<VecModel<SelectOption>>,
-    /// Read by the close handler of the window (`nuk_shell::tray::close_to_tray`).
+    /// Read by the close handler of the window (`nuk_shell::tray::close_to_tray`); an app without the tray never reads it.
+    #[allow(dead_code)]
     pub(crate) close_to_tray: Rc<Cell<bool>>,
     /// The tray icon exists (never in a quiet run, unless `--quiet-tray`).
     pub(crate) tray_shown: Cell<bool>,
@@ -314,6 +315,7 @@ impl App {
 
     /// Bring the window to the front (the tray's Show, a second launch). A quiet run only logs: a window hidden by
     /// close-to-tray must not be shown again there, because the second show would activate it.
+    #[allow(dead_code)] // an app with neither the tray nor single instance never calls it
     pub(crate) fn bring_to_front(&self, why: &str) {
         if self.quiet {
             self.log("bring-to-front-suppressed", json!({ "why": why }));
