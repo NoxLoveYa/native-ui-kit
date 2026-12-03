@@ -1,2 +1,50 @@
-// STUB (WP3): the probe window of the drawer checks. Replace with the real probe; keep the exported name.
-export component DrawerProbe inherits Window { }
+// Probe of the drawer checks (DR1 to DR6): a stage with an opener button and a Drawer last in it; the body holds one
+// button (a Tab stop between the close button and Done). KitRoot feeds KitWindow.
+import { Button } from "@nuk/button.slint";
+import { Drawer, DrawerMode } from "@nuk/drawer.slint";
+import { KitRoot, KitWindow } from "@nuk/root.slint";
+
+export component DrawerProbe inherits Window {
+    // preferred, not fixed: the checks resize the window across the 980 px threshold
+    preferred-width: 1000px;
+    preferred-height: 500px;
+    in-out property <bool> open;
+    // 0 auto, 1 docked, 2 overlay
+    in-out property <int> mode-code;
+    in-out property <bool> use-initial;
+    in-out property <int> opener-clicks;
+    in-out property <int> closed-count;
+    in-out property <int> body-clicks;
+    out property <bool> is-overlay: drawer.is-overlay;
+    out property <length> reserved-width: drawer.reserved-width;
+    out property <bool> close-focus: drawer.close-focus;
+    out property <bool> done-focus: drawer.done-focus;
+    out property <bool> opener-focus: opener.has-focus;
+    out property <bool> body-focus: body-btn.has-focus;
+    out property <length> win-w: KitWindow.width;
+    public function focus-opener() { opener.focus(); }
+    forward-focus: opener;
+
+    KitRoot {
+        Rectangle {
+            opener := Button {
+                x: 20px;
+                y: 20px;
+                width: 100px;
+                text: "Settings";
+                focus-id: "probe-opener";
+                clicked => { root.opener-clicks += 1; }
+            }
+            drawer := Drawer {
+                title: "Settings";
+                open <=> root.open;
+                mode: root.mode-code == 1 ? DrawerMode.docked : root.mode-code == 2 ? DrawerMode.overlay : DrawerMode.auto;
+                footer-note: "Saved as you go";
+                opener-focus-id: "probe-opener";
+                initial-focus-id: root.use-initial ? "probe-body" : "";
+                closed => { root.closed-count += 1; }
+                body-btn := Button { text: "Body action"; focus-id: "probe-body"; clicked => { root.body-clicks += 1; } }
+            }
+        }
+    }
+}

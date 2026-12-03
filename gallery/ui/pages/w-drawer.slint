@@ -1,17 +1,150 @@
-// STUB (WP3): the Drawer page. Replace with the state matrix and the live demo (phase-3-widgets.md section 8.3); keep the
-// exported names: DrawerPage and DemoDrawer.
-import { PageHeader } from "../parts/page-header.slint";
+// Drawer: the page is the stage. The content takes `stage width - reserved width`, and the Drawer is the last child so
+// it draws on top. Demo states: default (closed, mode auto: the gallery window is narrower than 980 px, so it would be
+// an overlay), docked (forced), overlay (forced). `demo-cmd drawer open|close|toggle`; events: opened, closed.
 import { Theme } from "@nuk/tokens.slint";
+import { Button, ButtonKind } from "@nuk/button.slint";
+import { Drawer, DrawerMode } from "@nuk/drawer.slint";
+import { Icons } from "@nuk/icon.slint";
+import { Select, SelectOption } from "@nuk/select.slint";
+import { PageHeader } from "../parts/page-header.slint";
+import { Gallery } from "../state.slint";
 
-export global DemoDrawer { }
+export global DemoDrawer {
+    in-out property <string> cmd;
+    in-out property <int> seq;
+}
+
+// A heading and a line of help in the drawer's body.
+component Group inherits VerticalLayout {
+    in property <string> title;
+    in property <string> help;
+    spacing: Theme.t.space.xs;
+    Text {
+        text: root.title;
+        color: Theme.t.text-on-glass;
+        font-weight: Theme.t.font.weight-semibold;
+    }
+    Text {
+        text: root.help;
+        color: Theme.t.dim-on-glass;
+        font-size: Theme.t.font.small;
+        wrap: word-wrap;
+    }
+}
 
 export component DrawerPage inherits Rectangle {
-    VerticalLayout {
-        alignment: start;
-        padding: Theme.t.space.xl;
-        PageHeader {
-            title: "Drawer";
-            subtitle: "In progress (WP3).";
+    private property <string> want: Gallery.demo;
+    private property <string> applied;
+    private property <int> seq: DemoDrawer.seq;
+    private property <bool> is-open;
+    // auto, docked or overlay: what the demo state forces
+    private property <DrawerMode> mode: DrawerMode.auto;
+    private property <string> quality: "standard";
+    private property <[SelectOption]> qualities: [
+        { value: "low", label: "Low" },
+        { value: "standard", label: "Standard" },
+        { value: "high", label: "High" },
+    ];
+
+    function apply() {
+        if (root.want == "docked") {
+            root.mode = DrawerMode.docked;
+            root.is-open = true;
+        } else if (root.want == "overlay") {
+            root.mode = DrawerMode.overlay;
+            root.is-open = true;
+        } else {
+            root.mode = DrawerMode.auto;
+            root.is-open = false;
+        }
+        root.applied = root.want;
+    }
+
+    // Applies the demo state a moment after the page exists (the drawer needs its size).
+    Timer {
+        interval: 80ms;
+        running: root.applied != root.want;
+        triggered => {
+            root.apply();
+        }
+    }
+    changed seq => {
+        if (DemoDrawer.cmd == "open") {
+            root.is-open = true;
+        } else if (DemoDrawer.cmd == "close") {
+            root.is-open = false;
+        } else if (DemoDrawer.cmd == "toggle") {
+            root.is-open = !root.is-open;
+        }
+    }
+    changed is-open => {
+        Gallery.demo-event("drawer", root.is-open ? "opened" : "closed", drawer.is-overlay ? "overlay" : "docked");
+    }
+
+    // The app's content: what the drawer does not cover.
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: parent.width - drawer.reserved-width;
+        height: parent.height;
+        VerticalLayout {
+            alignment: start;
+            padding: Theme.t.space.xl;
+            spacing: Theme.t.space.m;
+            PageHeader {
+                title: "Drawer";
+                subtitle: "A panel at the right edge. Docked it sits beside the content (which gets the rest of the width); in a narrow window it is an overlay with a dimmed stage: Tab stays inside, a click on the dim area or Escape closes it, and the focus goes back to the button that opened it.";
+            }
+            HorizontalLayout {
+                alignment: start;
+                spacing: Theme.t.space.s;
+                Button {
+                    text: "Settings";
+                    icon: Icons.sliders;
+                    checked: root.is-open;
+                    focus-id: "demo-drawer";
+                    clicked => {
+                        root.is-open = !root.is-open;
+                    }
+                }
+            }
+        }
+    }
+
+    drawer := Drawer {
+        title: "Settings";
+        open <=> root.is-open;
+        mode: root.mode;
+        footer-note: "Saved as you go";
+        opener-focus-id: "demo-drawer";
+        VerticalLayout {
+            spacing: Theme.t.space.l;
+            Group {
+                title: "Noise model";
+                help: "How much of the background is removed. Standard is a good start.";
+            }
+            Select {
+                label: "Noise model";
+                options: root.qualities;
+                value <=> root.quality;
+            }
+            Group {
+                title: "Window";
+                help: "Everything is saved as you go, so there is nothing to apply.";
+            }
+            HorizontalLayout {
+                alignment: start;
+                Button {
+                    text: "Reset all…";
+                    icon: Icons.reset;
+                    kind: ButtonKind.ghost;
+                }
+            }
+            Group {
+                title: "About";
+                help: "A long body scrolls under the header and above the footer, which stay where they are.";
+            }
+            Rectangle { height: 220px; }
         }
     }
 }

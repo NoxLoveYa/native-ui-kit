@@ -1,2 +1,52 @@
-// STUB (WP3): the probe window of the select checks. Replace with the real probe; keep the exported name.
-export component SelectProbe inherits Window { }
+// Probe of the select checks (SE1 to SE8): a Select with five options (the second is disabled), a Button after it (the
+// target of the second Tab), and an empty Select. KitRoot feeds KitWindow.
+import { Button } from "@nuk/button.slint";
+import { Select, SelectOption } from "@nuk/select.slint";
+import { KitRoot } from "@nuk/root.slint";
+
+export component SelectProbe inherits Window {
+    preferred-width: 600px;
+    preferred-height: 400px;
+    in-out property <string> value;
+    in-out property <int> selected-count;
+    in-out property <string> last-selected;
+    in-out property <bool> none: false;
+    out property <bool> open: sel.open;
+    out property <int> active: sel.active-index;
+    out property <int> focused-row: sel.focused-row;
+    out property <bool> trigger-focus: sel.has-focus;
+    out property <bool> trigger-ring: sel.focus-visible;
+    out property <bool> after-focus: after.has-focus;
+    out property <bool> empty-open: empty.open;
+    private property <[SelectOption]> opts: [
+        { value: "a", label: "Alpha" },
+        { value: "b", label: "Bravo", disabled: true, reason: "Not available now" },
+        { value: "c", label: "Charlie" },
+        { value: "d", label: "Delta" },
+        { value: "e", label: "Echo" },
+    ];
+    private property <[SelectOption]> nothing;
+    public function focus-trigger() { sel.focus(); }
+    public function show-list() { sel.show(); }
+    public function choose-value(v: string) { sel.choose(v); }
+    public function show-empty() { empty.show(); }
+    forward-focus: sel;
+
+    KitRoot {
+        sel := Select {
+            x: 200px;
+            y: 20px;
+            width: 200px;
+            label: "Noise model";
+            options: root.none ? root.nothing : root.opts;
+            value <=> root.value;
+            selected(v) => {
+                root.selected-count += 1;
+                root.last-selected = v;
+            }
+        }
+        after := Button { x: 200px; y: 120px; text: "After"; }
+        empty := Select { x: 200px; y: 200px; width: 200px; label: "Empty"; options: root.nothing; }
+        Button { x: 20px; y: 340px; width: 80px; text: "Outside"; }
+    }
+}

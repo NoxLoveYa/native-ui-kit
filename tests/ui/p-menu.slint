@@ -1,2 +1,51 @@
-// STUB (WP3): the probe window of the menu checks. Replace with the real probe; keep the exported name.
-export component MenuProbe inherits Window { }
+// Probe of the menu checks (MN1 to MN5): an anchor Button and a Menu sharing a box, eight entries (two headings, a
+// separator, a disabled item). KitRoot feeds KitWindow.
+import { Button } from "@nuk/button.slint";
+import { Icons } from "@nuk/icon.slint";
+import { Menu, MenuEntry, MenuEntryKind } from "@nuk/menu.slint";
+import { KitRoot } from "@nuk/root.slint";
+
+export component MenuProbe inherits Window {
+    preferred-width: 600px;
+    preferred-height: 400px;
+    in-out property <int> activated-count;
+    in-out property <string> last-id;
+    out property <bool> open: menu.open;
+    out property <int> active: menu.active-index;
+    out property <int> focused-row: menu.focused-row;
+    out property <bool> anchor-focus: anchor.has-focus;
+    private property <[MenuEntry]> items: [
+        { label: "Group A", kind: MenuEntryKind.heading },
+        { id: "gate", label: "Noise gate", detail: "Cuts quiet sound", icon: Icons.plus, badge: "New", kind: MenuEntryKind.item },
+        { kind: MenuEntryKind.separator },
+        { id: "off", label: "Unavailable", disabled: true, kind: MenuEntryKind.item },
+        { id: "comp", label: "Compressor", kind: MenuEntryKind.item },
+        { label: "Group B", kind: MenuEntryKind.heading },
+        { id: "lim", label: "Limiter", kind: MenuEntryKind.item },
+        { id: "last", label: "Last one", kind: MenuEntryKind.item },
+    ];
+    public function show-by-key() { menu.show(true); }
+    public function show-by-pointer() { menu.show(false); }
+    public function activate-id(id: string) { menu.activate(id); }
+    public function focus-anchor() { anchor.focus(); }
+    forward-focus: anchor;
+
+    KitRoot {
+        Rectangle {
+            x: 200px;
+            y: 20px;
+            width: 120px;
+            height: 32px;
+            anchor := Button { text: "Add filter"; checked: menu.open; clicked => { menu.toggle(false); } }
+            menu := Menu {
+                label: "Add filter";
+                entries: root.items;
+                activated(id) => {
+                    root.activated-count += 1;
+                    root.last-id = id;
+                }
+            }
+        }
+        Button { x: 20px; y: 340px; width: 80px; text: "Outside"; }
+    }
+}

@@ -1,6 +1,437 @@
-// STUB (WP3): this file is replaced by the real widget. The exported names are final (phase-3-widgets.md section 4.1);
-// the body is empty so that check P0 compiles the whole kit.
+// Menu: a frosted list of actions under an anchor (phase-3-widgets.md section 5.8). Like Popover it fills the anchor's
+// box (the app puts its Button in the same box) and is a Slint PopupWindow drawn inside the window.
+//
+// Slint has no `menu` / `menuitem` roles (gap A1): the panel is a list and the items are buttons; the position in the
+// set counts every entry, headings and separators included (a count of the items alone would need a prefix sum Slint
+// cannot compute).
+//
+// Slint has no loops: "the next item" is found by the entries themselves. A hidden element per entry (always
+// instantiated, outside the popup) answers a walk request; the answers are reduced into `act` one change-handler pass
+// later. Only an enabled `item` answers, so separators, headings and disabled items are skipped.
+//
+// Keys: Down/Up go to the next/previous item WITH wrap (BC `walkMenu`); Home/End to the first/last; Enter and Space
+// activate and close; Escape closes and the focus goes back to the anchor (Slint); Tab closes (native menus do). A press
+// outside only closes it (Slint swallows it).
+//
+// Opened by keyboard (`show(true)`): the first item takes the focus. By pointer (`show(false)`): the list takes the
+// focus, and the first Down/Up goes to the first/last item.
+import { Theme } from "tokens.slint";
+import { FocusRing, Focusable } from "focus.slint";
+import { Icon } from "icon.slint";
+import { Popover, PopoverAlign } from "popup.slint";
+
 export enum MenuEntryKind { item, separator, heading }
 export struct MenuEntry { id: string, label: string, detail: string, icon: image, badge: string, disabled: bool, kind: MenuEntryKind }
-export component Menu inherits Rectangle { }
-export component MenuRowSkin inherits Rectangle { }
+
+// One item row drawn from plain flags (the gallery draws every state with it): icon at left, label (weight medium) with
+// an optional second line, a badge pill at the right. 34 px high, taller with a detail line.
+export component MenuRowSkin inherits Rectangle {
+    in property <MenuEntry> entry;
+    in property <bool> active;
+    in property <bool> focus-visible;
+
+    private property <bool> two-lines: root.entry.detail != "";
+
+    min-height: Theme.t.space.s + Theme.t.space.xxs + 22px;
+    preferred-height: root.two-lines ? 50px : 34px;
+    opacity: root.entry.disabled ? 0.4 : 1;
+
+    Rectangle {
+        border-radius: Theme.t.radius.inner;
+        background: root.active && !root.entry.disabled ? Theme.t.fill-hover : transparent;
+    }
+    HorizontalLayout {
+        padding-left: Theme.t.space.s + Theme.t.space.xxs;
+        padding-right: Theme.t.space.s + Theme.t.space.xxs;
+        spacing: Theme.t.space.s + Theme.t.space.xxs;
+        if root.entry.icon.width > 0: Rectangle {
+            width: Theme.t.size.icon;
+            Icon {
+                source: root.entry.icon;
+                tint: Theme.t.dim-on-glass;
+                y: (parent.height - self.height) / 2;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: Theme.t.space.xxs;
+            horizontal-stretch: 1;
+            Text {
+                text: root.entry.label;
+                color: Theme.t.text-on-glass;
+                font-size: Theme.t.font.body;
+                font-weight: Theme.t.font.weight-medium;
+                overflow: elide;
+                accessible-role: none;
+            }
+            if root.two-lines: Text {
+                text: root.entry.detail;
+                color: Theme.t.faint;
+                font-size: Theme.t.font.small;
+                overflow: elide;
+                accessible-role: none;
+            }
+        }
+        if root.entry.badge != "": Rectangle {
+            width: badge-text.preferred-width + 2 * Theme.t.space.s;
+            height: 18px;
+            y: (parent.height - self.height) / 2;
+            border-radius: self.height / 2;
+            background: Theme.t.accent-soft;
+            badge-text := Text {
+                text: root.entry.badge;
+                color: Theme.t.accent;
+                font-size: Theme.t.font.small;
+                font-weight: Theme.t.font.weight-medium;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+        }
+    }
+    FocusRing {
+        inset: true;
+        show: root.focus-visible && !root.entry.disabled;
+        shape-radius: Theme.t.radius.inner;
+    }
+}
+
+// The behaviour of an item row: hover makes it active, a click activates it, the active one takes the real focus.
+component MenuItemRow inherits Rectangle {
+    in property <MenuEntry> entry;
+    in property <int> index;
+    in property <int> count;
+    in property <bool> active;
+    // Draw the ring: the keyboard drives the list.
+    in property <bool> keyboard;
+    // A tick from the list: take the focus now if active.
+    in property <int> tick;
+    callback hovered();
+    callback chosen();
+    callback focus-changed(bool);
+
+    private property <int> t: root.tick;
+    private property <bool> focused: fs.has-focus;
+
+    preferred-height: skin.preferred-height;
+    min-height: skin.min-height;
+
+    changed focused => {
+        root.focus-changed(root.focused);
+    }
+    changed active => {
+        if (root.active && !root.entry.disabled) {
+            fs.focus();
+            skin.ensure-visible(ScrollBehavior.instant);
+        }
+    }
+    changed t => {
+        if (root.active && !root.entry.disabled) {
+            fs.focus();
+            skin.ensure-visible(ScrollBehavior.instant);
+        }
+    }
+
+    skin := MenuRowSkin {
+        entry: root.entry;
+        active: root.active;
+        focus-visible: fs.focus-visible && root.keyboard;
+    }
+    fs := Focusable {
+        enabled: !root.entry.disabled;
+        focus-on-tab-navigation: false;
+        accessible-role: button;
+        accessible-label: root.entry.label;
+        accessible-description: root.entry.detail;
+        accessible-enabled: !root.entry.disabled;
+        accessible-item-index: root.index;
+        accessible-item-count: root.count;
+        accessible-action-default => {
+            root.chosen();
+        }
+    }
+    TouchArea {
+        enabled: !root.entry.disabled;
+        mouse-cursor: pointer;
+        changed has-hover => {
+            if (self.has-hover) {
+                root.hovered();
+            }
+        }
+        clicked => {
+            root.chosen();
+        }
+    }
+}
+
+// The list in the popup: one focus scope that holds the keys (the rows' key events bubble up to it) and takes the focus
+// itself when no item can (a pointer opened the menu). A component of its own: Slint 1.19.1 panics when an element
+// inlined into a popup through `@children` calls `focus()` on another such element.
+component MenuList inherits Focusable {
+    in property <[MenuEntry]> entries;
+    in property <string> label;
+    in property <int> active;
+    in property <bool> keyboard;
+    // A key asked for a walk: 1 first, 2 last, 3 next, 4 previous item.
+    callback walk(int);
+    callback choose(int);
+    callback close();
+    callback hover(int);
+    callback row-focus(int, bool);
+
+    private property <int> focus-tick;
+    private property <bool> ready;
+
+    focus-on-tab-navigation: false;
+    accessible-role: list;
+    accessible-label: root.label;
+    preferred-height: rows.preferred-height;
+    min-height: rows.min-height;
+
+    key-pressed(event) => {
+        if (event.text == Key.DownArrow) {
+            root.walk(3);
+            return accept;
+        }
+        if (event.text == Key.UpArrow) {
+            root.walk(4);
+            return accept;
+        }
+        if (event.text == Key.Home) {
+            root.walk(1);
+            return accept;
+        }
+        if (event.text == Key.End) {
+            root.walk(2);
+            return accept;
+        }
+        if (event.text == Key.Return || event.text == " ") {
+            root.choose(root.active);
+            return accept;
+        }
+        // Tab closes the menu (native menus do); Slint gives the focus back to the anchor. (Shift+Tab the same.)
+        if (event.text == Key.Tab || event.text == Key.Backtab) {
+            root.close();
+            return accept;
+        }
+        reject
+    }
+
+    rows := VerticalLayout {
+        for e[i] in root.entries: VerticalLayout {
+            if e.kind == MenuEntryKind.item: MenuItemRow {
+                entry: e;
+                index: i;
+                count: root.entries.length;
+                active: i == root.active;
+                keyboard: root.keyboard;
+                tick: root.focus-tick;
+                hovered => {
+                    root.hover(i);
+                }
+                chosen => {
+                    root.choose(i);
+                }
+                focus-changed(on) => {
+                    root.row-focus(i, on);
+                }
+            }
+            if e.kind == MenuEntryKind.separator: Rectangle {
+                height: Theme.t.space.s + 1px;
+                Rectangle {
+                    x: Theme.t.space.s;
+                    y: Theme.t.space.xs;
+                    width: parent.width - 2 * Theme.t.space.s;
+                    height: 1px;
+                    background: Theme.t.line;
+                }
+            }
+            if e.kind == MenuEntryKind.heading: Rectangle {
+                height: 28px;
+                // A heading is plain text; the inset keeps it aligned with the item labels.
+                Text {
+                    x: Theme.t.space.s + Theme.t.space.xxs;
+                    width: parent.width - 2 * (Theme.t.space.s + Theme.t.space.xxs);
+                    height: parent.height - Theme.t.space.xs;
+                    text: e.label.to-uppercase();
+                    color: Theme.t.faint;
+                    font-size: Theme.t.font.small;
+                    font-weight: Theme.t.font.weight-semibold;
+                    letter-spacing: Theme.t.font.label-tracking;
+                    vertical-alignment: bottom;
+                    overflow: elide;
+                    accessible-role: text;
+                    accessible-label: e.label;
+                }
+            }
+        }
+    }
+
+    // One tick after the menu exists the active item (or the list itself) takes the focus: the panel takes it at
+    // creation, so this has to come later. Stops itself.
+    Timer {
+        interval: 2ms;
+        running: !root.ready;
+        triggered => {
+            root.ready = true;
+            if (root.active < 0 || root.active >= root.entries.length) {
+                root.focus();
+            } else {
+                root.focus-tick += 1;
+            }
+        }
+    }
+}
+export component Menu inherits Rectangle {
+    in property <[MenuEntry]> entries;
+    // The accessible name of the list.
+    in property <string> label;
+    in property <PopoverAlign> align: PopoverAlign.start;
+    in property <bool> flip: true;
+    out property <bool> open: pop.open;
+    // The active item while the menu is open (-1: none). The tests read it.
+    out property <int> active-index: root.act;
+    // The item that has the real focus (-1: none, or the list itself). The tests read it.
+    out property <int> focused-row: -1;
+    // The id of the activated item; the menu closes after it.
+    callback activated(string);
+    // `focus-first`: opened by the keyboard, so the first item takes the focus.
+    public function show(focus-first: bool) {
+        root.open-menu(focus-first);
+    }
+    public function close() {
+        pop.close();
+    }
+    // Activates the item with this id as a click on it would (nothing happens for an unknown or disabled one). For the
+    // gallery's demo commands and for apps.
+    public function activate(id: string) {
+        root.walk-target = id;
+        root.walk(5);
+    }
+    public function toggle(focus-first: bool) {
+        if (pop.open) {
+            pop.close();
+        } else {
+            root.open-menu(focus-first);
+        }
+    }
+
+    private property <int> act: -1;
+    private property <bool> keyboard;
+    // The walk: 1 first, 2 last, 3 next, 4 previous item (wrapping), from `walk-from`.
+    private property <int> walk-op;
+    private property <int> walk-from;
+    private property <string> walk-target;
+    private property <int> target-hit: -1;
+    private property <int> walk-seq;
+    private property <int> commit;
+    private property <int> lo-all: -1;
+    private property <int> hi-all: -1;
+    private property <int> lo-after: -1;
+    private property <int> hi-before: -1;
+
+    function walk(op: int) {
+        root.walk-op = op;
+        root.walk-from = root.act;
+        root.lo-all = -1;
+        root.hi-all = -1;
+        root.lo-after = -1;
+        root.hi-before = -1;
+        root.target-hit = -1;
+        root.walk-seq += 1;
+    }
+    function open-menu(focus-first: bool) {
+        root.keyboard = focus-first;
+        root.act = -1;
+        root.focused-row = -1;
+        if (focus-first) {
+            root.walk(1);
+        }
+        pop.show();
+    }
+    function choose(i: int) {
+        if (i < 0 || i >= root.entries.length || root.entries[i].disabled || root.entries[i].kind != MenuEntryKind.item) {
+            return;
+        }
+        pop.close();
+        root.activated(root.entries[i].id);
+    }
+
+    changed commit => {
+        if (root.walk-op == 1 && root.lo-all >= 0) {
+            root.act = root.lo-all;
+        } else if (root.walk-op == 2 && root.hi-all >= 0) {
+            root.act = root.hi-all;
+        } else if (root.walk-op == 3 && (root.lo-after >= 0 || root.lo-all >= 0)) {
+            root.act = root.lo-after >= 0 ? root.lo-after : root.lo-all;
+        } else if (root.walk-op == 4 && (root.hi-before >= 0 || root.hi-all >= 0)) {
+            root.act = root.hi-before >= 0 ? root.hi-before : root.hi-all;
+        } else if (root.walk-op == 5 && root.target-hit >= 0) {
+            root.choose(root.target-hit);
+            root.target-hit = -1;
+        }
+    }
+
+    // One hidden element per entry: an enabled item answers a walk request.
+    for e[i] in root.entries: Rectangle {
+        width: 0px;
+        height: 0px;
+        private property <int> seq: root.walk-seq;
+
+        changed seq => {
+            if (e.kind == MenuEntryKind.item && !e.disabled) {
+                if (root.walk-op == 5 && e.id == root.walk-target) {
+                    root.target-hit = i;
+                }
+                if (root.lo-all < 0 || i < root.lo-all) {
+                    root.lo-all = i;
+                }
+                if (i > root.hi-all) {
+                    root.hi-all = i;
+                }
+                if (i > root.walk-from && (root.lo-after < 0 || i < root.lo-after)) {
+                    root.lo-after = i;
+                }
+                if (i < root.walk-from && i > root.hi-before) {
+                    root.hi-before = i;
+                }
+                root.commit += 1;
+            }
+        }
+    }
+
+    pop := Popover {
+        align: root.align;
+        flip: root.flip;
+        label: root.label;
+        min-panel-width: 260px;
+
+        MenuList {
+            entries: root.entries;
+            label: root.label;
+            active: root.act;
+            keyboard: root.keyboard;
+            walk(op) => {
+                root.keyboard = true;
+                root.walk(op);
+            }
+            choose(i) => {
+                root.choose(i);
+            }
+            close => {
+                pop.close();
+            }
+            hover(i) => {
+                root.keyboard = false;
+                root.act = i;
+            }
+            row-focus(i, on) => {
+                if (on) {
+                    root.focused-row = i;
+                } else if (root.focused-row == i) {
+                    root.focused-row = -1;
+                }
+            }
+        }
+    }
+}

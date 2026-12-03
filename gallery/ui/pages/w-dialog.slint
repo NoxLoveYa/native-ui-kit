@@ -1,17 +1,128 @@
-// STUB (WP3): the Dialog page. Replace with the state matrix and the live demo (phase-3-widgets.md section 8.3); keep the
-// exported names: DialogPage and DemoDialog.
-import { PageHeader } from "../parts/page-header.slint";
+// Dialog: three dialogs behind three buttons (a pair prompt, a danger confirm, a busy install with a progress line in
+// the extra body). The dialog covers the page; everything outside it is inert while it is open. Demo states: default,
+// open, open-busy. `demo-cmd dialog open <pair|danger|busy>`, `demo-cmd dialog close|accept|cancel`; events: opened,
+// closed, accepted, cancelled. The kit does not close the dialog: the page does, in its handlers.
 import { Theme } from "@nuk/tokens.slint";
+import { Button, ButtonKind } from "@nuk/button.slint";
+import { Dialog } from "@nuk/dialog.slint";
+import { PageHeader } from "../parts/page-header.slint";
+import { Gallery } from "../state.slint";
 
-export global DemoDialog { }
+export global DemoDialog {
+    in-out property <string> cmd;
+    in-out property <string> arg;
+    in-out property <int> seq;
+}
 
 export component DialogPage inherits Rectangle {
+    private property <string> want: Gallery.demo;
+    private property <string> applied;
+    private property <int> seq: DemoDialog.seq;
+    // pair, danger or busy: what the dialog says
+    private property <string> kind: "pair";
+    private property <bool> dlg-open: dlg.open;
+
+    function open-kind(k: string) {
+        root.kind = k;
+        dlg.show();
+    }
+    function apply() {
+        dlg.close();
+        if (root.want == "open") {
+            root.open-kind("pair");
+        } else if (root.want == "open-busy") {
+            root.open-kind("busy");
+        }
+        root.applied = root.want;
+    }
+
+    // Opens the dialog of the demo state once the page has its size (the popup is as big as the page).
+    Timer {
+        interval: 80ms;
+        running: root.applied != root.want;
+        triggered => {
+            root.apply();
+        }
+    }
+    // The busy install "finishes" after 6 s: while busy nothing else can close the dialog.
+    Timer {
+        interval: 6000ms;
+        running: root.dlg-open && root.kind == "busy";
+        triggered => {
+            dlg.close();
+        }
+    }
+    changed seq => {
+        if (DemoDialog.cmd == "open") {
+            root.open-kind(DemoDialog.arg);
+        } else if (DemoDialog.cmd == "close") {
+            dlg.close();
+        } else if (DemoDialog.cmd == "accept") {
+            dlg.accepted();
+        } else if (DemoDialog.cmd == "cancel") {
+            dlg.cancelled();
+        }
+    }
+    changed dlg-open => {
+        Gallery.demo-event("dialog", dlg-open ? "opened" : "closed", root.kind);
+    }
+
     VerticalLayout {
         alignment: start;
         padding: Theme.t.space.xl;
+        spacing: Theme.t.space.m;
         PageHeader {
             title: "Dialog";
-            subtitle: "In progress (WP3).";
+            subtitle: "A modal on thick glass over a dimmed page. Cancel has the focus when it opens; Tab and Shift+Tab stay inside; Escape or a click on the dimmed area cancels (not while busy); the focus goes back to the button that opened it.";
+        }
+        HorizontalLayout {
+            alignment: start;
+            spacing: Theme.t.space.s;
+            Button {
+                text: "Pair a new Switch…";
+                focus-id: "demo-dialog";
+                clicked => {
+                    root.open-kind("pair");
+                }
+            }
+            Button {
+                text: "Remove preset…";
+                kind: ButtonKind.danger;
+                clicked => {
+                    root.open-kind("danger");
+                }
+            }
+            Button {
+                text: "Install runtime…";
+                clicked => {
+                    root.open-kind("busy");
+                }
+            }
+        }
+    }
+
+    dlg := Dialog {
+        width: parent.width;
+        height: parent.height;
+        title: root.kind == "pair" ? "Pair a new Switch?" : root.kind == "danger" ? "Remove this preset?" : "Install the GPU runtime?";
+        text: root.kind == "pair" ? "It will replace the Switch that is paired now. The old pairing is forgotten." :
+            root.kind == "danger" ? "The preset “Podcast voice” and its filter chain are deleted. This cannot be undone." :
+            "Better Mic downloads about 380 MB and installs it for this user. Keep the window open.";
+        primary-text: root.kind == "pair" ? "Pair" : root.kind == "danger" ? "Remove" : "Install";
+        primary-danger: root.kind == "danger";
+        busy: root.kind == "busy";
+        accepted => {
+            Gallery.demo-event("dialog", "accepted", root.kind);
+            dlg.close();
+        }
+        cancelled => {
+            Gallery.demo-event("dialog", "cancelled", root.kind);
+            dlg.close();
+        }
+        if root.kind == "busy": Text {
+            text: "Downloading… 42 %";
+            color: Theme.t.dim-on-glass;
+            font-size: Theme.t.font.small;
         }
     }
 }

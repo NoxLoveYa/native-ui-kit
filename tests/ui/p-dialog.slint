@@ -1,2 +1,48 @@
-// STUB (WP3): the probe window of the dialog checks. Replace with the real probe; keep the exported name.
-export component DialogProbe inherits Window { }
+// Probe of the dialog checks (DI1 to DI7): a button at the top (stands for the title bar: it must be inert while the
+// dialog is open), the Dialog over the area below it, an opener button at the bottom left, and an extra body line.
+import { Button } from "@nuk/button.slint";
+import { Dialog, DialogFocus } from "@nuk/dialog.slint";
+import { KitRoot } from "@nuk/root.slint";
+
+export component DialogProbe inherits Window {
+    preferred-width: 600px;
+    preferred-height: 400px;
+    in-out property <bool> busy;
+    in-out property <bool> primary-first;
+    in-out property <bool> scrim-dismiss: true;
+    in-out property <int> accepted-count;
+    in-out property <int> cancelled-count;
+    in-out property <int> opened-count;
+    in-out property <int> closed-count;
+    in-out property <int> top-clicks;
+    out property <bool> open: dlg.open;
+    out property <bool> cancel-focus: dlg.cancel-focus;
+    out property <bool> primary-focus: dlg.primary-focus;
+    out property <bool> opener-focus: opener.has-focus;
+    public function show-dialog() { dlg.show(); }
+    public function close-dialog() { dlg.close(); }
+    public function focus-opener() { opener.focus(); }
+    forward-focus: opener;
+
+    KitRoot {
+        Button { x: 20px; y: 10px; width: 100px; text: "Top"; clicked => { root.top-clicks += 1; } }
+        opener := Button { x: 20px; y: 350px; width: 100px; text: "Open"; clicked => { dlg.show(); } }
+        dlg := Dialog {
+            x: 0px;
+            y: 60px;
+            width: 600px;
+            height: 340px;
+            title: "Pair a new Switch?";
+            text: "It will replace the paired one.";
+            primary-text: "Pair";
+            busy: root.busy;
+            dismiss-on-scrim: root.scrim-dismiss;
+            initial-focus: root.primary-first ? DialogFocus.primary : DialogFocus.cancel;
+            accepted => { root.accepted-count += 1; }
+            cancelled => { root.cancelled-count += 1; }
+            opened => { root.opened-count += 1; }
+            closed => { root.closed-count += 1; }
+            Text { text: "extra body line"; accessible-role: text; accessible-label: "extra body"; }
+        }
+    }
+}

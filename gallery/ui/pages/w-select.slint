@@ -1,17 +1,200 @@
-// STUB (WP3): the Select page. Replace with the state matrix and the live demo (phase-3-widgets.md section 8.3); keep the
-// exported names: SelectPage and DemoSelect.
-import { PageHeader } from "../parts/page-header.slint";
+// Select: the state matrix (drawn with SelectSkin, so a quiet window that cannot hover or focus still shows every
+// state) and three live selects: four options with a disabled one, a long list (40, capped to the room below and
+// scrolled to the current option) and an empty one. Demo states: default, open, open-long, empty.
+// `demo-cmd select pick <std|long> <value>` picks an option of a live select; events: selected, opened, closed.
 import { Theme } from "@nuk/tokens.slint";
+import { Select, SelectSkin, SelectOption } from "@nuk/select.slint";
+import { PageHeader } from "../parts/page-header.slint";
+import { Gallery } from "../state.slint";
 
-export global DemoSelect { }
+export global DemoSelect {
+    // The 40 options of the long select; Rust builds them (a model of that size is no work to write out).
+    in property <[SelectOption]> long-options;
+    // `demo-cmd select pick <std|long> <value>`: Rust names the select and the value and bumps the counter.
+    in-out property <string> pick-which;
+    in-out property <string> pick-value;
+    in-out property <int> pick-seq;
+}
+
+// One cell of the matrix: a skin and its name under it.
+component Cell inherits Rectangle {
+    in property <string> name;
+    in property <string> text: "Standard";
+    in property <bool> placeholder;
+    in property <bool> open;
+    in property <bool> hovered;
+    in property <bool> focus-visible;
+    in property <bool> enabled: true;
+
+    width: 104px;
+    height: 56px;
+
+    SelectSkin {
+        y: 0px;
+        width: parent.width;
+        text: root.text;
+        placeholder: root.placeholder;
+        open: root.open;
+        hovered: root.hovered;
+        focus-visible: root.focus-visible;
+        enabled: root.enabled;
+    }
+    Text {
+        y: 38px;
+        width: parent.width;
+        text: root.name;
+        color: Theme.t.dim;
+        font-size: Theme.t.font.small;
+        horizontal-alignment: center;
+    }
+}
 
 export component SelectPage inherits Rectangle {
+    private property <string> want: Gallery.demo;
+    private property <string> applied;
+    private property <int> seq: DemoSelect.pick-seq;
+    private property <string> v-std: "standard";
+    private property <string> v-long: "item-28";
+    private property <string> v-empty;
+    private property <bool> std-open: std.open;
+    private property <bool> long-open: long.open;
+    private property <bool> empty-open: empty.open;
+    private property <[SelectOption]> std-options: [
+        { value: "off", label: "Off" },
+        { value: "standard", label: "Standard" },
+        { value: "deep", label: "Deep (slower)" },
+        { value: "beta", label: "Beta model", disabled: true, reason: "Needs a newer graphics driver" },
+    ];
+    private property <[SelectOption]> no-options;
+
+    function apply() {
+        std.close();
+        long.close();
+        empty.close();
+        if (root.want == "open") {
+            std.show();
+        } else if (root.want == "open-long") {
+            long.show();
+        } else if (root.want == "empty") {
+            empty.show();
+        }
+        root.applied = root.want;
+    }
+
+    // Opens the list of the demo state once the page has its size (a popup places itself from it).
+    Timer {
+        interval: 80ms;
+        running: root.applied != root.want;
+        triggered => {
+            root.apply();
+        }
+    }
+    changed seq => {
+        if (DemoSelect.pick-which == "std") {
+            std.choose(DemoSelect.pick-value);
+        } else if (DemoSelect.pick-which == "long") {
+            long.choose(DemoSelect.pick-value);
+        }
+    }
+    changed std-open => {
+        Gallery.demo-event("select", std-open ? "opened" : "closed", "std");
+    }
+    changed long-open => {
+        Gallery.demo-event("select", long-open ? "opened" : "closed", "long");
+    }
+    changed empty-open => {
+        Gallery.demo-event("select", empty-open ? "opened" : "closed", "empty");
+    }
+
     VerticalLayout {
         alignment: start;
         padding: Theme.t.space.xl;
+        spacing: Theme.t.space.m;
         PageHeader {
             title: "Select";
-            subtitle: "In progress (WP3).";
+            subtitle: "A field-looking trigger and a glass list under it, as wide as the trigger (at least 280 px). The active option takes the real focus: Down/Up skip disabled options, Home/End jump, Enter or Space pick, Escape closes; Tab closes and keeps the focus on the trigger.";
         }
+    }
+
+    Text {
+        x: Theme.t.space.xl;
+        y: 138px;
+        text: "States";
+        color: Theme.t.dim;
+        font-size: Theme.t.font.small;
+    }
+    HorizontalLayout {
+        x: Theme.t.space.xl;
+        y: 156px;
+        width: parent.width - 2 * Theme.t.space.xl;
+        height: 60px;
+        spacing: Theme.t.space.s;
+        alignment: start;
+        Cell { name: "rest"; }
+        Cell { name: "hover"; hovered: true; }
+        Cell { name: "open"; open: true; }
+        Cell { name: "focus"; focus-visible: true; }
+        Cell { name: "placeholder"; text: "Select…"; placeholder: true; }
+        Cell { name: "disabled"; enabled: false; }
+    }
+
+    Text {
+        x: Theme.t.space.xl;
+        y: 250px;
+        text: "Live";
+        color: Theme.t.dim;
+        font-size: Theme.t.font.small;
+    }
+    Text {
+        x: Theme.t.space.xl;
+        y: 272px;
+        text: "Noise model";
+        color: Theme.t.dim;
+        font-size: Theme.t.font.small;
+    }
+    std := Select {
+        x: Theme.t.space.xl;
+        y: 292px;
+        width: 220px;
+        label: "Noise model";
+        options: root.std-options;
+        value <=> root.v-std;
+        focus-id: "demo-select";
+        selected(v) => {
+            Gallery.demo-event("select", "selected", "std:" + v);
+        }
+    }
+    Text {
+        x: 260px;
+        y: 272px;
+        text: "Long list (40)";
+        color: Theme.t.dim;
+        font-size: Theme.t.font.small;
+    }
+    long := Select {
+        x: 260px;
+        y: 292px;
+        width: 200px;
+        label: "Long list";
+        options: DemoSelect.long-options;
+        value <=> root.v-long;
+        selected(v) => {
+            Gallery.demo-event("select", "selected", "long:" + v);
+        }
+    }
+    Text {
+        x: 500px;
+        y: 272px;
+        text: "Empty";
+        color: Theme.t.dim;
+        font-size: Theme.t.font.small;
+    }
+    empty := Select {
+        x: 500px;
+        y: 292px;
+        width: 180px;
+        label: "Empty list";
+        options: root.no-options;
+        value <=> root.v-empty;
     }
 }

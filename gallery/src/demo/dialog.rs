@@ -1,14 +1,28 @@
-//! STUB (WP3): the demo of the Dialog page (`Gallery.demo` states, `demo-cmd` commands, `demo-event` lines).
-//! Replace this file; keep the two functions.
+//! The Dialog page: `opened` / `closed` / `accepted` / `cancelled` events (the value is the dialog's kind: `pair`,
+//! `danger`, `busy`); `demo-cmd dialog open <kind>` opens one, `close`, `accept` and `cancel` answer it.
 
 use crate::app::App;
-use serde_json::Value;
+use crate::ui::{DemoDialog, GalleryWindow};
+use serde_json::{Value, json};
+use slint::ComponentHandle;
 use std::rc::Rc;
 
-/// Wire the page's callbacks into the window of `ui`. Called once per window.
-pub(crate) fn wire(_app: &Rc<App>, _ui: &crate::ui::GalleryWindow) {}
+/// Nothing to wire: the page reports through `Gallery.demo-event` itself.
+pub(crate) fn wire(_app: &Rc<App>, _ui: &GalleryWindow) {}
 
-/// `demo-cmd dialog <args>`.
-pub(crate) fn command(_app: &Rc<App>, _args: &[&str]) -> Result<Value, String> {
-    Err("not implemented".into())
+/// `demo-cmd dialog open <pair|danger|busy>` and `demo-cmd dialog close|accept|cancel`.
+pub(crate) fn command(app: &Rc<App>, args: &[&str]) -> Result<Value, String> {
+    let (cmd, arg) = match args {
+        ["open", kind @ ("pair" | "danger" | "busy")] => ("open", *kind),
+        ["close"] => ("close", ""),
+        ["accept"] => ("accept", ""),
+        ["cancel"] => ("cancel", ""),
+        _ => return Err("dialog: demo-cmd dialog open <pair|danger|busy> | close | accept | cancel".into()),
+    };
+    let ui = app.main_window().ok_or("no main window")?;
+    let d = ui.global::<DemoDialog>();
+    d.set_cmd(cmd.into());
+    d.set_arg(arg.into());
+    d.set_seq(d.get_seq() + 1);
+    Ok(json!({ "cmd": cmd, "arg": arg }))
 }

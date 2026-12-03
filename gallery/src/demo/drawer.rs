@@ -1,14 +1,24 @@
-//! STUB (WP3): the demo of the Drawer page (`Gallery.demo` states, `demo-cmd` commands, `demo-event` lines).
-//! Replace this file; keep the two functions.
+//! The Drawer page: `opened` / `closed` events (the value is the mode the drawer was in: `docked` or `overlay`);
+//! `demo-cmd drawer open|close|toggle` drives the live drawer from code.
 
 use crate::app::App;
-use serde_json::Value;
+use crate::ui::{DemoDrawer, GalleryWindow};
+use serde_json::{Value, json};
+use slint::ComponentHandle;
 use std::rc::Rc;
 
-/// Wire the page's callbacks into the window of `ui`. Called once per window.
-pub(crate) fn wire(_app: &Rc<App>, _ui: &crate::ui::GalleryWindow) {}
+/// Nothing to wire: the page reports through `Gallery.demo-event` itself.
+pub(crate) fn wire(_app: &Rc<App>, _ui: &GalleryWindow) {}
 
-/// `demo-cmd drawer <args>`.
-pub(crate) fn command(_app: &Rc<App>, _args: &[&str]) -> Result<Value, String> {
-    Err("not implemented".into())
+/// `demo-cmd drawer open|close|toggle`.
+pub(crate) fn command(app: &Rc<App>, args: &[&str]) -> Result<Value, String> {
+    let cmd = match args {
+        [c @ ("open" | "close" | "toggle")] => *c,
+        _ => return Err("drawer: demo-cmd drawer open | close | toggle".into()),
+    };
+    let ui = app.main_window().ok_or("no main window")?;
+    let d = ui.global::<DemoDrawer>();
+    d.set_cmd(cmd.into());
+    d.set_seq(d.get_seq() + 1);
+    Ok(json!({ "cmd": cmd }))
 }

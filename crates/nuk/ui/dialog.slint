@@ -1,4 +1,198 @@
-// STUB (WP3): this file is replaced by the real widget. The exported names are final (phase-3-widgets.md section 4.1);
-// the body is empty so that check P0 compiles the whole kit.
+// Dialog: a modal over the area the app gives it (phase-3-widgets.md section 5.12). A Slint PopupWindow with
+// `no-auto-close`, as big as the Dialog element and drawn inside the window: everything outside that area (also the
+// title bar and its caption buttons: owner question 3) is inert while it is open, Tab and Shift+Tab cycle inside it,
+// and the focus goes back to the control that had it when it closes (Slint).
+//
+// The kit does not close it for you: Cancel, Escape and the scrim call `cancelled()`, the primary button calls
+// `accepted()`, and the app answers with `close()` (or keeps it open: BM's install dialog stays up while it works,
+// `busy`). Slint has no `dialog` role and no `aria-modal` (gap A2): the panel is a group named by the title and
+// described by the text.
+//
+// The popup's content exists only while it is open, so `@children` (extra body between the text and the buttons: a
+// list, a progress bar, an error line) is built then, and the elements the app puts there cannot be read from outside
+// the dialog (a Slint rule for popups).
+import { Theme } from "tokens.slint";
+import { GlassScrim, GlassSurface, Material } from "glass.slint";
+import { Focusable } from "focus.slint";
+import { Button, ButtonKind } from "button.slint";
+
 export enum DialogFocus { cancel, primary }
-export component Dialog inherits Rectangle { }
+
+export component Dialog inherits Rectangle {
+    in property <string> title;
+    in property <string> text;
+    in property <string> primary-text;
+    in property <string> cancel-text: @tr("Cancel");
+    in property <bool> primary-danger;
+    // Busy: both buttons are disabled, Escape and the scrim do nothing (BM `NvidiaPrompt`).
+    in property <bool> busy;
+    in property <bool> dismiss-on-scrim: true;
+    // At most `area - 48 px` wide (BM `.modal`).
+    in property <length> panel-width: 460px;
+    in property <DialogFocus> initial-focus: DialogFocus.cancel;
+    out property <bool> open: popup.is-open;
+    // Which button has the real focus while it is open (the tests read them; a popup's elements cannot be read from
+    // outside, so the buttons report here).
+    out property <bool> cancel-focus: false;
+    out property <bool> primary-focus: false;
+    callback accepted();
+    callback cancelled();
+    callback opened();
+    callback closed();
+    public function show() {
+        popup.show();
+    }
+    public function close() {
+        popup.close();
+    }
+
+    // The panel has been built and has started to fade in (set one tick after it exists).
+    private property <bool> shown;
+
+    changed open => {
+        if (root.open) {
+            root.opened();
+        } else {
+            root.shown = false;
+            // The buttons are gone: no focus-lost reaches them.
+            root.cancel-focus = false;
+            root.primary-focus = false;
+            root.closed();
+        }
+    }
+
+    popup := PopupWindow {
+        close-policy: PopupClosePolicy.no-auto-close;
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: root.height;
+
+        Rectangle {
+            // The scrim: not blurred; a press on it cancels.
+            GlassScrim {
+                opacity: root.shown ? 1 : 0;
+                animate opacity { duration: Theme.t.motion.normal; easing: ease-out; }
+            }
+            TouchArea {
+                clicked => {
+                    if (root.dismiss-on-scrim && !root.busy) {
+                        root.cancelled();
+                    }
+                }
+            }
+
+            // The animation is on this wrapper, not on a component root (a Slint trap with `@children`, see popup.slint).
+            panel := Rectangle {
+                width: min(root.panel-width, max(root.width - 48px, 160px));
+                height: col.preferred-height;
+                x: (parent.width - self.width) / 2;
+                y: max((parent.height - self.height) / 2, 0px);
+                opacity: root.shown ? 1 : 0;
+                transform-scale: root.shown ? 1 : 0.98;
+                animate opacity { duration: Theme.t.motion.normal; easing: ease-out; }
+                animate transform-scale { duration: Theme.t.motion.normal; easing: ease-out; }
+
+                fs := Focusable {
+                    focus-on-tab-navigation: false;
+                    accessible-role: groupbox;
+                    accessible-label: root.title;
+                    accessible-description: root.text;
+
+                    // Escape cancels; while busy it is swallowed.
+                    key-pressed(event) => {
+                        if (event.text == Key.Escape) {
+                            if (!root.busy) {
+                                root.cancelled();
+                            }
+                            return accept;
+                        }
+                        reject
+                    }
+
+                    GlassSurface {
+                        material: Material.thick;
+                        elevated: true;
+                        radius: Theme.t.radius.surface;
+                    }
+                    // A press on the panel's own space stays on the panel (it must not reach the scrim).
+                    TouchArea { }
+
+                    col := VerticalLayout {
+                        padding-top: 22px;
+                        padding-left: 24px;
+                        padding-right: 24px;
+                        padding-bottom: 20px;
+                        spacing: Theme.t.space.s + Theme.t.space.xxs;
+                        Text {
+                            text: root.title;
+                            color: Theme.t.text-on-glass;
+                            font-size: Theme.t.font.title;
+                            font-weight: Theme.t.font.weight-semibold;
+                            wrap: word-wrap;
+                            accessible-role: none;
+                        }
+                        if root.text != "": Text {
+                            text: root.text;
+                            color: Theme.t.dim-on-glass;
+                            font-size: Theme.t.font.body;
+                            wrap: word-wrap;
+                            accessible-role: none;
+                        }
+                        @children
+                        HorizontalLayout {
+                            alignment: end;
+                            spacing: Theme.t.space.s;
+                            padding-top: Theme.t.space.m + Theme.t.space.xxs;
+                            cancel-btn := Button {
+                                text: root.cancel-text;
+                                enabled: !root.busy;
+                                private property <bool> focused: self.has-focus;
+                                changed focused => {
+                                    root.cancel-focus = self.focused;
+                                }
+                                clicked => {
+                                    root.cancelled();
+                                }
+                            }
+                            if root.primary-text != "": Button {
+                                text: root.primary-text;
+                                kind: root.primary-danger ? ButtonKind.danger : ButtonKind.primary;
+                                enabled: !root.busy;
+                                // `initial-focus: primary`: it takes the focus when the panel is shown.
+                                private property <bool> focused: self.has-focus;
+                                changed focused => {
+                                    root.primary-focus = self.focused;
+                                }
+                                private property <bool> panel-shown: root.shown;
+                                changed panel-shown => {
+                                    if (self.panel-shown && root.initial-focus == DialogFocus.primary && !root.busy) {
+                                        self.focus();
+                                    }
+                                }
+                                clicked => {
+                                    root.accepted();
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Starts the fade one tick after the panel exists, and puts the focus where `initial-focus` says (Cancel
+            // by default, as SC `PairDialog`). Stops itself.
+            Timer {
+                interval: 1ms;
+                running: !root.shown;
+                triggered => {
+                    root.shown = true;
+                    if (root.busy) {
+                        fs.focus();
+                    } else if (root.initial-focus == DialogFocus.cancel || root.primary-text == "") {
+                        cancel-btn.focus();
+                    }
+                }
+            }
+        }
+    }
+}
