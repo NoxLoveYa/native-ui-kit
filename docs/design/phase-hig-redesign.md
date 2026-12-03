@@ -897,6 +897,20 @@ Then the owner works through `phase-hig-owner-checks.md` (10.3 owner row) and si
 
 ## 13. Owner questions (summary)
 
+**Answered 2026-12-03 (these override sections 5–11 where they differ):**
+- Q1 **Windows caption buttons on the right, restyled** in the v2 look (snap layouts / `HTMAXBUTTON` geometry kept; P4 and the hit-test contract unchanged).
+- Q2 Sidebar + toolbar (as recommended).
+- Q3 **Keep today's glass in the content layer** (cards, buttons, segmented tracks stay glass). Drop the G-layer import rule and `check-glass-imports.ps1` from the checks; glass levels and tuning are still retuned to v2 values.
+- Q4 Rounded rects, capsules from 34 px (`capsule-from`).
+- Q5 Sizes 20 / 24 / 28 / 34 / 44 px, 28 default.
+- Q6 Accent on fills and indicators only; keep the `builtin:liquid-dark` / `builtin:liquid-light` ids, retune values.
+- Q7 Slight spring on movement only; colour stays a fade; nothing runs at rest.
+- Q8 Alert-style Dialog + new Sheet; arrow on popovers (if spike S1 shows no seam), none on menus.
+- Q9 Switch + Checkbox + Radio.
+- Q10 macOS text styles 1:1 in JetBrains Mono **with SemiBold added**: bundle the Nerd Font SemiBold face too (+~2.6 MB per app), and use 600 where HIG uses semibold.
+- Q11 Title Case for buttons, menu items and panes.
+- Q12 **Rename tokens to the HIG roles, with a compatibility layer**: v1 theme files (and v1 key names) still load through the schema-v1 → v2 mapping; editor and docs show the new names; the parity/sync tests cover the mapping.
+
 Q1 window controls (rec. keep Windows caption buttons) · Q2 structure (rec. sidebar + unified bar, auto-hide under 760 px, Settings panes in the toolbar) · Q3 content-layer glass (rec. functional layer only) · Q4 shapes (rec. rounded rects to regular, capsules from large) · Q5 density (rec. 20/24/28/34/44) · Q6 accent and themes (rec. sparing accent; keep Liquid Dark/Light ids; system accent later) · Q7 motion (rec. springs on spatial moves only) · Q8 alert + sheet; popover arrow (rec. yes, subject to S1) · Q9 toggles (rec. switch + checkbox + radio) · Q10 type (rec. HIG sizes 1:1, no SemiBold face) · Q11 capitalisation (rec. Title Case for buttons, menus, panes) · Q12 token names (rec. keep v1 names).
 
 ---
