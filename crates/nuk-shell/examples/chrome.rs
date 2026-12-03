@@ -161,7 +161,8 @@ fn pair(s: &str) -> Option<(f32, f32)> {
 
 fn parse_args() -> Opts {
     let mut o = Opts::default();
-    let mut it = std::env::args().skip(1);
+    // `args_os`: `args` panics on an argument that is not valid Unicode.
+    let mut it = std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned());
     while let Some(a) = it.next() {
         match a.as_str() {
             "--app-id" => o.app_id = it.next(),

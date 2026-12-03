@@ -133,12 +133,64 @@ pub fn message(
 
 /// Open Explorer with `path` selected (`explorer.exe /select,"<path>"`). The path is passed as one argument and
 /// never goes through a shell.
+///
+/// The path must be absolute (a drive or UNC prefix) and must not hold a `"`: Explorer parses its own command
+/// line, and a quote inside the path would end the token and let the rest act as further switches. Anything else
+/// is an [`io::ErrorKind::InvalidInput`] error and Explorer is not started.
 pub fn reveal_in_explorer(path: &Path) -> io::Result<()> {
     use std::os::windows::process::CommandExt;
-    // `/select,<path>` must reach explorer.exe as one command-line token with the path unquoted by us: Explorer
-    // parses its own command line, and std's quoting of an argument with spaces would put the quotes in the
-    // wrong place. `raw_arg` hands the exact text over.
+    let arg = explorer_select_arg(path)?;
+    // `/select,<path>` must reach explorer.exe as one command-line token with the path quoted by us: std's
+    // quoting of an argument with spaces would put the quotes in the wrong place. `raw_arg` hands the exact text over.
     let mut cmd = std::process::Command::new("explorer.exe");
-    cmd.raw_arg(format!("/select,\"{}\"", path.display()));
+    cmd.raw_arg(arg);
     cmd.spawn().map(|_| ())
+}
+
+/// The argument `/select,"<path>"`, built without losing a character of a path that is not valid Unicode.
+fn explorer_select_arg(path: &Path) -> io::Result<std::ffi::OsString> {
+    use std::os::windows::ffi::OsStrExt;
+    let bad = |why: &str| io::Error::new(io::ErrorKind::InvalidInput, format!("reveal_in_explorer: {why}"));
+    if !path.is_absolute() {
+        return Err(bad("the path is not absolute"));
+    }
+    if path.as_os_str().encode_wide().any(|u| u == u16::from(b'"')) {
+        return Err(bad("the path holds a quote"));
+    }
+    let mut arg = std::ffi::OsString::from("/select,\"");
+    arg.push(path);
+    arg.push("\"");
+    Ok(arg)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn explorer_argument_is_one_quoted_token() {
+        let arg = explorer_select_arg(Path::new(r"C:\My Files\a,b.txt")).unwrap();
+        assert_eq!(arg, std::ffi::OsString::from(r#"/select,"C:\My Files\a,b.txt""#));
+        assert!(explorer_select_arg(Path::new(r"\\server\share\x.txt")).is_ok());
+    }
+
+    /// L7: relative paths and paths that hold a quote never reach Explorer.
+    #[test]
+    fn explorer_refuses_relative_and_quoted_paths() {
+        for bad in [
+            r"relative\x.txt",
+            "x.txt",
+            r"\no-drive\x.txt",
+            r"C:drive-relative.txt",
+            r#"C:\a" /root,"C:\Windows"#,
+            r#"C:\a"b"#,
+            "C:",
+            "\"",
+            "",
+        ] {
+            let e = explorer_select_arg(Path::new(bad)).unwrap_err();
+            assert_eq!(e.kind(), io::ErrorKind::InvalidInput, "{bad:?}");
+            assert_eq!(reveal_in_explorer(Path::new(bad)).unwrap_err().kind(), io::ErrorKind::InvalidInput, "{bad:?}");
+        }
+    }
 }

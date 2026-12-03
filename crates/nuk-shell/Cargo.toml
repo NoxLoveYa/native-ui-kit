@@ -37,7 +37,8 @@ raw-window-handle = { workspace = true, optional = true }
 rfd = { workspace = true, optional = true }
 
 [dev-dependencies]
-tempfile = { workspace = true }
+# `CommandLineToArgvW`, which the autostart quoting test parses with.
+windows = { workspace = true, features = ["Win32_UI_Shell"] }
 
 [[example]]
 name = "chrome"

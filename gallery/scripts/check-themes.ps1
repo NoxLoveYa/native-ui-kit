@@ -22,8 +22,8 @@ try {
     Start-Sleep -Milliseconds 1200
     $shown = Read-Log | Where-Object { $_.ev -eq "shown" } | Select-Object -First 1
     Check "opens with Liquid Dark on Mica" ($shown.theme -eq "builtin:liquid-dark" -and $shown.backdrop -eq "Mica") "theme=$($shown.theme) backdrop=$($shown.backdrop)"
-    Check "never active, never foreground" ([G]::HasNoActivate($h) -and -not [G]::IsForeground($h)) "WS_EX_NOACTIVATE=$([G]::HasNoActivate($h))"
-    Check "DWM dark attribute is 1 for Liquid Dark" ([G]::DwmInt($h, 20) -eq 1) "attr20=$([G]::DwmInt($h, 20))"
+    Check "never active, never foreground" ([W]::HasNoActivate($h) -and -not [W]::IsForeground($h)) "WS_EX_NOACTIVATE=$([W]::HasNoActivate($h))"
+    Check "DWM dark attribute is 1 for Liquid Dark" ([W]::DwmInt($h, 20) -eq 1) "attr20=$([W]::DwmInt($h, 20))"
 
     $pages = "themes", "tokens", "glass", "shell", "widgets"
     function Shoot-Pages([string]$theme) {
@@ -42,7 +42,7 @@ try {
     Check "switch to Liquid Light applies" ($null -ne $ev -and $r.ok) ("apply {0:N2} ms in the store, {1} ms from the command to the log line" -f $ev.ms, ($r.t - $t0))
     Start-Sleep -Milliseconds 500
     Check "apply time <= 100 ms" ($null -ne $ev -and $ev.ms -le 100)
-    Check "DWM dark attribute is 0 for Liquid Light" ([G]::DwmInt($h, 20) -eq 0) "attr20=$([G]::DwmInt($h, 20))"
+    Check "DWM dark attribute is 0 for Liquid Light" ([W]::DwmInt($h, 20) -eq 0) "attr20=$([W]::DwmInt($h, 20))"
     Shoot-Pages "light"
     $back = Now-Ms
     [void](Send-Control $p "theme builtin:liquid-dark")

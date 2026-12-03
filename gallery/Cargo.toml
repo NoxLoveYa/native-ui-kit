@@ -9,14 +9,18 @@ publish.workspace = true
 [features]
 default = ["renderer-femtovg-wgpu"]
 renderer-femtovg-wgpu = ["nuk/renderer-femtovg-wgpu"]
+# The stdin control channel of the test scripts (`--quiet --control stdin`, src/control.rs). Off by default: with it
+# a process that can write to the gallery's stdin can write the Run key and arbitrary PNG files. The scripts build
+# with `cargo build -p nuk-gallery --features test-control`.
+test-control = ["dep:png"]
 
 [dependencies]
 nuk = { workspace = true, features = ["theme-files", "theme-watch"] }
 nuk-shell = { workspace = true, features = ["chrome", "tray", "autostart", "single-instance", "dialogs"] }
 slint = { workspace = true, features = ["backend-winit", "accessibility"] }
 serde_json = { workspace = true }
-# `--control stdin` (src/control.rs): `shot` writes the PrintWindow picture as a PNG.
-png = { workspace = true }
+# `--control stdin` (src/control.rs, feature `test-control`): `shot` writes the PrintWindow picture as a PNG.
+png = { workspace = true, optional = true }
 # `--quiet` (src/quiet.rs): monitor enumeration, window styles, z-order. `--control stdin` (src/control.rs): PrintWindow.
 windows = { workspace = true, features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Storage_Xps", "Win32_UI_HiDpi", "Win32_UI_WindowsAndMessaging"] }
 

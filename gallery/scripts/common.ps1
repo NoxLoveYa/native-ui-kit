@@ -1,20 +1,22 @@
 # Shared helpers of the gallery checks (see docs/design/phase-2-skeleton-notes.md, "Gallery: quiet mode").
-# Build first:  cargo build -p nuk-gallery
+# Build first, WITH the test channel (it is a cargo feature, off in a normal build):
+#   cargo build -p nuk-gallery --features test-control
 #
 # THESE SCRIPTS NEVER TAKE THE FOCUS, AND NEVER USE UI AUTOMATION. They start the real gallery with
 # `--quiet --control stdin --log <file>` (windows are created inactive, get WS_EX_NOACTIVATE, and sit on the second
 # monitor), write one command per line to its stdin, and read the JSON result line of each command from the log file.
 # The commands are listed in gallery/src/control.rs (page, theme, inspect, reload, list, diag, autostart, compare,
 # pixel, shot, ping, quit). Pictures are taken by the gallery itself (PrintWindow of its own windows, never the screen).
-# Reads of window properties go through G.cs (find, rect, style, DWM attribute, foreground: all reads). The scripts never
-# call SetForegroundWindow, BringWindowToTop, AttachThreadInput, SwitchToThisWindow, SendInput, keybd_event, mouse_event
-# or SetFocus, never move the cursor, and never open a file dialog, a tray menu or the snap flyout. Run with
+# Reads of window properties go through tools\win\W.Read.cs (find, rect, style, DWM attribute, foreground: all reads);
+# the focus-taking half, W.Input.cs, is never loaded here. The scripts never call SetForegroundWindow, BringWindowToTop,
+# AttachThreadInput, SwitchToThisWindow, SendInput, keybd_event, mouse_event or SetFocus, never move the cursor, and
+# never open a file dialog, a tray menu or the snap flyout. Run with
 #   powershell -NoProfile -ExecutionPolicy Bypass -File gallery\scripts\run-watched.ps1 -Script <script>.ps1
 $ErrorActionPreference = "Stop"
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Root = (Resolve-Path (Join-Path $Here "..\..")).Path
-Add-Type -Path (Join-Path $Here "G.cs")
-[G]::Init()
+. (Join-Path $Root "tools\win\common.ps1")
+Import-WinTools          # reads only
 $Exe = Join-Path $Root "target\debug\nuk-gallery.exe"
 $Shots = Join-Path $Root "docs\design\phase-2-shots"
 $Scratch = Join-Path $env:TEMP "nuk-gallery-checks"
@@ -26,24 +28,27 @@ $script:GLog = $null    # the --log file of the running gallery
 # --app-id nuk-gallery-quiet-test (one run at a time), so it never meets (or forwards its arguments to) a gallery the
 # owner may have open. $Log is the --log file (the results of the commands go there).
 function Start-Gallery([string[]]$ArgList, [string]$Log, [hashtable]$Env = @{ }) {
-    $psi = New-Object System.Diagnostics.ProcessStartInfo
-    $psi.FileName = $Exe
-    $psi.UseShellExecute = $false
-    $psi.CreateNoWindow = $true
+    if ($ArgList -notcontains "--app-id") { $ArgList = @("--app-id", "nuk-gallery-quiet-test") + $ArgList }
+    # The literal --quiet is what the channel requires; NUK_QUIET alone would not start it.
+    $ArgList = $ArgList + @("--quiet", "--control", "stdin", "--log", $Log)
+    $Env = $Env + @{ NUK_QUIET = "1" }
+    $psi = New-HiddenProcessInfo $Exe $ArgList $Env
     $psi.RedirectStandardInput = $true
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError = $true
-    if ($ArgList -notcontains "--app-id") { $ArgList = @("--app-id", "nuk-gallery-quiet-test") + $ArgList }
-    $ArgList = $ArgList + @("--quiet", "--control", "stdin", "--log", $Log)
-    $psi.EnvironmentVariables["NUK_QUIET"] = "1"
-    foreach ($k in $Env.Keys) { $psi.EnvironmentVariables[$k] = [string]$Env[$k] }
-    $psi.Arguments = ($ArgList | ForEach-Object { if ($_ -match '\s') { '"' + $_ + '"' } else { $_ } }) -join ' '
     Remove-Item $Log -ErrorAction SilentlyContinue
     $script:Cn = 0
     $script:GLog = $Log
     $p = [System.Diagnostics.Process]::Start($psi)
     $p.BeginOutputReadLine()                              # the same lines go to --log: drop them, never let the pipe fill
     $script:StdErr = $p.StandardError.ReadToEndAsync()
+    # A gallery built without `--features test-control` ignores the channel and says so in the log. Stop here, not
+    # after every command has timed out.
+    $ready = Wait-Log $Log { $_.ev -eq "control-ready" -or $_.ev -eq "control-refused" } 15000
+    if (-not $ready -or $ready.ev -eq "control-refused") {
+        Stop-Gallery $p
+        throw "the gallery has no stdin control channel. Build it with:  cargo build -p nuk-gallery --features test-control"
+    }
     return $p
 }
 

@@ -25,10 +25,10 @@ try {
     $r = Send-Control $p "ping"
     $wins = @($r.result.windows | ForEach-Object { [IntPtr][int64]$_.hwnd })
     foreach ($w in $wins) {
-        $rc = [G]::Rect($w)
-        Check "window $w is inactive and never foreground" ([G]::HasNoActivate($w) -and -not [G]::IsForeground($w)) ("rect x={0} y={1} w={2} h={3}, dark attr={4}" -f $rc[0], $rc[1], $rc[2], $rc[3], [G]::DwmInt($w, 20))
+        $rc = [W]::Rect($w)
+        Check "window $w is inactive and never foreground" ([W]::HasNoActivate($w) -and -not [W]::IsForeground($w)) ("rect x={0} y={1} w={2} h={3}, dark attr={4}" -f $rc[0], $rc[1], $rc[2], $rc[3], [W]::DwmInt($w, 20))
     }
-    $dark = ($wins | ForEach-Object { [G]::DwmInt($_, 20) }) | Sort-Object
+    $dark = ($wins | ForEach-Object { [W]::DwmInt($_, 20) }) | Sort-Object
     Check "one dark and one light window" ($dark.Count -eq 2 -and $dark[0] -eq 0 -and $dark[1] -eq 1) ("dwm attributes " + ($dark -join ","))
     Check "the page is glass" ($r.result.page -eq "glass")
 

@@ -120,7 +120,7 @@ macro_rules! chrome_glue {
     ($ui:ident) => {
         impl $crate::chrome::ChromeTarget for $ui {
             fn set_chrome_state(&self, s: $crate::chrome::ChromeState) {
-                let g = <$ui as ::slint::ComponentHandle>::global::<WindowChrome>(self);
+                let g = <$ui as $crate::__private::slint::ComponentHandle>::global::<WindowChrome>(self);
                 g.set_maximized(s.maximized);
                 g.set_active(s.active);
                 g.set_maximizable(s.maximizable);
@@ -128,7 +128,7 @@ macro_rules! chrome_glue {
                 g.set_max_pressed(s.max_pressed);
             }
             fn on_chrome_actions(&self, a: ::std::rc::Rc<dyn $crate::chrome::ChromeActions>) {
-                let g = <$ui as ::slint::ComponentHandle>::global::<WindowChrome>(self);
+                let g = <$ui as $crate::__private::slint::ComponentHandle>::global::<WindowChrome>(self);
                 g.on_minimize({
                     let a = a.clone();
                     move || a.minimize()
@@ -284,6 +284,14 @@ impl Shared {
                     s.toggle_maximize();
                 }
             });
+        }
+    }
+
+    /// `WM_NCDESTROY` of `hwnd`: forget it. A destroyed window's handle value can be handed to a new window, which
+    /// must then get the DWM attributes and the subclass again.
+    fn hwnd_destroyed(&self, hwnd: isize) {
+        if self.hwnd.get() == hwnd {
+            self.hwnd.set(0);
         }
     }
 
@@ -480,15 +488,9 @@ impl Chrome {
     }
 }
 
-fn install_inner(
-    host: Box<dyn Host>,
-    window: &slint::Window,
-    opts: ChromeOptions,
-    wire_actions: impl FnOnce(Rc<dyn ChromeActions>),
-    set_state: impl FnOnce(ChromeState),
-) -> Chrome {
+fn new_shared(host: Box<dyn Host>, opts: ChromeOptions) -> Rc<Shared> {
     let state = ChromeState { maximized: false, active: true, maximizable: opts.maximizable, max_hover: false, max_pressed: false };
-    let shared = Rc::new_cyclic(|me| Shared {
+    Rc::new_cyclic(|me| Shared {
         me: me.clone(),
         host,
         snap_layouts: opts.snap_layouts,
@@ -502,7 +504,18 @@ fn install_inner(
         push_scheduled: Cell::new(false),
         user_filter: RefCell::new(None),
         traced: Cell::new(0),
-    });
+    })
+}
+
+fn install_inner(
+    host: Box<dyn Host>,
+    window: &slint::Window,
+    opts: ChromeOptions,
+    wire_actions: impl FnOnce(Rc<dyn ChromeActions>),
+    set_state: impl FnOnce(ChromeState),
+) -> Chrome {
+    let shared = new_shared(host, opts);
+    let state = shared.state.get();
     wire_actions(Rc::new(Actions(shared.clone())));
     set_state(state);
 

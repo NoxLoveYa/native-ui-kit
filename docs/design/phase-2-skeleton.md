@@ -1051,7 +1051,7 @@ impl Autostart {
 
 ```rust
 pub enum Instance { Primary(InstanceGuard), Secondary }
-pub struct Activation { pub args: Vec<String>, pub cwd: PathBuf }
+pub struct Activation { pub args: Vec<OsString>, pub cwd: PathBuf }   // audit M4: lossless; args_lossy() -> Vec<String>
 /// Call first in main(), before Platform::init(). Secondary: args already forwarded; return from main.
 pub fn acquire(app_id: &str) -> std::io::Result<Instance>;
 impl InstanceGuard {

@@ -9,6 +9,16 @@
 //!
 //! Current user only, never `HKLM` (no admin rights). **Migration from Better-Mic:** pass the value name the Tauri
 //! plugin used (its product name, "Better Mic" [unverified]) so the user's existing setting carries over.
+//!
+//! **`HKLM` caveat of the Tauri plugin.** `auto-launch` (inside `tauri-plugin-autostart`) may have written its
+//! value under `HKEY_LOCAL_MACHINE\...\Run` when Better-Mic ran elevated. This module reads and writes `HKCU`
+//! only, so such a value is invisible to [`Autostart::is_enabled`] and stays in place when the user turns the
+//! setting off here: the app would start with Windows although the kit says it is off. An installer that
+//! elevates can remove that `HKLM` value; the kit never does (it has no admin rights by design).
+//!
+//! The command is `"<exe>" <args>`, the arguments quoted by the `CommandLineToArgvW` rules (backslashes before a
+//! quote are doubled, so a trailing backslash cannot swallow the closing quote). An executable path that is not
+//! valid Unicode, or that holds a `"`, is an error: the Run value is text and could not hold it.
 
 use std::io;
 use std::path::Path;
@@ -36,11 +46,11 @@ pub struct Autostart {
 impl Autostart {
     /// An entry named `value_name` that starts the current executable with `args`.
     ///
-    /// The command is `"<current_exe>" <args…>`, each argument quoted when it has spaces. `value_name` must be
-    /// 1 to 128 characters without a backslash.
+    /// The command is `"<current_exe>" <args…>`, each argument quoted when it needs it. `value_name` must be
+    /// 1 to 128 characters without a backslash. Fails when the executable path is not valid Unicode.
     pub fn new(value_name: &str, args: &[&str]) -> io::Result<Autostart> {
         let exe = std::env::current_exe()?;
-        Self::with_command(value_name, &command_line(&exe, args))
+        Self::with_command(value_name, &command_line(&exe, args)?)
     }
 
     fn with_command(value_name: &str, command: &str) -> io::Result<Autostart> {
@@ -72,7 +82,8 @@ impl Autostart {
         Ok(approved.is_none_or(|(_, bytes)| bytes.len() < 8 || bytes[bytes.len() - 8..].iter().all(|b| *b == 0)))
     }
 
-    /// Write or remove the Run value.
+    /// Write or remove the Run value. Turning it off also removes the StartupApproved value, so no state of the
+    /// entry is left behind.
     pub fn set_enabled(&self, on: bool) -> io::Result<()> {
         if on {
             create(&self.run_key)?.set(&self.value_name, REG_SZ, &wide_bytes(&self.command))?;
@@ -82,10 +93,18 @@ impl Autostart {
             }
             Ok(())
         } else {
-            match open(&self.run_key, KEY_READ | KEY_WRITE)? {
-                Some(key) => key.delete(&self.value_name),
-                None => Ok(()),
-            }
+            // Both values go even when the first deletion fails; the first error is the one reported.
+            let run = match open(&self.run_key, KEY_READ | KEY_WRITE) {
+                Ok(Some(key)) => key.delete(&self.value_name),
+                Ok(None) => Ok(()),
+                Err(e) => Err(e),
+            };
+            let approved = match open(&self.approved_key, KEY_READ | KEY_WRITE) {
+                Ok(Some(key)) => key.delete(&self.value_name),
+                Ok(None) => Ok(()),
+                Err(e) => Err(e),
+            };
+            run.and(approved)
         }
     }
 
@@ -100,24 +119,50 @@ impl Autostart {
     }
 }
 
+/// One argument for a command line that `CommandLineToArgvW` (and the MSVC runtime) reads back unchanged: quoted
+/// when it is empty or holds white space or a quote; a run of backslashes is doubled before a quote and before the
+/// closing quote, and left alone elsewhere.
 fn quote(arg: &str) -> String {
-    if !arg.is_empty() && !arg.contains([' ', '\t', '"']) {
+    if !arg.is_empty() && !arg.contains([' ', '\t', '\n', '\x0b', '"']) {
         return arg.to_string();
     }
-    format!("\"{}\"", arg.replace('"', "\\\""))
+    let mut out = String::with_capacity(arg.len() + 2);
+    out.push('"');
+    let mut backslashes = 0usize;
+    for c in arg.chars() {
+        match c {
+            '\\' => backslashes += 1,
+            '"' => {
+                out.extend(std::iter::repeat_n('\\', backslashes * 2 + 1));
+                out.push('"');
+                backslashes = 0;
+            }
+            c => {
+                out.extend(std::iter::repeat_n('\\', backslashes));
+                out.push(c);
+                backslashes = 0;
+            }
+        }
+    }
+    out.extend(std::iter::repeat_n('\\', backslashes * 2));
+    out.push('"');
+    out
 }
 
-fn command_line(exe: &Path, args: &[&str]) -> String {
-    let mut s = quote(&exe.to_string_lossy());
-    // The executable path is always quoted, so `C:\Program Files\...` survives.
-    if !s.starts_with('"') {
-        s = format!("\"{s}\"");
+fn command_line(exe: &Path, args: &[&str]) -> io::Result<String> {
+    let exe = exe.to_str().ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "autostart: the executable path is not valid Unicode"))?;
+    // A path cannot hold `"` on Windows; refuse rather than build a command that reads differently.
+    if exe.contains('"') {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "autostart: the executable path holds a quote"));
     }
+    // The executable path is always quoted, so `C:\Program Files\...` survives. It is the first token, which
+    // `CommandLineToArgvW` reads without backslash escapes, so the path goes in as it is.
+    let mut s = format!("\"{exe}\"");
     for a in args {
         s.push(' ');
         s.push_str(&quote(a));
     }
-    s
+    Ok(s)
 }
 
 fn wide(s: &str) -> Vec<u16> {
@@ -222,16 +267,36 @@ impl Key {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use windows::Win32::System::Registry::RegDeleteTreeW;
+    use std::sync::{Mutex, MutexGuard};
+    use windows::Win32::System::Registry::{RegDeleteKeyW, RegDeleteTreeW};
 
-    /// A private subtree of HKCU, deleted on drop (also when the test fails).
+    const TESTS_PARENT: &str = r"Software\nuk-tests";
+
+    /// One `TestKeys` at a time, so a test that deletes the shared parent never races another that creates under it.
+    static KEYS_LOCK: Mutex<()> = Mutex::new(());
+
+    /// A private subtree of HKCU, deleted on drop (also when the test fails), and its parent key with it when that
+    /// is empty then.
     struct TestKeys {
         root: String,
+        _lock: MutexGuard<'static, ()>,
     }
 
     impl TestKeys {
         fn new(tag: &str) -> TestKeys {
-            TestKeys { root: format!(r"Software\nuk-tests\autostart-{tag}-{}", std::process::id()) }
+            TestKeys {
+                root: format!(r"{TESTS_PARENT}\autostart-{tag}-{}", std::process::id()),
+                _lock: KEYS_LOCK.lock().unwrap_or_else(|e| e.into_inner()),
+            }
+        }
+        fn cleanup(&self) {
+            let name = wide(&self.root);
+            // SAFETY: `name` is NUL-terminated and outlives the call.
+            let _ = unsafe { RegDeleteTreeW(HKEY_CURRENT_USER, PCWSTR(name.as_ptr())) };
+            let parent = wide(TESTS_PARENT);
+            // SAFETY: `parent` is NUL-terminated and outlives the call. `RegDeleteKeyW` refuses a key that still
+            // has subkeys, so only an empty parent goes.
+            let _ = unsafe { RegDeleteKeyW(HKEY_CURRENT_USER, PCWSTR(parent.as_ptr())) };
         }
         fn run(&self) -> String {
             format!(r"{}\Run", self.root)
@@ -243,9 +308,7 @@ mod tests {
 
     impl Drop for TestKeys {
         fn drop(&mut self) {
-            let name = wide(&self.root);
-            // SAFETY: `name` is NUL-terminated and outlives the call.
-            let _ = unsafe { RegDeleteTreeW(HKEY_CURRENT_USER, PCWSTR(name.as_ptr())) };
+            self.cleanup();
         }
     }
 
@@ -285,11 +348,29 @@ mod tests {
         assert!(moved.is_stale().unwrap());
         assert!(moved.is_enabled().unwrap());
 
+        // L6: turning it off removes the Run value and the StartupApproved value (a Task Manager "off" included).
+        approved.set("nuk test", REG_BINARY, &[0x03, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8]).unwrap();
         a.set_enabled(false).unwrap();
         assert!(!a.is_enabled().unwrap());
         assert!(!a.is_stale().unwrap());
+        assert!(approved.get("nuk test").unwrap().is_none(), "the StartupApproved value is gone");
         a.set_enabled(false).unwrap(); // already gone: not an error
         assert!(open(&keys.run(), KEY_READ).unwrap().is_some_and(|k| k.get("nuk test").unwrap().is_none()));
+        // A value of another name in StartupApproved is not touched.
+        approved.set("other", REG_BINARY, &APPROVED_ENABLED).unwrap();
+        a.set_enabled(false).unwrap();
+        assert!(approved.get("other").unwrap().is_some());
+    }
+
+    /// D4: no `HKCU\Software\nuk-tests` is left behind once the last test key is gone.
+    #[test]
+    fn test_keys_remove_their_empty_parent() {
+        let keys = TestKeys::new("parent");
+        drop(create(&keys.run()).unwrap());
+        assert!(open(TESTS_PARENT, KEY_READ).unwrap().is_some());
+        // Still holding the lock: no other test makes a sibling key meanwhile.
+        keys.cleanup();
+        assert!(open(TESTS_PARENT, KEY_READ).unwrap().is_none(), "an empty parent key was left behind");
     }
 
     #[test]
@@ -304,8 +385,64 @@ mod tests {
     #[test]
     fn command_line_quotes() {
         let exe = Path::new(r"C:\Program Files\nuk\app.exe");
-        assert_eq!(command_line(exe, &[]), r#""C:\Program Files\nuk\app.exe""#);
-        assert_eq!(command_line(Path::new(r"C:\app.exe"), &["--tray", "a b", ""]), r#""C:\app.exe" --tray "a b" """#);
-        assert_eq!(command_line(Path::new(r"C:\app.exe"), &[r#"say "hi""#]), r#""C:\app.exe" "say \"hi\"""#);
+        assert_eq!(command_line(exe, &[]).unwrap(), r#""C:\Program Files\nuk\app.exe""#);
+        assert_eq!(command_line(Path::new(r"C:\app.exe"), &["--tray", "a b", ""]).unwrap(), r#""C:\app.exe" --tray "a b" """#);
+        assert_eq!(command_line(Path::new(r"C:\app.exe"), &[r#"say "hi""#]).unwrap(), r#""C:\app.exe" "say \"hi\"""#);
+        // Backslashes: doubled before a quote and before the closing quote, otherwise left alone.
+        assert_eq!(quote(r"C:\dir\"), r"C:\dir\", "no space or quote: as it is");
+        assert_eq!(quote(r"C:\my dir\"), r#""C:\my dir\\""#);
+        assert_eq!(quote(r#"a\"b"#), r#""a\\\"b""#);
+        assert_eq!(quote(r"a\b c"), r#""a\b c""#);
+    }
+
+    /// L4: what `command_line` writes is read back argument for argument by `CommandLineToArgvW`.
+    #[test]
+    fn command_line_roundtrips_through_command_line_to_argv() {
+        use windows::Win32::Foundation::{HLOCAL, LocalFree};
+        use windows::Win32::UI::Shell::CommandLineToArgvW;
+
+        let args = [
+            "plain",
+            "",
+            "a b",
+            "tab\there",
+            r"C:\dir\",
+            r"C:\my dir\",
+            r"C:\my dir\\",
+            r#"say "hi""#,
+            r#"back\"quote"#,
+            r#"two\\"quotes"#,
+            r#"ends with quote""#,
+            r#""leading"#,
+            r#"\\server\share\ x"#,
+            "ünï çödé",
+            "--theme=user:ocean",
+        ];
+        for exe in [r"C:\Program Files\nuk\app.exe", r"C:\app.exe", r"D:\päth with ünï\x.exe"] {
+            let line = command_line(Path::new(exe), &args).unwrap();
+            let wide_line = wide(&line);
+            let mut count = 0i32;
+            // SAFETY: `wide_line` is NUL-terminated; the result is read below and freed with `LocalFree`.
+            let argv = unsafe { CommandLineToArgvW(PCWSTR(wide_line.as_ptr()), &mut count) };
+            assert!(!argv.is_null());
+            // SAFETY: `argv` holds `count` valid NUL-terminated wide strings.
+            let parsed: Vec<String> = (0..count as usize).map(|i| unsafe { argv.add(i).read().to_string() }.unwrap()).collect();
+            // SAFETY: `argv` came from `CommandLineToArgvW`, which says to free it with `LocalFree`.
+            unsafe { LocalFree(Some(HLOCAL(argv.cast()))) };
+            let mut expected = vec![exe.to_string()];
+            expected.extend(args.iter().map(|a| a.to_string()));
+            assert_eq!(parsed, expected, "line: {line}");
+        }
+    }
+
+    /// L4: a path that is not valid Unicode (or holds a quote) is refused, not turned into something else.
+    #[test]
+    fn command_line_refuses_bad_executable_paths() {
+        use std::ffi::OsString;
+        use std::os::windows::ffi::OsStringExt;
+        use std::path::PathBuf;
+        let odd = PathBuf::from(OsString::from_wide(&[0x43, 0x3a, 0x5c, 0xD800, 0x2e, 0x65, 0x78, 0x65]));
+        assert_eq!(command_line(&odd, &[]).unwrap_err().kind(), io::ErrorKind::InvalidInput);
+        assert!(command_line(Path::new("C:\\a\"b.exe"), &[]).is_err());
     }
 }

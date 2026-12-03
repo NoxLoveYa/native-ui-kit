@@ -2819,7 +2819,6 @@ dependencies = [
  "raw-window-handle",
  "rfd",
  "slint",
- "tempfile",
  "windows",
 ]
 

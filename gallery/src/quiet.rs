@@ -51,7 +51,9 @@ pub(crate) type LogFn = Rc<dyn Fn(&str, Value)>;
 /// Where windows go when no monitor can be read: far outside every monitor, so they cannot be seen.
 const OFF_SCREEN: i32 = -32_000;
 
-/// `--quiet` was given, or `NUK_QUIET=1` (or the old `NUK_NO_ACTIVATE=1`) is set.
+/// `--quiet` was given, or `NUK_QUIET=1` (or the old `NUK_NO_ACTIVATE=1`) is set. Quiet mode only removes ways to take
+/// the focus, so an environment variable may turn it on; the stdin control channel is another matter and needs the
+/// literal `--quiet` flag (`main.rs`).
 pub(crate) fn enabled(flag: bool) -> bool {
     flag || ["NUK_QUIET", "NUK_NO_ACTIVATE"].iter().any(|k| std::env::var(k).is_ok_and(|v| v == "1"))
 }

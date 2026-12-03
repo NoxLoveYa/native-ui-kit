@@ -1,4 +1,6 @@
-param([string[]]$ExtraArgs = @(), [int]$Trials = 3, [hashtable]$Env = @{}, [string]$Tag = "default")
+# FOCUS-TAKING: moves the cursor, sends mouse and key events and sets the foreground window (see common.ps1).
+# Refuses to run without -AllowFocus. Never run it while the machine is in use (a fullscreen game would lose its focus).
+param([string[]]$ExtraArgs = @(), [int]$Trials = 3, [hashtable]$Env = @{}, [string]$Tag = "default", [switch]$AllowFocus)
 . (Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) "common.ps1")
 Add-Type -AssemblyName System.Drawing
 # sample a patch inside the future window (the blank interior), as fast as possible, from before launch to 2.5 s after

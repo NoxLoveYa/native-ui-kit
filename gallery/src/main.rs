@@ -20,14 +20,19 @@
 //!   z-order. A second launch and the tray only write a log line; there is no tray icon; the file dialogs and the
 //!   "open folder" button are off. See `src/quiet.rs`.
 //!
-//! - `--control stdin` (only with `--quiet`): the test channel. One command per line on stdin, one JSON result line
-//!   per command in the `--log` file. This is how test scripts drive the gallery (never UI Automation). It never calls
-//!   a focus API. See `src/control.rs` for the commands.
+//! - `--control stdin` (only in a build with the cargo feature `test-control`, and only with the literal `--quiet` flag;
+//!   `NUK_QUIET=1` alone is not enough): the test channel. One command per line on stdin, one JSON result line per
+//!   command in the `--log` file. This is how test scripts drive the gallery (never UI Automation). It never calls a
+//!   focus API. It can write the Run key and PNG files to any path, which is why a normal build does not have it:
+//!   build with `cargo build -p nuk-gallery --features test-control`. See `src/control.rs` for the commands.
 //!
 //! `NUK_GALLERY_QUIT_MS=<ms>` quits after that time (scripted runs).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+// Without the test channel some `App` methods have no caller; they are the channel's (and the scripts') hooks.
+#[cfg_attr(not(feature = "test-control"), allow(dead_code))]
 mod app;
+#[cfg(feature = "test-control")]
 mod control;
 mod pages;
 mod quiet;
@@ -58,8 +63,11 @@ struct Args {
     page: Option<String>,
     theme: Option<String>,
     compare: bool,
+    /// `--quiet` or `--no-activate`.
     quiet: bool,
-    /// `--control stdin`: the test channel (`control.rs`), honoured only with `--quiet`.
+    /// The literal `--quiet`: what the test channel requires (an environment variable cannot turn it on).
+    quiet_flag: bool,
+    /// `--control stdin`: the test channel (`control.rs`, feature `test-control`), honoured only with `--quiet`.
     control: Option<String>,
     themes_dir: Option<PathBuf>,
     log: Option<PathBuf>,
@@ -82,7 +90,11 @@ impl Args {
                 "--page" => a.page = it.next(),
                 "--theme" => a.theme = it.next(),
                 "--compare" => a.compare = true,
-                "--quiet" | "--no-activate" => a.quiet = true,
+                "--quiet" => {
+                    a.quiet = true;
+                    a.quiet_flag = true;
+                }
+                "--no-activate" => a.quiet = true,
                 "--control" => a.control = it.next(),
                 "--themes-dir" => a.themes_dir = it.next().map(PathBuf::from),
                 "--log" => a.log = it.next().map(PathBuf::from),
@@ -98,19 +110,21 @@ impl Args {
 
 /// What a second launch asked for: only `--page` acts on the running window.
 fn on_activation(app: &Rc<App>, a: Activation) {
-    app.log("activation", json!({ "args": a.args, "cwd": a.cwd.display().to_string() }));
-    let args = Args::parse(a.args.clone());
+    let lossy = a.args_lossy();
+    app.log("activation", json!({ "args": lossy, "cwd": a.cwd.display().to_string() }));
+    let args = Args::parse(lossy.clone());
     if let Some(ui) = app.main_window() {
         app.bring_to_front(&ui, "activation");
     }
     if let Some(page) = args.page {
         app.show_page(&page);
     }
-    app.set_activation(format!("{:?}", a.args));
+    app.set_activation(format!("{lossy:?}"));
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let args = Args::parse(std::env::args().skip(1));
+    // `args_os`, not `args`: `args` panics on an argument that is not valid Unicode.
+    let args = Args::parse(std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()));
     let app_id = args.app_id.clone().unwrap_or_else(|| APP_ID.to_string());
 
     let guard = match nuk_shell::single_instance::acquire(&app_id)? {
@@ -134,7 +148,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let store = ThemeStore::new(cfg)?;
     let app = App::new(store.clone(), Log::new(args.log.clone()), quiet, size);
-    // First listener: a startup `Fallback` goes only to it.
     store.on_changed({
         let app = Rc::downgrade(&app);
         move |ev| {
@@ -143,6 +156,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         }
     });
+    // `on_changed` does not replay a startup `Fallback` (the persisted theme was gone): ask for it, now that the
+    // listener that logs and shows it exists.
+    if let Some(ev) = store.startup_fallback() {
+        app.on_event(&ev);
+    }
     if let Some(t) = &args.theme {
         match t.parse::<ThemeId>().map(|id| store.select(&id)) {
             Ok(Ok(())) => {}
@@ -232,8 +250,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         json!({ "theme": store.selected().to_string(), "page": page, "backdrop": format!("{:?}", store.resolved().backdrop), "quiet": quiet }),
     );
     match args.control.as_deref() {
-        Some("stdin") if quiet => control::start(&app),
-        Some(other) => app.log("control-refused", json!({ "control": other, "quiet": quiet, "why": "only `--control stdin` together with `--quiet`" })),
+        #[cfg(feature = "test-control")]
+        Some("stdin") if args.quiet_flag => control::start(&app),
+        Some(other) => app.log(
+            "control-refused",
+            json!({
+                "control": other,
+                "quiet": quiet,
+                "quiet_flag": args.quiet_flag,
+                "test_control_build": cfg!(feature = "test-control"),
+                "why": "only `--control stdin`, together with the literal `--quiet`, in a build with the `test-control` feature",
+            }),
+        ),
         None => {}
     }
     slint::run_event_loop_until_quit()?;
@@ -299,5 +327,27 @@ mod tests {
         assert!(parse("--quiet").quiet);
         assert!(parse("--no-activate").quiet);
         assert!(!parse("--compare").quiet);
+    }
+
+    /// L12: the test channel needs the literal `--quiet`. The old name `--no-activate` makes the run quiet but is not
+    /// enough, and an environment variable never reaches `Args` at all.
+    #[test]
+    fn only_the_literal_quiet_flag_allows_the_control_channel() {
+        assert!(parse("--quiet --control stdin").quiet_flag);
+        assert!(parse("--control stdin --quiet").quiet_flag);
+        assert!(!parse("--no-activate --control stdin").quiet_flag);
+        assert!(parse("--no-activate --control stdin").quiet);
+        assert!(!parse("--control stdin").quiet_flag);
+        assert!(!parse("--compare").quiet_flag);
+    }
+
+    /// M4: arguments that are not valid Unicode do not panic (the gallery reads them with `args_os`).
+    #[test]
+    fn non_unicode_arguments_do_not_panic() {
+        use std::ffi::OsString;
+        use std::os::windows::ffi::OsStringExt;
+        let odd = OsString::from_wide(&[0x2d, 0x2d, 0x70, 0x61, 0x67, 0x65, 0xD800]);
+        let args = Args::parse([odd, OsString::from("glass")].into_iter().map(|a| a.to_string_lossy().into_owned()));
+        assert_eq!(args, Args::default(), "the odd argument is unknown, and `glass` is not an option");
     }
 }

@@ -1,4 +1,6 @@
-param([switch]$Fixed)
+# FOCUS-TAKING: moves the cursor, sends mouse and key events and sets the foreground window (see common.ps1).
+# Refuses to run without -AllowFocus. Never run it while the machine is in use (a fullscreen game would lose its focus).
+param([switch]$Fixed, [switch]$AllowFocus)
 . (Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) "common.ps1")
 $extra = @(); if ($Fixed) { $extra = @("--fixed") }
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms

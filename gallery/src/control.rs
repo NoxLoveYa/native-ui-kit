@@ -1,4 +1,7 @@
-//! `--quiet --control stdin`: the test channel. A script drives a running gallery by writing one command per line to its
+//! `--quiet --control stdin`: the test channel. It exists only in a build with the cargo feature `test-control` (off by
+//! default) and starts only when the literal `--quiet` flag is on the command line (`NUK_QUIET=1` is not enough),
+//! because it can write the Run key (`autostart`) and PNG files to any path (`shot`).
+//! A script drives a running gallery by writing one command per line to its
 //! stdin, and reads one JSON result line per command from the `--log` file (event `control`). It replaces UI Automation,
 //! which is not used on the gallery at all (see "Gallery: quiet mode" in `docs/design/phase-2-skeleton-notes.md`).
 //!

@@ -20,6 +20,14 @@
 
 pub mod window;
 
+/// Re-exports for the macros of this crate (`chrome_glue!`). Not API: the expansion reaches Slint through `nuk`'s
+/// re-export, so an app's own `slint` dependency can be renamed without breaking it.
+#[cfg(feature = "chrome")]
+#[doc(hidden)]
+pub mod __private {
+    pub use nuk::__private::slint;
+}
+
 #[cfg(feature = "autostart")]
 pub mod autostart;
 #[cfg(feature = "chrome")]
