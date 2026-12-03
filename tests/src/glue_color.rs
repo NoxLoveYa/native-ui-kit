@@ -1,5 +1,6 @@
-//! `nuk::color_glue!` on the color-field probe window. STUB (Phase 4 WP1): WP2 fills it.
-//!
-//! WP1 checked that these two lines compile against the stubs (then emptied the file, which is WP2's):
-//!   use crate::ui::{ColorFieldProbe, KitColorParse, KitColorText};
-//!   nuk::color_glue!(ColorFieldProbe);
+//! `nuk::color_glue!` on the color-field probe window: `ColorFieldProbe::wire_color()` (the trait `nuk::color::ColorTarget`)
+//! connects `KitColorText.parse` to `nuk::color::parse_hex`. The checks CF2 and CF3 use the window with and without it.
+
+use crate::ui::{ColorFieldProbe, KitColorParse, KitColorText};
+
+nuk::color_glue!(ColorFieldProbe);

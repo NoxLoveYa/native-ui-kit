@@ -1,26 +1,234 @@
-// ColorField: the state matrix (drawn with ColorFieldSkin) and a live demo. STUB (Phase 4 WP1): WP2 fills it.
-// Demo states (phase-4-themes-editor.md 10.3): default, open, open-alpha, bad-hex.
-// `demo-cmd color-field set #ff8800` sets the live field and reports `committed:#ff8800`.
+// ColorField: two live fields (RGB, and RGBA) and the state matrix of the trigger (drawn with ColorFieldSkin, so a quiet
+// window that cannot hover or focus still shows every state), without alpha and with it. The fields sit high on the page,
+// so the panel (about 360 px) opens whole in a 700 px window.
+// Demo states (phase-4-themes-editor.md 10.3): default, open (the RGB field), open-alpha (the RGBA field), bad-hex (the
+// RGB field with "zz" typed and Enter pressed: the error).
+// `demo-cmd color-field set <hex>` types that hex into the RGB field and presses Enter (through the real parse, so it
+// needs `wire_color()`), `set-alpha <hex>` does the same for the RGBA field, `value` answers both values. Events:
+// `committed:<hex>` (RGB field), `committed:alpha:<hex>` (RGBA field), `edited:...` the same way, `opened:plain` /
+// `opened:alpha`, `closed:...`.
 import { Theme } from "@nuk/tokens.slint";
+import { ColorField, ColorFieldSkin, ColorMath } from "@nuk/color-field.slint";
 import { PageHeader } from "../parts/page-header.slint";
+import { Gallery } from "../state.slint";
 
 export global DemoColorField {
-    // `demo-cmd color-field set <hex>`: Rust writes the text and bumps the counter, the page applies it.
+    // `demo-cmd color-field set <hex>` / `set-alpha <hex>`: Rust names the field and the text and bumps the counter.
+    in-out property <string> set-which;
     in-out property <string> set-value;
     in-out property <int> set-seq;
+    // The values of the two live fields as hex text, kept by the page (`demo-cmd color-field value` reads them).
+    in-out property <string> plain-hex;
+    in-out property <string> alpha-hex;
+}
+
+// One cell of the matrix: a skin and its name under it.
+component Cell inherits Rectangle {
+    in property <string> name;
+    in property <color> value: #2ee6d6;
+    in property <bool> alpha;
+    in property <bool> hovered;
+    in property <bool> pressed;
+    in property <bool> focus-visible;
+    in property <bool> enabled: true;
+    in property <bool> open;
+
+    width: 104px;
+    height: 56px;
+
+    ColorFieldSkin {
+        y: 0px;
+        width: parent.width;
+        value: root.value;
+        alpha: root.alpha;
+        hovered: root.hovered;
+        pressed: root.pressed;
+        focus-visible: root.focus-visible;
+        enabled: root.enabled;
+        open: root.open;
+    }
+    Text {
+        y: 38px;
+        width: parent.width;
+        text: root.name;
+        color: Theme.t.dim;
+        font-size: Theme.t.font.small;
+        horizontal-alignment: center;
+    }
 }
 
 export component ColorFieldPage inherits Rectangle {
-    Flickable {
-        VerticalLayout {
-            alignment: start;
-            padding: Theme.t.space.xl;
-            spacing: Theme.t.space.m;
+    private property <string> want: Gallery.demo;
+    private property <string> applied;
+    private property <int> seq: DemoColorField.set-seq;
+    private property <color> v-plain: #2ee6d6;
+    private property <color> v-alpha: #2ee6d680;
+    private property <bool> plain-open: plain.open;
+    private property <bool> alpha-open: overlay.open;
 
-            PageHeader {
-                title: "ColorField";
-                subtitle: "Not built yet (Phase 4, work package 2).";
-            }
+    function apply() {
+        plain.close();
+        overlay.close();
+        if (root.want == "open") {
+            plain.show();
+        } else if (root.want == "open-alpha") {
+            overlay.show();
+        } else if (root.want == "bad-hex") {
+            plain.show();
+            plain.submit-hex("zz");
         }
+        root.applied = root.want;
+    }
+
+    init => {
+        DemoColorField.plain-hex = ColorMath.hex(root.v-plain, false);
+        DemoColorField.alpha-hex = ColorMath.hex(root.v-alpha, true);
+    }
+
+    // Opens the panel of the demo state once the page has its size (a popup places itself from it).
+    Timer {
+        interval: 80ms;
+        running: root.applied != root.want;
+        triggered => {
+            root.apply();
+        }
+    }
+    changed seq => {
+        if (DemoColorField.set-which == "alpha") {
+            overlay.submit-hex(DemoColorField.set-value);
+        } else {
+            plain.submit-hex(DemoColorField.set-value);
+        }
+    }
+    changed plain-open => {
+        Gallery.demo-event("color-field", plain-open ? "opened" : "closed", "plain");
+    }
+    changed alpha-open => {
+        Gallery.demo-event("color-field", alpha-open ? "opened" : "closed", "alpha");
+    }
+
+    VerticalLayout {
+        alignment: start;
+        padding: Theme.t.space.xl;
+        spacing: Theme.t.space.m;
+        PageHeader {
+            title: "ColorField";
+            subtitle: "A swatch button that opens a glass panel: hex field with Was and Now, saturation/brightness area, hue and alpha sliders, presets. Enter or Space opens it, the first Tab lands in the hex field, Escape closes it and the focus goes back.";
+        }
+    }
+
+    Text {
+        x: Theme.t.space.xl;
+        y: 138px;
+        text: "Live";
+        color: Theme.t.dim;
+        font-size: Theme.t.font.small;
+    }
+    Text {
+        x: Theme.t.space.xl;
+        y: 156px;
+        text: "Accent (RGB)";
+        color: Theme.t.dim;
+        font-size: Theme.t.font.small;
+    }
+    plain := ColorField {
+        x: Theme.t.space.xl;
+        y: 176px;
+        width: 120px;
+        label: "Accent";
+        description: "Overridden; inherited #2ee6d6";
+        alpha: false;
+        value <=> root.v-plain;
+        focus-id: "demo-color-field";
+        edited(c) => {
+            DemoColorField.plain-hex = ColorMath.hex(c, false);
+            Gallery.demo-event("color-field", "edited", ColorMath.hex(c, false));
+        }
+        committed(c) => {
+            DemoColorField.plain-hex = ColorMath.hex(c, false);
+            Gallery.demo-event("color-field", "committed", ColorMath.hex(c, false));
+        }
+    }
+    Text {
+        x: 200px;
+        y: 156px;
+        text: "Overlay (RGBA)";
+        color: Theme.t.dim;
+        font-size: Theme.t.font.small;
+    }
+    overlay := ColorField {
+        x: 200px;
+        y: 176px;
+        width: 140px;
+        label: "Overlay";
+        alpha: true;
+        value <=> root.v-alpha;
+        edited(c) => {
+            DemoColorField.alpha-hex = ColorMath.hex(c, true);
+            Gallery.demo-event("color-field", "edited", "alpha:" + ColorMath.hex(c, true));
+        }
+        committed(c) => {
+            DemoColorField.alpha-hex = ColorMath.hex(c, true);
+            Gallery.demo-event("color-field", "committed", "alpha:" + ColorMath.hex(c, true));
+        }
+    }
+    Text {
+        x: 400px;
+        y: 156px;
+        text: "Disabled";
+        color: Theme.t.dim;
+        font-size: Theme.t.font.small;
+    }
+    ColorField {
+        x: 400px;
+        y: 176px;
+        width: 120px;
+        label: "Disabled";
+        enabled: false;
+        value: #ff8800;
+        alpha: false;
+    }
+
+    Text {
+        x: Theme.t.space.xl;
+        y: 250px;
+        text: "States, without alpha";
+        color: Theme.t.dim;
+        font-size: Theme.t.font.small;
+    }
+    HorizontalLayout {
+        x: Theme.t.space.xl;
+        y: 270px;
+        width: parent.width - 2 * Theme.t.space.xl;
+        height: 60px;
+        spacing: Theme.t.space.s;
+        alignment: start;
+        Cell { name: "rest"; }
+        Cell { name: "hover"; hovered: true; }
+        Cell { name: "pressed"; hovered: true; pressed: true; }
+        Cell { name: "focus"; focus-visible: true; }
+        Cell { name: "open"; open: true; }
+        Cell { name: "disabled"; enabled: false; }
+    }
+    Text {
+        x: Theme.t.space.xl;
+        y: 346px;
+        text: "States, with alpha (a translucent value)";
+        color: Theme.t.dim;
+        font-size: Theme.t.font.small;
+    }
+    HorizontalLayout {
+        x: Theme.t.space.xl;
+        y: 366px;
+        width: parent.width - 2 * Theme.t.space.xl;
+        height: 60px;
+        spacing: Theme.t.space.s;
+        alignment: start;
+        Cell { name: "rest"; alpha: true; value: #2ee6d680; }
+        Cell { name: "hover"; alpha: true; value: #2ee6d680; hovered: true; }
+        Cell { name: "pressed"; alpha: true; value: #2ee6d680; hovered: true; pressed: true; }
+        Cell { name: "focus"; alpha: true; value: #2ee6d680; focus-visible: true; }
+        Cell { name: "open"; alpha: true; value: #2ee6d680; open: true; }
+        Cell { name: "disabled"; alpha: true; value: #2ee6d680; enabled: false; }
     }
 }

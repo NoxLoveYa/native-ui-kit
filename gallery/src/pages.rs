@@ -38,7 +38,7 @@ pub(crate) const PAGES: &[(&str, &str, Status)] = &[
     ("tabs", "Tabs", Status::Ready),
     ("drawer", "Drawer", Status::Ready),
     ("reorder-list", "ReorderList", Status::Ready),
-    ("color-field", "ColorField", Status::Planned("P4")),
+    ("color-field", "ColorField", Status::Ready),
     ("theme-editor", "Theme editor", Status::Planned("P4")),
     ("typical", "Typical screen", Status::Ready),
 ];
