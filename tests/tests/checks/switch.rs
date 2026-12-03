@@ -2,7 +2,7 @@
 
 use super::{Check, Entry, ensure, find, find_role, key, settle, type_text};
 use i_slint_backend_testing as testing;
-use nuk_tests::ui::SwitchProbe;
+use nuk_tests::ui::{SwitchProbe, ToggleRowSqueezeProbe};
 use slint::ComponentHandle;
 use slint::platform::{Key, PointerEventButton};
 
@@ -12,6 +12,7 @@ pub fn checks() -> Vec<Entry> {
         ("SW2", "role switch, checkable, checked, label, description; disabled does nothing; the ring is for keys", sw2_a11y),
         ("TR1", "a click on the row's text flips the switch", tr1_row_click),
         ("TR2", "label and description sit on the switch; the texts are not nodes; one Tab stop", tr2_a11y),
+        ("TR3", "rows in a Flickable shorter than they are keep their content height: no overlap", tr3_no_squeeze),
     ]
 }
 
@@ -86,6 +87,18 @@ fn tr1_row_click() -> Check {
     sw.mock_single_click(PointerEventButton::Left);
     settle();
     ensure(ui.get_row_on() && ui.get_row_toggles() == 3, || format!("a click on the switch: toggles {}", ui.get_row_toggles()))
+}
+
+/// TR3: the gallery's ToggleRow page overlapped its "Live" rows in a short window, because a row's `min-height` was the
+/// bare row height and not its content: a layout that is squeezed (a Flickable shorter than its content) took them down
+/// to it. Each row keeps its content height, and the next row starts below it.
+fn tr3_no_squeeze() -> Check {
+    let ui = ToggleRowSqueezeProbe::new().map_err(|e| e.to_string())?;
+    ui.show().map_err(|e| e.to_string())?;
+    settle();
+    let (a, b) = ((ui.get_a_y(), ui.get_a_height(), ui.get_a_needs()), (ui.get_b_y(), ui.get_b_height(), ui.get_b_needs()));
+    ensure(a.1 >= a.2 && b.1 >= b.2, || format!("a row is squeezed below its content: a {} of {}, b {} of {}", a.1, a.2, b.1, b.2))?;
+    ensure(b.0 >= a.0 + a.1 && ui.get_c_y() >= b.0 + b.1, || format!("rows overlap: a {}+{}, b {}+{}, c at {}", a.0, a.1, b.0, b.1, ui.get_c_y()))
 }
 
 /// TR2: the Switch carries the label and the hint; the texts are not nodes; the Switch is the only Tab stop.

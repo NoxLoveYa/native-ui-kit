@@ -153,7 +153,9 @@ export component ToggleRow inherits Rectangle {
         sw.flip();
     }
 
-    min-height: Theme.t.size.row;
+    // Never below its own content: a layout that is squeezed (a Flickable shorter than its content) would otherwise take
+    // the row down to the bare row height and the hint would meet the next row (check TR3).
+    min-height: max(Theme.t.size.row, lay.min-height);
     preferred-height: lay.preferred-height;
     border-radius: Theme.t.radius.inner;
     background: (touch.has-hover || sw.hovered) && root.enabled ? Theme.t.fill-hover : transparent;

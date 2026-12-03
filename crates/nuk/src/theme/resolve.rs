@@ -6,14 +6,14 @@
 //! (transparency off means `off`).
 //!
 //! Phase 4: the legibility floor (liquid-glass §4.1, phase-4-themes-editor.md §4.6) comes first. For the
-//! `regular` and `thick` levels, the lowest tint alpha at which `text-on-glass` and `dim-on-glass` reach 4.5:1
-//! and `focus` 3:1 over `glass.legibility.backdrop`; `enforce` raises the tint to it, `warn` only reports it
-//! in [`Resolved::legibility`]. High contrast stays unused. `clear` is exempt: it is the lens material, which
-//! draws no text without its own pill (liquid-glass §4.1, last paragraph), and no widget reads it yet.
+//! `regular`, `thick` and `clear` levels, the lowest tint alpha at which `text-on-glass` and `dim-on-glass` reach
+//! 4.5:1 and `focus` 3:1 over `glass.legibility.backdrop`; `enforce` raises the tint to it, `warn` only reports it
+//! in [`Resolved::legibility`]. High contrast stays unused. (WP1c: `clear` is floored too, by owner decision; WP1
+//! had left it exempt as the lens material.)
 //!
 //! The page has a floor too, by window material (`window-backdrop`, after the quality ladder: glass `off` has no
-//! backdrop): `none` composes `bg` at alpha 1 (an opaque page), and `acrylic`, which shows a desktop that can be much
-//! brighter than Mica, raises the `bg` alpha until the page pairs pass over a worst-case backdrop
+//! backdrop): `none` composes `bg` at alpha 1 (an opaque page), and `acrylic` and `mica-alt` raise the `bg` alpha
+//! until the page pairs pass over their worst-case backdrop
 //! ([`contrast::page_floor`](super::contrast::page_floor)). The report is [`Resolved::page`].
 
 use super::contrast::{PageLegibility, min_alpha, page_floor};
@@ -63,7 +63,7 @@ pub struct Resolved {
     pub mode: Mode,
     /// The glass quality that was applied: the lowest of the theme, the ceiling and the system override.
     pub quality: GlassQuality,
-    /// What the legibility floor found, for `regular` then `thick`. Computed from the theme's own tints, whatever the
+    /// What the legibility floor found, for `regular`, `thick` then `clear`. Computed from the theme's own tints, whatever the
     /// quality step is.
     pub legibility: Vec<LevelLegibility>,
     /// What the page floor found for the effective window material (`backdrop`): `bg` in [`Resolved::slint`] is drawn with
@@ -74,7 +74,7 @@ pub struct Resolved {
 /// The legibility floor of one blurred glass level (see the module docs).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LevelLegibility {
-    /// `regular` or `thick`.
+    /// `regular`, `thick` or `clear`.
     pub level: &'static str,
     /// The theme's own tint alpha (before the floor).
     pub tint_alpha: u8,
@@ -187,8 +187,9 @@ pub fn resolve_with(kit: &KitTokens, mode: Mode, overrides: &SystemOverrides, ce
     let found = [
         floor("regular", levels.regular.tint, &legibility, fg),
         floor("thick", levels.thick.tint, &legibility, fg),
+        floor("clear", levels.clear.tint, &legibility, fg),
     ];
-    for (lv, f) in [&mut levels.regular, &mut levels.thick].into_iter().zip(&found) {
+    for (lv, f) in [&mut levels.regular, &mut levels.thick, &mut levels.clear].into_iter().zip(&found) {
         if f.raised {
             lv.tint.a = f.floor_alpha;
         }

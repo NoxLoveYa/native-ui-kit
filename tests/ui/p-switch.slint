@@ -2,6 +2,42 @@
 // toggle row. The window is a plain column, so Tab goes switch, (disabled skipped), row switch.
 import { Switch, ToggleRow } from "@nuk/switch.slint";
 
+// TR3: three rows in a Flickable that is shorter than they are (the gallery's ToggleRow page in a 700 px window). A row
+// must never be squeezed below its own content, or its hint line meets the next row.
+export component ToggleRowSqueezeProbe inherits Window {
+    width: 420px;
+    height: 120px;
+    out property <length> a-y: a.y;
+    out property <length> a-height: a.height;
+    out property <length> a-needs: a.preferred-height;
+    out property <length> b-y: b.y;
+    out property <length> b-height: b.height;
+    out property <length> b-needs: b.preferred-height;
+    out property <length> c-y: c.y;
+
+    Flickable {
+        VerticalLayout {
+            alignment: start;
+            padding: 16px;
+            spacing: 0px;
+            a := ToggleRow {
+                label: "Launch on Windows startup";
+                hint: "Starts in the tray";
+            }
+            b := ToggleRow {
+                label: "Close to tray";
+                hint: "Closing the window keeps the app running";
+                checked: true;
+            }
+            c := ToggleRow {
+                label: "Always disabled";
+                hint: "This one cannot be changed";
+                enabled: false;
+            }
+        }
+    }
+}
+
 export component SwitchProbe inherits Window {
     width: 420px;
     height: 220px;

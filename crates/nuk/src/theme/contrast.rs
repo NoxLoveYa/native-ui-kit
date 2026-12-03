@@ -10,7 +10,7 @@
 //! | Material | What is under `bg` | Reference colours |
 //! |---|---|---|
 //! | `mica` | the Mica base fill; it varies with the wallpaper | [`MICA_DARK`] / [`MICA_LIGHT`]: typical, darkest, lightest |
-//! | `mica-alt` | Mica Alt's base fill (darker) | [`MICA_ALT_DARK`] / [`MICA_ALT_LIGHT`]: the Mica set plus Mica Alt's own base |
+//! | `mica-alt` | Mica Alt's base fill (darker), floored like Acrylic (WP1c) | [`MICA_ALT_DARK`] / [`MICA_ALT_LIGHT`]: typical (verified fallback fill), darkest, lightest |
 //! | `acrylic` | the blurred desktop, which can be much brighter | one worst case: [`ACRYLIC_WORST_DARK`] / [`ACRYLIC_WORST_LIGHT`] |
 //! | `none` | nothing: the page is opaque (`bg` is composed at alpha 1) | – |
 //!
@@ -27,11 +27,23 @@ use std::sync::LazyLock;
 pub const MICA_DARK: [Rgba; 3] = [rgb(0x20), rgb(0x1c), rgb(0x2c)];
 /// The reference Mica colours behind a light window: typical, darkest, lightest.
 pub const MICA_LIGHT: [Rgba; 3] = [rgb(0xf3), rgb(0xe5), rgb(0xfb)];
-/// Mica Alt behind a dark window: the Mica set, with Mica Alt's own (darker) base fill `#0a0a0a` as the darkest bound [U:
-/// WinUI's `SolidBackgroundFillColorBaseAlt`, from memory, not checked on a machine].
-pub const MICA_ALT_DARK: [Rgba; 3] = [rgb(0x20), rgb(0x0a), rgb(0x2c)];
-/// Mica Alt behind a light window: the Mica set, with Mica Alt's own (darker) base fill `#dadada` as the darkest bound [U].
-pub const MICA_ALT_LIGHT: [Rgba; 3] = [rgb(0xf3), rgb(0xda), rgb(0xfb)];
+/// Mica Alt behind a dark window: typical, darkest, lightest.
+///
+/// - Typical `#0a0a0a`: **verified**, WinUI's `SolidBackgroundFillColorBaseAlt` (dark), the solid fallback that Microsoft
+///   documents Mica Alt takes when the window is inactive, transparency is off, or battery saver is on
+///   (`Common_themeresources_any.xaml` of microsoft/microsoft-ui-xaml; learn.microsoft.com "Mica material").
+/// - The active Mica Alt is the wallpaper tinted more strongly than Mica. Microsoft publishes no tint or luminosity
+///   values for it (`MicaController` is closed source), so the bounds are chosen [U]: lightest `#2c2c2c`, the lightest
+///   reference of Mica (Mica Alt is the darker variant, so Mica's bound is conservative: it is well above the base plus
+///   Mica's own +12 margin); darkest `#060606`, the base less Mica's own −4 margin (the dark end is the easy case for
+///   light text).
+pub const MICA_ALT_DARK: [Rgba; 3] = [rgb(0x0a), rgb(0x06), rgb(0x2c)];
+/// Mica Alt behind a light window: typical, darkest, lightest.
+///
+/// - Typical `#dadada`: **verified**, `SolidBackgroundFillColorBaseAlt` (light), as above.
+/// - Darkest `#cccccc` [U]: the base less 14, the margin Mica's own set has below its typical (`#f3` → `#e5`); dark text
+///   is hardest on the darkest backdrop, so this is the bound that sets the floor. Lightest `#fbfbfb` [U]: Mica's.
+pub const MICA_ALT_LIGHT: [Rgba; 3] = [rgb(0xda), rgb(0xcc), rgb(0xfb)];
 /// The worst backdrop under an Acrylic dark window: white. Acrylic shows the blurred desktop, and a blur never makes it
 /// brighter than its brightest pixel. A tighter bound from DWM's own luminosity layer would be [U]: it cannot be checked
 /// without a machine, so the bound is the safe one (as `glass.legibility.backdrop` is for glass).
@@ -338,13 +350,12 @@ pub struct PageLegibility {
     pub material: WindowBackdrop,
     /// The theme's own `bg` alpha (before the floor).
     pub bg_alpha: u8,
-    /// The lowest `bg` alpha the material needs: 255 for `none` (opaque), the first alpha at which every required page pair
-    /// passes over the Acrylic worst-case backdrop at it and at every higher alpha for `acrylic` (255 when `reachable` is
-    /// `false`), 0 for the Mica
-    /// materials (no floor: their backdrop is bounded by the reference colours).
+    /// The lowest `bg` alpha the material needs: 255 for `none` (opaque); for `acrylic` and `mica-alt`, the first alpha at
+    /// which every required page pair passes over the material's reference colours at it and at every higher alpha (255
+    /// when `reachable` is `false`); 0 for `mica` (no floor: its backdrop is bounded by the reference colours).
     pub floor_alpha: u8,
-    /// `bg` is composed at `floor_alpha`: `none` always; `acrylic` when `glass.legibility.mode` is `enforce`; and the
-    /// theme's alpha is below the floor.
+    /// `bg` is composed at `floor_alpha`: `none` always; `acrylic` and `mica-alt` when `glass.legibility.mode` is
+    /// `enforce`; and the theme's alpha is below the floor.
     pub raised: bool,
     /// Some alpha, at most opaque, meets the floor.
     pub reachable: bool,
@@ -364,13 +375,15 @@ impl PageLegibility {
 /// - `acrylic`: the lowest `bg` alpha at which every required page pair (the `T` pairs and the page `U` pairs of
 ///   [`check`]) passes over [`ACRYLIC_WORST_DARK`] (dark themes) or [`ACRYLIC_WORST_LIGHT`] (light themes). Like the glass
 ///   floor, `glass.legibility.mode: enforce` raises `bg` to it and `warn` only reports it.
-/// - `mica`, `mica-alt`: no floor; [`check`] judges them over their reference colours.
+/// - `mica-alt` (WP1c): the same search over the lightest-for-dark / darkest-for-light reference colours of
+///   [`MICA_ALT_DARK`] / [`MICA_ALT_LIGHT`], with the same `enforce` / `warn` behaviour.
+/// - `mica`: no floor; [`check`] judges it over [`MICA_DARK`] / [`MICA_LIGHT`].
 pub fn page_floor(kit: &KitTokens, mode: Mode, material: WindowBackdrop) -> PageLegibility {
     let own = kit.bg.a;
     let (floor_alpha, reachable, enforced) = match material {
         WindowBackdrop::None => (255, true, true),
-        WindowBackdrop::Mica | WindowBackdrop::MicaAlt => (0, true, false),
-        WindowBackdrop::Acrylic => {
+        WindowBackdrop::Mica => (0, true, false),
+        WindowBackdrop::Acrylic | WindowBackdrop::MicaAlt => {
             let page = page_grounds(material, mode);
             // The lowest alpha from which every higher alpha passes too: from the top down until a pair fails, so a pair
             // that is not monotone in the alpha cannot leave a failing gap above the floor.

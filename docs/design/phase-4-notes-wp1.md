@@ -43,7 +43,7 @@ Every theme picks `window-backdrop` = `none | acrylic | mica | mica-alt` (the ex
 | `none` (Off) | **(a)** `bg` is composed at alpha 1 (same rgb), always, whatever `glass.legibility.mode` says. The theme's own value is untouched; only the render form changes | none: the page is opaque |
 | `acrylic` | **(b)** the page floor: the lowest `bg` alpha from which every required page pair (the `T` pairs and the `U` pairs on the page of `contrast::check`) passes, over the worst-case backdrop. `enforce` raises `bg` to it, `warn` only reports it (`Resolved.page`), like the glass floor. A floor that cannot be reached (a pair that fails even on an opaque page) gives alpha 255 and `reachable: false` | one worst case: **white** behind a dark window (`ACRYLIC_WORST_DARK`), **black** behind a light one (`ACRYLIC_WORST_LIGHT`) |
 | `mica` | no floor | `MICA_DARK` / `MICA_LIGHT`: `#202020` `#1c1c1c` `#2c2c2c` / `#f3f3f3` `#e5e5e5` `#fbfbfb` |
-| `mica-alt` | no floor | `MICA_ALT_DARK` / `MICA_ALT_LIGHT`: the Mica set with Mica Alt's own base as the darkest bound (`#0a0a0a` / `#dadada`, WinUI values from memory) [U] |
+| `mica-alt` | no floor (WP1: **WP1c adds one, like Acrylic's**) | `MICA_ALT_DARK` / `MICA_ALT_LIGHT`: the Mica set with Mica Alt's own base as the darkest bound (`#0a0a0a` / `#dadada`, WinUI values from memory) [U] (WP1: **WP1c verified the two bases and changed the bounds**) |
 
 **The Acrylic backdrop I chose, and why.** White (dark themes) and black (light themes): a blur never makes the desktop brighter than its brightest pixel, the same worst case as `glass.legibility.backdrop`. I did not use DWM's acrylic luminosity layer as a tighter bound: how the system backdrop (`DWMSBT_TRANSIENTWINDOW`) mixes tint and luminosity is not something I can check without a machine, so a tighter bound would be a guess [U]. The two constants are one line each in `contrast.rs`, and the floor recomputes from them.
 
@@ -60,7 +60,7 @@ Tests (all in `tests.rs`): `builtins_meet_contrast_floors_for_every_material` (C
 
 Findings to hand over:
 
-- **Mica Alt, Light:** with the guessed Mica Alt base `#dadada`, T12 and T19 fail (4.32:1) at the built-in Light's own `bg` alpha. Mica Alt is not one of the three materials of C3, so nothing asserts it and no floor applies to it. If the owner wants Mica Alt covered, it is one more arm in `page_floor` (a floor over `MICA_ALT_*`), but the references are [U].
+- **Mica Alt, Light:** with the guessed Mica Alt base `#dadada`, T12 and T19 fail (4.32:1) at the built-in Light's own `bg` alpha. Mica Alt is not one of the three materials of C3, so nothing asserts it and no floor applies to it. If the owner wants Mica Alt covered, it is one more arm in `page_floor` (a floor over `MICA_ALT_*`), but the references are [U]. **(Done in WP1c, below.)**
 - **`nuk-shell`'s `Chrome` falls back to no backdrop when `Platform::transparent_ok()` is false** (`chrome/mod.rs:210`), a case the resolver does not see: a `bg` with alpha < 1 would sit on an undefined window. Not touched (not my files); `Resolved` could take that flag as another system override.
 - The editor contract: `TokenRow.options` for `kit.window-backdrop` has the ids `none`, `acrylic`, `mica`, `mica-alt`, to be shown in that order ("Off · Acrylic · Mica · Mica Alt"); the stub documents it. The editor's Check tab reads `contrast::check` (judged for the draft's own material) and the floors from `Resolved.legibility` and `Resolved.page`. Items (c) (preview switches the backdrop) and (d) (the editor's Segmented) are WP3's and WP4's; nothing in the contracts blocks them. `contrast::check` is cheap for Mica and `none`; for Acrylic it recomputes the floor (about 0.016 ms release, 0.17 ms debug per call, measured).
 
@@ -186,7 +186,7 @@ Advisory (A1–A4): line 1.21 / 1.20 and 1.26 / 1.25; track 1.41 and 1.32; thumb
 
 ## Deviations from the spec (and notes)
 
-1. **`clear` is exempt from the floor.** §4.6 step 1 lists `regular`, `thick`, `clear`, and also says the built-ins are not changed. Both cannot hold: the built-in `clear` tints are α 31 (dark) and 36 (light), so a floor on them would raise both to about 195 / 202. liquid-glass §4.1 says `clear` (the lens material) needs its own dim pill, and no widget reads `glass.clear` (`Material.clear` draws as `regular` in Phase 3). So `Resolved.legibility` has two entries, `regular` then `thick`; test C2 asserts `clear` is unchanged. If the owner wants `clear` floored, it is one more entry in `resolve_with`; the built-in `clear` tints would then change.
+1. **`clear` is exempt from the floor. (Superseded by WP1c, below: the owner answered that `clear` gets the floor; `Resolved.legibility` now has three entries and the built-in `clear` tints are 186 / 196. What follows is the WP1 text.)** §4.6 step 1 lists `regular`, `thick`, `clear`, and also says the built-ins are not changed. Both cannot hold: the built-in `clear` tints are α 31 (dark) and 36 (light), so a floor on them would raise both to about 195 / 202. liquid-glass §4.1 says `clear` (the lens material) needs its own dim pill, and no widget reads `glass.clear` (`Material.clear` draws as `regular` in Phase 3). So `Resolved.legibility` has two entries, `regular` then `thick`; test C2 asserts `clear` is unchanged. If the owner wants `clear` floored, it is one more entry in `resolve_with`; the built-in `clear` tints would then change.
 2. **`LevelLegibility.tint_alpha` is the theme's own alpha** (before the floor), `floor_alpha` the floor, `raised` = enforce and below the floor. The resolved tint is in `Resolved.slint`. The report is computed whatever the quality step is.
 3. **`contrast::check` uses the theme's own glass tints**, not the floored ones, so the Check tab can say "tint 0.70 is raised to 0.77" from `Resolved.legibility` and show G1–G4 for what the theme asks. For the built-ins they are equal. The page, on the other hand, is judged with `bg` as the page floor leaves it (opaque for `none`, raised for `acrylic` under `enforce`), so the readout matches what is drawn.
 4. **`mod.rs`: `pub mod contrast;`** (the spec text says `mod contrast; pub use contrast::…`): the module has to be public for the `nuk::theme::contrast::{check, ratio, …}` path of §8.1. `PairKind`, `PairResult` and `LevelLegibility` are also re-exported from `nuk::theme`.
@@ -334,3 +334,88 @@ Changed: `crates/nuk/ui/{tokens,meter,menu,drawer,root}.slint`, `crates/nuk/them
 New: `crates/nuk/ui/fonts/{JetBrainsMonoNerdFont-Regular.ttf,JetBrainsMonoNerdFont-Bold.ttf,OFL.txt,README.md}`, `NOTICE.md`.
 
 For the orchestrator: `phase-3-widgets.md` (line 32) still says the kit embeds no font (§14 of the Phase 4 spec records the override; the older spec was not edited). WP2, WP3 and WP4 pictures should be taken with this font; the `ColorField` and the theme editor are not built yet, so nothing of theirs was checked here.
+
+---
+
+# WP1c: `clear` floor, Mica Alt page floor, ToggleRow overlap, tooltip after a page change
+
+Status: built December 3, 2026, on `7305bb2` (uncommitted). Owner answers in `phase-4-themes-editor.md` §14 ("after WP1"): Acrylic keeps its enforced floor (unchanged); `clear` gets the legibility floor; Mica Alt gets a page floor like Acrylic's, asserted by C3.
+
+## 1. The `clear` floor
+
+- `resolve_with` floors `clear` like `regular` and `thick` (same three foregrounds: `text-on-glass` 4.5, `dim-on-glass` 4.5, `focus` 3.0, over `glass.legibility.backdrop`). `Resolved.legibility` has **three** entries: `regular`, `thick`, `clear` (WP1 deviation 1 is superseded).
+- The floor depends on the tint's rgb, so `clear` has its own minimum (its tints are `#0a0d12` in Dark and white in Light, not the `regular` colours). Measured with `cargo test -p nuk -- --ignored print_glass_floors --nocapture` (new helper):
+
+| Theme | `clear` tint before | Floor | **`clear` tint now** |
+|---|---|---|---|
+| Liquid Dark | `#0a0d121f` (α 31) | 186 (0.729) | **`#0a0d12ba`** (α 186) |
+| Liquid Light | `#ffffff24` (α 36) | 196 (0.769) | **`#ffffffc4`** (α 196) |
+
+  Both files hold the floor value exactly, so `enforce` does not move them at runtime (`raised: false`). `regular` and `thick` are unchanged (dark 199 / 217, light 204 / 224; floors 195 / 202).
+- `tokens.slint` regenerated with `write_tokens_slint_default` (only the dark `clear` tint line changed); C4 and P1 pass.
+- Look: `Material.clear` still draws as `regular` in Phase 3, so no widget changes. The lens tint is now nearly as dense as `regular`; a later lens backend that wants a thinner `clear` has to use `glass.legibility.mode: warn` or its own dim pill, as liquid-glass §4.1 says for text.
+- C2 (`the_legibility_floor_raises_or_reports`): a hazy `clear` tint (`#0a0d1220`) is raised to 186 under `enforce` (rgb unchanged, `reduced` still lifts it to 235), only reported under `warn`; the built-ins resolve `regular` / `thick` / `clear` to `c7 d9 ba` and `cc e0 c4` with `raised: false`; the report lists the three levels in order; the floors are 195 / 186 and 202 / 196.
+
+## 2. Mica Alt page floor
+
+**References.**
+
+| | Dark | Light | Source |
+|---|---|---|---|
+| Typical (what an inactive window shows) | `#0a0a0a` | `#dadada` | **Verified.** WinUI `SolidBackgroundFillColorBaseAlt`: `Common_themeresources_any.xaml` in microsoft/microsoft-ui-xaml (`controls/dev/CommonStyles/`), Dark `#0A0A0A`, Light `#DADADA` (the Base values there are `#202020` / `#F3F3F3`, the ones `MICA_*` already use). learn.microsoft.com "Mica material" (`hub/apps/design/style/mica.md`) says Mica Alt falls back to `SolidBackgroundFillColorBaseAlt` when the window is inactive, transparency is off, Battery Saver is on, or on low-end hardware |
+| The bound that sets the floor | lightest `#2c2c2c` | darkest `#cccccc` | **[U], chosen.** Microsoft publishes no tint / luminosity values for the active Mica Alt (`MicaController` is closed source; the docs only say "stronger tinting of the user's desktop background colour"). Dark: Mica's own lightest bound (Mica Alt is the darker variant, so this is conservative). Light: the base less 14, the margin Mica's set has below its typical (`#f3` to `#e5`) |
+| The easy end | darkest `#060606` | lightest `#fbfbfb` | [U]: the base less Mica's −4 margin; Mica's lightest |
+
+`MICA_ALT_DARK = [#0a, #06, #2c]`, `MICA_ALT_LIGHT = [#da, #cc, #fb]` (typical, darkest, lightest; WP1 had `[#20, #0a, #2c]` and `[#f3, #da, #fb]`: the typical entry is now the verified fill, so the "typical" column of the readout is what an inactive window really shows). They are two lines in `contrast.rs`; the floor recomputes from them.
+
+**Rule.** `page_floor` handles `mica-alt` in the same arm as `acrylic`: the lowest `bg` alpha from which every required page pair passes over every reference colour of the material (and at every higher alpha); `enforce` raises `bg` to it, `warn` only reports it (`Resolved.page`); an unreachable floor gives 255 and `reachable: false`. `Mica` has no floor. Glass `off` has no backdrop, so it stays `none` (opaque) as before.
+
+**Result** (`print_page_floors`):
+
+| Theme | Own `bg` | Mica Alt floor | `bg` drawn under Mica Alt | Tightest pair there (typical / worst) |
+|---|---|---|---|---|
+| Liquid Dark | `#090b0e80` (0.50) | α 121 (0.475) | **`#090b0e80`** (unchanged: the theme is above its floor) | T19 5.46 / 4.57 |
+| Liquid Light | `#f6f8fb66` (0.40) | α 183 (0.718) | **`#f6f8fbb7`** (α 183, raised) | T12 4.69 / 4.52 |
+
+Acrylic is unchanged: 237 (`#090b0eed`) and 243 (`#f6f8fbf3`). In WP1 the Light theme under the guessed Mica Alt failed T12 and T19 (4.32) at its own alpha; now it is raised to 183 and passes.
+
+**Tests.** `builtins_meet_contrast_floors_for_every_material` (C3) now loops `MATERIALS`: `none`, `acrylic`, `mica`, `mica-alt`, both themes, every required pair passes (the Mica run still matches the §4.4 table). New `the_mica_alt_page_floor_is_the_lowest_passing_alpha` (121 / 183 pass, one less fails; the verified typical fills; resolver `enforce` gives `#f6f8fbb7`, `warn` reports and keeps `0x66`; dark is not raised; glass `off` makes the page opaque). `backdrop_none_makes_the_page_opaque` follows (Mica Alt's dark floor is 121, not 0). Doc comments of `contrast.rs` / `resolve.rs` updated.
+
+## 3. ToggleRow overlap (a widget bug)
+
+Cause: `ToggleRow` had `min-height: Theme.t.size.row` (32 px) and `preferred-height: lay.preferred-height` (55 px with the Phase 4 font). A layout that is squeezed (the page's `Flickable` in a window shorter than the page) takes a row down to its `min-height`, and the hint line then runs into the next row. Reproduced first, in a probe: with a 120 px window the rows were 32 px high and needed 55 (`FAIL TR3 … a 32 of 55, b 32 of 55`).
+
+Fix in `crates/nuk/ui/switch.slint`: `min-height: max(Theme.t.size.row, lay.min-height)`, so a row is never smaller than its content. The page (`w-toggle-row.slint`) was not at fault and is unchanged. Probe `ToggleRowSqueezeProbe` (`tests/ui/p-switch.slint`, a `Flickable` of three rows in a 120 px window) and check **TR3** (`tests/tests/checks/switch.rs`): each row's height is at least its preferred height and the rows do not overlap. PASS after the fix.
+
+## 4. Tooltip stays up after a page change
+
+Cause: Slint runs no code when an element is destroyed (no destructor, `changed` does not fire), so the `TooltipSource` of a Button that an `if` removes never told `KitTooltip` to hide; the layer kept `open == true`.
+
+Fix (`crates/nuk/ui/tooltip.slint`; `root.slint` needed no change): a heartbeat.
+- `KitTooltip` gets `beat`, `seen`, `missed` and `ping(owner)`; `present` bumps `beat` and clears `missed`.
+- `TooltipSource` has a 100 ms `Timer` that runs only while it is presented and live and pings.
+- `TooltipLayer` has a 300 ms `Timer` that runs only while the bubble is up: if `beat` moved since the last check it records it; after two checks without a ping it calls `hide-all()`. So a bubble whose control was destroyed goes within 600 to 900 ms.
+- A stable control keeps its bubble for as long as it likes (checked for 30 s and 10 s of stepped mock time). The two timers cost nothing when no bubble is up.
+- Limit: an anchor that is only hidden in place (an ancestor with `visible: false`) still pings; it is handled by its own `hovered` / `focus-visible` going false, as before. Only destruction is new.
+
+Probe: `TooltipProbe` got `gone-present` and a `Vanish` Button inside `if root.gone-present`. Check **TT9** (`tests/tests/checks/tooltip.rs`): hover, bubble up and stays 30 s, `gone-present = false`, bubble hidden within 900 ms and stays hidden, and the next control's tooltip still shows and stays. It steps mock time in 50 ms steps (one `advance` fires each timer once). Verified it can fail: with the layer timer disabled TT9 fails ("the bubble stayed after its control was destroyed"). TT1 to TT8 unchanged and passing.
+
+The `button tooltip` step of `shots-p4-themes.ps1` still runs last; it need not any more, and was not changed.
+
+## 5. Checks (WP1c, tree with WP2 and WP3 work in it)
+
+| Check | Result |
+|---|---|
+| `RUSTFLAGS=-D warnings cargo build --workspace --all-targets` | clean |
+| `cargo clippy --workspace --all-targets -- -D warnings`, and `-p nuk --features theme-edit` | clean (it failed for some minutes on WP3's unfinished files, never on WP1c's) |
+| `cargo test --workspace` | all ok (`nuk` lib: 165 passed, 5 ignored) |
+| `cargo test -p nuk --features theme-edit` | 149 passed |
+| `cargo test -p nuk-tests --test slint` | no `FAIL` line; 135 ids run (TR3 and TT9 new; TE1 is still WP4's SKIP) |
+| C2, C3 (incl. `mica-alt`), C4, P1 | green |
+| `shots-p4-themes.ps1` via `run-watched.ps1` | **0 check(s) failed** (122 pictures, F20 page pixel, lite hairline) |
+
+Watcher exit 2: the foreground changed twice between the owner's other apps (another app, another app, another app). The gallery's `quiet-shown` lines have `fg_pid_before == fg_pid_after` (26508), no gallery hwnd was ever foreground, no cursor-clip change. Noted, not stopped.
+
+## 6. File list
+
+Changed: `crates/nuk/src/theme/{contrast,resolve,tests}.rs`, `crates/nuk/themes/{liquid-dark,liquid-light}.json`, `crates/nuk/ui/{tokens,switch,tooltip}.slint`, `tests/ui/{p-switch,p-tooltip,probe}.slint`, `tests/tests/checks/{switch,tooltip}.rs`; this file. New helper test `print_glass_floors` (ignored).

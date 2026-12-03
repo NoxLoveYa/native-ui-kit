@@ -17,6 +17,8 @@ export component TooltipProbe inherits Window {
     out property <bool> slider-shown: sl.tooltip-shown;
     out property <bool> plain-focus: plain.has-focus;
     in-out property <int> btn-clicks;
+    // TT9: the control behind the bubble is removed (an `if`, as a page change does).
+    in-out property <bool> gone-present: true;
     public function focus-button() { btn.focus(); }
     public function focus-plain() { plain.focus(); }
     public function show-button-tooltip() { btn.show-tooltip(); }
@@ -35,6 +37,7 @@ export component TooltipProbe inherits Window {
             maximum: 12;
             tooltip: "Input gain in decibels";
         }
+        if root.gone-present: Button { x: 260px; y: 150px; width: 70px; text: "Vanish"; tooltip: "Goes with the control"; }
         Button {
             x: 340px;
             y: 196px;

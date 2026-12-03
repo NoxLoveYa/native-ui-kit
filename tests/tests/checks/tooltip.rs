@@ -16,6 +16,7 @@ pub fn checks() -> Vec<Entry> {
         ("TT6", "Switch and Slider show theirs; an empty tooltip shows nothing; the description stays", tt6_others),
         ("TT7", "the bubble goes under the control, flips above near the bottom and stays inside the window", tt7_placement),
         ("TT8", "Select: the reason of a disabled option shows after the delay and goes with the pointer", tt8_select_reason),
+        ("TT9", "the bubble goes when its control is destroyed, and stays while the control is there", tt9_anchor_destroyed),
     ]
 }
 
@@ -204,6 +205,39 @@ fn tt7_placement() -> Check {
     ensure(b.y + bs.height < p.y, || format!("expected above the button (top {}): text {b:?} {bs:?}", p.y))?;
     ensure(b.x >= 8.0 && b.x + bs.width <= WINDOW.0 - 8.0 + 0.01 && b.y >= 8.0, || format!("outside the window: {b:?} {bs:?}"))?;
     ensure(bs.width <= 280.0 && bs.height > 0.0, || format!("the long text is wider than the bubble allows: {bs:?}"))
+}
+
+/// TT9: the control behind the bubble is destroyed (an `if`, as a page change does): the layer hides the bubble by itself.
+/// A control that stays keeps its bubble for as long as it likes. (The gallery's Button page left "Rescan audio devices" up
+/// after a page change.)
+fn tt9_anchor_destroyed() -> Check {
+    let ui = probe()?;
+    move_to(&ui, centre_of(&ui, "Vanish")?);
+    advance(500);
+    ensure(ui.get_open() && ui.get_text() == "Goes with the control", || format!("not shown: open {} text {:?}", ui.get_open(), ui.get_text()))?;
+    // in steps: one `advance` fires each timer once, and the heartbeat is two timers talking
+    steps(30_000);
+    ensure(ui.get_open(), || "the bubble went while its control was still there".into())?;
+    ui.set_gone_present(false);
+    settle();
+    // nothing tells the layer, so it notices when the pings stop: two checks of 300 ms, 900 ms at most
+    steps(900);
+    ensure(!ui.get_open(), || "the bubble stayed after its control was destroyed".into())?;
+    steps(5000);
+    ensure(!ui.get_open(), || "the bubble came back".into())?;
+    // and the next control's tooltip still works
+    move_to(&ui, centre_of(&ui, "Rescan")?);
+    advance(500);
+    ensure(ui.get_open() && ui.get_text() == "Rescan audio devices", || "no tooltip on the next control".into())?;
+    steps(10_000);
+    ensure(ui.get_open(), || "the next control's bubble went by itself".into())
+}
+
+/// Mock time forward by `ms` in 50 ms steps.
+fn steps(ms: u64) {
+    for _ in 0..ms / 50 {
+        advance(50);
+    }
 }
 
 /// TT8: a disabled option's reason shows in the list after 500 ms of the pointer on it; gone with the pointer, and by a

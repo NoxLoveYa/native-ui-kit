@@ -1083,22 +1083,50 @@ fn the_legibility_floor_raises_or_reports() {
     assert_eq!((r.legibility[0].raised, r.legibility[0].floor_alpha, r.legibility[0].tint_alpha), (false, 195, 0x80));
     assert_eq!(alpha(r.slint.glass.regular.tint), 0x80);
 
-    // The built-ins are not changed.
-    for (id, regular, thick) in [("liquid-dark", 0xc7, 0xd9), ("liquid-light", 0xcc, 0xe0)] {
+    // `clear` has the floor too (WP1c): a hazy `clear` tint is raised, and the report lists it third.
+    let s = store();
+    let kit = r##"{ "glass": { "levels": { "clear": { "tint": "#0a0d1220" } } } }"##;
+    let id = s.add_theme_json("hazy-clear", &theme("Hazy clear", None, kit));
+    s.select(&id).unwrap();
+    let r = s.resolved();
+    let clear = &r.legibility[2];
+    assert_eq!((clear.level, clear.tint_alpha, clear.raised, clear.reachable, clear.floor_alpha), ("clear", 0x20, true, true, 186));
+    assert_eq!(alpha(r.slint.glass.clear.tint), 186);
+    assert_eq!(r.slint.glass.clear.tint.red(), 0x0a, "only the alpha moves");
+    assert!(!r.legibility[0].raised && !r.legibility[1].raised);
+    s.set_glass_quality(GlassQuality::Reduced);
+    assert_eq!(alpha(s.resolved().slint.glass.clear.tint), 235, "the floor comes before the ladder here too");
+    // warn reports it and leaves the tint
+    let s = store();
+    let kit = r##"{ "glass": { "legibility": { "mode": "warn" }, "levels": { "clear": { "tint": "#0a0d1220" } } } }"##;
+    let id = s.add_theme_json("hazy-clear-warn", &theme("Hazy clear warn", None, kit));
+    s.select(&id).unwrap();
+    let r = s.resolved();
+    assert_eq!((r.legibility[2].raised, r.legibility[2].floor_alpha, r.legibility[2].tint_alpha), (false, 186, 0x20));
+    assert_eq!(alpha(r.slint.glass.clear.tint), 0x20);
+
+    // The built-ins are not changed, `clear` included: they meet the floor as shipped (WP1c raised their `clear` tints).
+    for (id, regular, thick, clear) in [("liquid-dark", 0xc7, 0xd9, 0xba), ("liquid-light", 0xcc, 0xe0, 0xc4)] {
         let s = store();
         s.select(&ThemeId::builtin(id)).unwrap();
         let r = s.resolved();
-        assert_eq!((alpha(r.slint.glass.regular.tint), alpha(r.slint.glass.thick.tint)), (regular, thick), "{id}");
-        assert_eq!(r.legibility.len(), 2);
+        assert_eq!(
+            (alpha(r.slint.glass.regular.tint), alpha(r.slint.glass.thick.tint), alpha(r.slint.glass.clear.tint)),
+            (regular, thick, clear),
+            "{id}"
+        );
+        assert_eq!(s.kit().glass.levels.clear.tint.a, clear, "{id}: the file holds the floored value");
+        assert_eq!(r.legibility.iter().map(|l| l.level).collect::<Vec<_>>(), ["regular", "thick", "clear"]);
         assert!(r.legibility.iter().all(|l| !l.raised && l.reachable && l.floor_alpha <= l.tint_alpha), "{id}: {:?}", r.legibility);
-        let k = s.kit();
-        assert_eq!(alpha(r.slint.glass.clear.tint), k.glass.levels.clear.tint.a, "{id}: clear is exempt");
     }
-    // The floors of the built-ins (liquid-glass §4.1): regular dark 195, regular light 202.
-    for (id, floor) in [("liquid-dark", 195), ("liquid-light", 202)] {
+    // The floors of the built-ins (liquid-glass §4.1): regular dark 195, regular light 202; clear has another tint colour
+    // (dark `#0a0d12`, light white), hence its own 186 / 196, which the shipped tints (186 / 196) equal.
+    for (id, floor, clear) in [("liquid-dark", 195, 186), ("liquid-light", 202, 196)] {
         let s = store();
         s.select(&ThemeId::builtin(id)).unwrap();
-        assert_eq!(s.resolved().legibility[0].floor_alpha, floor, "{id}");
+        let r = s.resolved();
+        assert_eq!(r.legibility[0].floor_alpha, floor, "{id}");
+        assert_eq!(r.legibility[2].floor_alpha, clear, "{id}: clear");
     }
 }
 
@@ -1194,6 +1222,20 @@ fn print_page_floors() {
     }
 }
 
+/// Prints the glass floor of every floored level of both built-ins (with the built-in tints as they are in the files).
+/// Run: `cargo test -p nuk -- --ignored print_glass_floors --nocapture`.
+#[test]
+#[ignore = "helper: prints the glass floors"]
+fn print_glass_floors() {
+    for id in ["liquid-dark", "liquid-light"] {
+        let s = store();
+        s.select(&ThemeId::builtin(id)).unwrap();
+        for l in &s.resolved().legibility {
+            println!("{id:<13} {:<8} tint {:#04x} floor {} ({:.3}) raised {} reachable {}", l.level, l.tint_alpha, l.floor_alpha, f64::from(l.floor_alpha) / 255.0, l.raised, l.reachable);
+        }
+    }
+}
+
 /// Times the legibility floor (nine `min_alpha` scans) and a whole `resolve` (floor included) of the dark theme.
 /// Run: `cargo test -p nuk --release -- --ignored print_floor_timing --nocapture`.
 #[test]
@@ -1229,14 +1271,14 @@ fn print_floor_timing() {
     }
 }
 
-/// C3, extended (owner request 2026-12-03): the page pairs hold for each of the three window materials: `none` (an opaque
-/// page), `acrylic` (the page floor over the worst-case backdrop) and `mica` (the reference colours). Mica Alt is judged by
-/// `check` too but is not asserted: its reference colours are [U].
+/// C3, extended (owner request 2026-12-03, and WP1c): the page pairs hold for each of the four window materials: `none` (an
+/// opaque page), `acrylic` (the page floor over the worst-case backdrop), `mica` (the reference colours) and `mica-alt` (the
+/// page floor over its reference colours).
 #[test]
 fn builtins_meet_contrast_floors_for_every_material() {
     let mut problems = Vec::new();
     for (id, mode) in [("liquid-dark", Mode::Dark), ("liquid-light", Mode::Light)] {
-        for (m, name) in [(WindowBackdrop::None, "none"), (WindowBackdrop::Acrylic, "acrylic"), (WindowBackdrop::Mica, "mica")] {
+        for (m, name) in MATERIALS {
             let pairs = contrast::check(&with_material(id, m), mode);
             assert_eq!(pairs.len(), CONTRAST_TABLE.len());
             for p in pairs.iter().filter(|p| !p.pass) {
@@ -1274,6 +1316,54 @@ fn the_acrylic_page_floor_is_the_lowest_passing_alpha() {
     }
 }
 
+/// The page floor of Mica Alt (WP1c): the lowest `bg` alpha from which every required page pair passes over the Mica Alt
+/// reference colours, enforced like Acrylic's. Dark's floor (121) is under the theme's own alpha (0x80), so the built-in
+/// is not raised; Light's (183) is above its 0x66, so it is.
+#[test]
+fn the_mica_alt_page_floor_is_the_lowest_passing_alpha() {
+    for (id, mode, floor, raised) in [("liquid-dark", Mode::Dark, 121u8, false), ("liquid-light", Mode::Light, 183, true)] {
+        let mut k = with_material(id, WindowBackdrop::MicaAlt);
+        let own = k.bg.a;
+        let f = contrast::page_floor(&k, mode, WindowBackdrop::MicaAlt);
+        assert_eq!((f.floor_alpha, f.reachable, f.raised, f.material, f.bg_alpha), (floor, true, raised, WindowBackdrop::MicaAlt, own), "{id}");
+        assert_eq!(f.alpha(), if raised { floor } else { own });
+        assert!(contrast::check(&k, mode).iter().all(|p| p.pass), "{id}: at the floor everything passes");
+        // judged at a fixed alpha (warn does not raise): the floor passes, one less fails
+        k.glass.legibility.mode = LegibilityMode::Warn;
+        k.bg.a = floor;
+        assert!(contrast::check(&k, mode).iter().all(|p| p.pass), "{id}: alpha {floor}");
+        k.bg.a = floor - 1;
+        let failing: Vec<&str> = contrast::check(&k, mode).iter().filter(|p| !p.pass).map(|p| p.id).collect();
+        assert!(!failing.is_empty(), "{id}: alpha {} should fail", floor - 1);
+    }
+    // the reference colours: the verified fallback fill first (WinUI `SolidBackgroundFillColorBaseAlt`), the bounds after it
+    assert_eq!(contrast::MICA_ALT_DARK[0], opaque(0x0a, 0x0a, 0x0a));
+    assert_eq!(contrast::MICA_ALT_LIGHT[0], opaque(0xda, 0xda, 0xda));
+    // enforce raises through the resolver, warn only reports
+    let s = store();
+    let id = s.add_theme_json("alt-light", &material_theme("Alt light", "light", r#"{ "window-backdrop": "mica-alt" }"#));
+    s.select(&id).unwrap();
+    let r = s.resolved();
+    assert_eq!(r.backdrop, WindowBackdrop::MicaAlt);
+    assert_eq!(r.slint.bg, rgba("#f6f8fbb7").to_slint(), "enforce raises bg to the floor");
+    assert_eq!((r.page.bg_alpha, r.page.floor_alpha, r.page.raised, r.page.reachable), (0x66, 183, true, true));
+    let id = s.add_theme_json(
+        "alt-light-warn",
+        &material_theme("Alt light warn", "light", r#"{ "window-backdrop": "mica-alt", "glass": { "legibility": { "mode": "warn" } } }"#),
+    );
+    s.select(&id).unwrap();
+    let r = s.resolved();
+    assert_eq!((alpha(r.slint.bg), r.page.floor_alpha, r.page.raised), (0x66, 183, false));
+    assert!(contrast::check(&s.kit(), Mode::Light).iter().any(|p| !p.pass), "the readout shows the failing pairs under warn");
+    // a dark theme above its floor is left alone; glass `off` makes the page opaque, not Mica Alt
+    let id = s.add_theme_json("alt-dark", &material_theme("Alt dark", "dark", r#"{ "window-backdrop": "mica-alt" }"#));
+    s.select(&id).unwrap();
+    assert_eq!((alpha(s.resolved().slint.bg), s.resolved().page.raised), (0x80, false));
+    s.set_glass_quality(GlassQuality::Off);
+    let r = s.resolved();
+    assert_eq!((r.backdrop, r.page.material, alpha(r.slint.bg)), (WindowBackdrop::None, WindowBackdrop::None, 255));
+}
+
 /// A user theme of `mode` (extending that mode's built-in) with the `kit` text.
 fn material_theme(name: &str, mode: &str, kit: &str) -> String {
     format!(r#"{{ "name": "{name}", "mode": "{mode}", "kit": {kit} }}"#)
@@ -1304,12 +1394,13 @@ fn backdrop_none_makes_the_page_opaque() {
     s.select(&opaque_bg).unwrap();
     assert!(!s.resolved().page.raised);
 
-    // the other materials keep the theme's own alpha (no floor for Mica; Acrylic has its own test)
-    for m in ["mica", "mica-alt"] {
+    // the other materials keep the theme's own alpha when it is above their floor (none for Mica; Acrylic and Mica Alt have
+    // their own tests; Mica Alt's dark floor is 121, under the theme's 0x80)
+    for (m, floor) in [("mica", 0), ("mica-alt", 121)] {
         let id = s.add_theme_json(m, &material_theme(m, "dark", &format!(r#"{{ "window-backdrop": "{m}" }}"#)));
         s.select(&id).unwrap();
         let r = s.resolved();
-        assert_eq!((alpha(r.slint.bg), r.page.raised, r.page.floor_alpha), (0x80, false, 0), "{m}");
+        assert_eq!((alpha(r.slint.bg), r.page.raised, r.page.floor_alpha), (0x80, false, floor), "{m}");
     }
 
     // no backdrop is also what the glass `off` means (transparency off, or a ceiling of off): the page is opaque then too

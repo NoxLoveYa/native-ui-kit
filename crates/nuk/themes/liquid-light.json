@@ -34,7 +34,7 @@
         "regular": { "blur": 8,  "tint": "#f6f8fbcc", "sheen": 0.06 },
         "thick":   { "blur": 12, "tint": "#f6f8fbe0", "sheen": 0.05, "specular": { "intensity": 0.56 } },
         "lite":    { "blur": 0,  "tint": "#ffffff59", "sheen": 0.05, "specular": { "intensity": 0.24 }, "rim": { "outer": "#0000001f" } },
-        "clear":   { "blur": 1,  "tint": "#ffffff24", "sheen": 0.08, "specular": { "intensity": 0.8 } },
+        "clear":   { "blur": 1,  "tint": "#ffffffc4", "sheen": 0.08, "specular": { "intensity": 0.8 } },
         "solid":   { "blur": 0,  "tint": "#f6f8fbff", "sheen": 0.0,  "specular": { "intensity": 0 } }
       }
     }

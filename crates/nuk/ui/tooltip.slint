@@ -33,13 +33,26 @@ export global KitTooltip {
     in-out property <int> last-owner: 0;
     // Open popups (Popover, Select, Menu, Dialog): they draw above the layer, so it stays hidden.
     in-out property <int> popups: 0;
+    // Heartbeat. A control that goes away (a page change destroys it) cannot say so: Slint has no destructor hook and
+    // `changed` does not run. So the source that shows the bubble pings while it exists (`beat`), and the layer hides a
+    // bubble that has gone silent for two of its checks (`seen`, `missed`).
+    in-out property <int> beat;
+    in-out property <int> seen;
+    in-out property <int> missed;
 
     // A source asks for an id once.
     public function claim() -> int {
         root.last-owner += 1;
         return root.last-owner;
     }
+    public function ping(owner: int) {
+        if (root.owner == owner) {
+            root.beat += 1;
+        }
+    }
     public function present(owner: int, text: string, x: length, y: length, w: length, h: length) {
+        root.beat += 1;
+        root.missed = 0;
         root.owner = owner;
         root.text = text;
         root.anchor-x = x;
@@ -136,6 +149,25 @@ export component TooltipLayer inherits Rectangle {
         x: TooltipMath.place-x(KitTooltip.anchor-x, KitTooltip.anchor-w, self.width, root.window-width);
         y: TooltipMath.place-y(KitTooltip.anchor-y, KitTooltip.anchor-h, self.height, root.window-height);
     }
+
+    // The source of the bubble pings every 100 ms while it exists; no ping in two checks (600 to 900 ms) means the control
+    // is gone (destroyed by an `if`, a page change), so the bubble goes too. Runs only while a bubble is up.
+    Timer {
+        interval: 300ms;
+        running: root.up;
+        triggered => {
+            if (KitTooltip.beat != KitTooltip.seen) {
+                KitTooltip.seen = KitTooltip.beat;
+                KitTooltip.missed = 0;
+            } else {
+                KitTooltip.missed += 1;
+                if (KitTooltip.missed >= 2) {
+                    KitTooltip.missed = 0;
+                    KitTooltip.hide-all();
+                }
+            }
+        }
+    }
 }
 
 // Put one inside a control: it fills the control, draws nothing, and decides when the tooltip shows. The control passes
@@ -143,7 +175,8 @@ export component TooltipLayer inherits Rectangle {
 //
 //   - shown `delay` after the pointer rests on the control (`hovered`), or after the keyboard focus lands on it
 //     (`focus-visible`: the ring is drawn only for the keyboard, so a click does not show one);
-//   - gone when the pointer leaves, when the control is pressed, on Escape (KitRoot) and when the focus leaves;
+//   - gone when the pointer leaves, when the control is pressed, on Escape (KitRoot), when the focus leaves and when the
+//     control is destroyed (the heartbeat of `KitTooltip`: the layer hides a bubble whose source stopped pinging);
 //   - after a press or Escape it stays hidden until the pointer has left and come back, or the focus has moved on.
 export component TooltipSource inherits Rectangle {
     in property <string> text;
@@ -216,6 +249,14 @@ export component TooltipSource inherits Rectangle {
         }
     }
 
+    // The heartbeat of KitTooltip: while the bubble is up for this source, say it is still here.
+    Timer {
+        interval: 100ms;
+        running: root.presented && root.live;
+        triggered => {
+            KitTooltip.ping(root.mine);
+        }
+    }
     Timer {
         interval: root.delay;
         running: root.want && !root.presented && !root.suppressed && !root.pressed;
