@@ -15,6 +15,8 @@ pub mod theme;
 #[doc(hidden)]
 pub mod __private {
     pub use serde;
+    /// So `glue!` needs no `slint` in the app's own scope.
+    pub use slint;
     pub use serde_json::Value;
     pub use std::string::String;
     pub use std::vec::Vec;
@@ -70,9 +72,12 @@ pub mod __private {
 /// ```
 ///
 /// One call per window type. The macro has no field list, so a token added in Rust and Slint needs no change.
+/// The window type, and the app's global and struct, may be paths (`ui::AppWindow`, `ui::AppTheme: ui::AppTokens`);
+/// `Theme` and `KitTokens` are looked up where the macro is called. `slint` is reached through `nuk`, so the
+/// calling crate may name its own `slint` dependency anything.
 #[macro_export]
 macro_rules! glue {
-    ($ui:ident) => {
+    ($ui:path) => {
         impl $crate::theme::ThemeTarget for $ui {
             fn apply(
                 &self,
@@ -80,7 +85,7 @@ macro_rules! glue {
                 _app: &$crate::__private::Value,
             ) -> ::core::result::Result<(), $crate::theme::ApplyError> {
                 let t: KitTokens = $crate::__private::from_value(kit)?;
-                <$ui as ::slint::ComponentHandle>::global::<Theme>(self).set_t(t);
+                <$ui as $crate::__private::slint::ComponentHandle>::global::<Theme>(self).set_t(t);
                 ::core::result::Result::Ok(())
             }
             fn check_app(
@@ -91,7 +96,7 @@ macro_rules! glue {
             }
         }
     };
-    ($ui:ident, app = $global:ident : $tokens:ident) => {
+    ($ui:path, app = $global:path : $tokens:path) => {
         impl $crate::theme::ThemeTarget for $ui {
             fn apply(
                 &self,
@@ -101,8 +106,8 @@ macro_rules! glue {
                 let t: KitTokens = $crate::__private::from_value(kit)?;
                 let a: $tokens = $crate::__private::from_value(app)?;
                 let h = self;
-                <$ui as ::slint::ComponentHandle>::global::<Theme>(h).set_t(t);
-                <$ui as ::slint::ComponentHandle>::global::<$global>(h).set_t(a);
+                <$ui as $crate::__private::slint::ComponentHandle>::global::<Theme>(h).set_t(t);
+                <$ui as $crate::__private::slint::ComponentHandle>::global::<$global>(h).set_t(a);
                 ::core::result::Result::Ok(())
             }
             fn check_app(

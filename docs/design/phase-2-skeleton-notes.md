@@ -7,6 +7,40 @@ Test machine for the numbers: Windows 11 Insider build 10.0.26300, one monitor 2
 Everything below that says "measured" was measured on it, by driving the real example window with real input (scripts in
 `crates/nuk-shell/scripts/`, screenshots in `docs/design/phase-2-shots/`).
 
+## WP2: theme store, disk themes, theme-watch (after the Phase 2 audit)
+
+The audit found that a hostile or just large theme folder could block the UI thread and that a few failures left the store half-changed. This section records what changed in `crates/nuk/src/theme/` and `crates/nuk-build/`, and why.
+
+### Where parsing happens now
+
+A theme is built in two halves (`parse.rs`):
+
+1. **Parse** (`parse_header`): text → `Header`. It needs the text and nothing else: JSON syntax, the top-level keys, and the `kit` overlay *sanitized* against the leaf table (unknown keys dropped, wrong types dropped, numbers clamped, colours made canonical). The result is small (valid leaves only; the raw `serde_json::Value` of a 256 KiB file is dropped at once) and cacheable by the hash of the text. **The theme-watch worker does this** (`UserFile::prepare`, called in `watch.rs` `flush`), so a changed file arrives on the UI thread already parsed, as spec 5.3 says. The first scan in `ThemeStore::new` and `reload()` parse on the UI thread, only for files whose text differs from what the store already holds (`Source::from_file`: same hash, same result).
+2. **Compose** (`compose`): `Header` merged over the base theme, normalized, deserialized into `KitTokens`, `app` section merged. This stays **on the UI thread**. Spec 5.3 wanted the merge in the worker too, but it depends on every theme a file extends, and those live in the single-threaded `ThemeStore` (`Rc`, `!Send`). A second copy of the whole store state in the worker would have to be kept in step. Instead the merge is made cheap and incremental: the sanitized overlay is a few hundred leaves, and `Inner::build_cache` keeps each user theme's `Built` keyed by (hash of its text, generation of the base build, strictness of the `app` merge). A batch re-merges only the changed themes and the ones that extend them (`rebuild_touches_only_what_changed`).
+
+Measured (release, this machine, 64 files of 250 KB of unknown keys, the case that took 6.96 s before): building all 64 from scratch on the UI thread 250 ms (4 ms a file, parse included; a rare event: first scan, `reload()` after changes); **one changed file delivered by the worker 0.8 ms**; `reload()` of 64 unchanged files 2.7 ms. Debug build, 64 files of 120 KB: 709 ms, 1.2 ms, 2.3 ms. The test `a_rebuild_with_64_large_files_stays_fast` asserts a relative bound in every build and under 50 ms for the changed file in release.
+
+`classify` split every leaf path for every key; it is now a tree built once (`LEAF_TREE`), one hash lookup per path segment, no allocation per key.
+
+### Diagnostics cap
+
+At most `MAX_WARNINGS` (50) warnings are kept per theme, then **one** extra warning with an empty path and the text `N more warnings not shown`. So a capped theme has `Warnings(51)`. Errors are never dropped. A dropped warning is not even formatted (`Issues::warn` takes a closure), which is what made the old 256 KiB file cost 118 ms. The cap spans the parse and the compose half (the `app` merge continues the same counter).
+
+### Soft file cap
+
+The folder scan reads the first 64 `*.json` files by name (and skips symlinks and junctions). The watcher counts the **stems the store read at its scan** (`ThemeStore::file_stems`, passed to `start_with_sink`), not every file in the folder: with 70 files, touching `t66.json` adds nothing. The cap is soft while running: a file that is deleted frees a slot, and the next new file is taken, whichever name it has. `reload()` is the hard reset (it scans by name again). The watcher's single-path read refuses a symlink or junction the way the scan skips it (`read_text` checks `symlink_metadata`); before, `File::open` followed it, and a junction named `x.json` showed up as a Broken theme.
+
+### Behaviour changes that callers can see
+
+- `select` is all or nothing: apply first, then commit the selection, persist, announce. A failure leaves `selected()`, the persisted file and the windows as they were (the previous theme is applied again). `attach` falls back to the default theme (not persisted, `Fallback` sent) instead of failing, and works while the selected theme is Broken (it shows the last good tokens).
+- A bad `app` value that the Slint struct rejects falls back **per key to the app's registered defaults** for the theme's built-in root and mode, not to the base theme's `app` section.
+- A window fixed with `attach_fixed` to a theme that is gone is pointed at the default theme (logged); it no longer makes every later apply fail. Only a failure on the selected theme is an error.
+- `ThemeStore::startup_fallback()` replaces "the first listener gets the startup `Fallback`". Events go to listeners that exist when they happen; the startup happens inside `new`. Every listener calls the getter after `on_changed`. The first explicit selection clears it.
+- Themes added with `add_theme_json` are never persisted (no file to come back to), with `NewFilePolicy::Select` or an explicit `select`.
+- `ThemeStoreConfig::default_theme` that is not a theme id, or names a built-in that does not exist, makes `ThemeStore::new` return `StoreError::DefaultTheme`. `ThemeId::builtin` lowercases.
+- `nuk::glue!` takes paths (`ui::AppWindow`, `ui::AppTheme: ui::AppTokens`) and reaches slint through `nuk::__private::slint`.
+- `nuk-build`: `extra_libraries` merges with `nuk` and `app`; `nuk` and `app` are rejected (`Error::ReservedLibrary`), and so is a repeated name. **Not fixed:** a `with_library_paths` that the app sets on `Config::slint` is still replaced, because `slint_build::CompilerConfiguration` has no getter and cannot be merged. The doc comment on `extra_libraries` says to give libraries there.
+
 ## WP3: `nuk-shell`
 
 ### What exists

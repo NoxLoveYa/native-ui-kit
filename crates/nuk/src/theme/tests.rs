@@ -497,14 +497,14 @@ fn selected_theme_breaks_keeps_last_good_and_removal_falls_back() {
 fn replace_swaps_the_whole_user_set() {
     let s = store();
     s.add_theme_json("old", &theme("Old", None, "{}"));
-    let file = |stem: &str, name: &str| UserFile { stem: stem.into(), path: Some(format!("C:\\themes\\{stem}.json").into()), content: Ok(theme(name, None, "{}")) };
+    let file = |stem: &str, name: &str| UserFile::new(stem, Some(format!("C:\\themes\\{stem}.json").into()), Ok(theme(name, None, "{}")));
     s.apply_user_files(UserFilesChange::Replace(vec![file("Zed", "Zed"), file("alpha", "Alpha")]));
     let names: Vec<String> = s.themes().into_iter().map(|t| t.name).collect();
     assert_eq!(names, ["Liquid Dark", "Liquid Light", "Alpha", "Zed"], "built-ins first, then by name");
     let alpha = s.themes().into_iter().find(|t| t.name == "Alpha").unwrap();
     assert_eq!(alpha.id.as_str(), "user:alpha");
     assert_eq!(alpha.origin, Origin::User("C:\\themes\\alpha.json".into()));
-    let unreadable = UserFile { stem: "big".into(), path: None, content: Err("file is larger than 256 KiB".into()) };
+    let unreadable = UserFile::new("big", None, Err("file is larger than 256 KiB".into()));
     s.apply_user_files(UserFilesChange::Delta { upserts: vec![unreadable], removed: vec![] });
     let big = ThemeId::user("big");
     assert!(matches!(status(&s, &big), ThemeStatus::Broken(1)));
@@ -530,6 +530,325 @@ fn system_overrides_reapply() {
     });
     s.set_system_overrides(SystemOverrides { transparency: false, ..SystemOverrides::default() });
     assert_eq!(*n.borrow(), 1);
+}
+
+// ---------------------------------------------------------------------------------------------
+// Audit fixes: app fallback (M2), fixed windows (M3), diagnostics cap and cache (M5), and the rest.
+// ---------------------------------------------------------------------------------------------
+
+use super::mock::{APP_DARK as MOCK_APP, Mock};
+
+fn mock_store() -> ThemeStore {
+    ThemeStore::new(config().app_defaults("dark", MOCK_APP).app_defaults("light", MOCK_APP)).unwrap()
+}
+
+fn theme_with_app(name: &str, extends: Option<&str>, app: &str) -> String {
+    let ext = extends.map(|e| format!(r#""extends": "{e}","#)).unwrap_or_default();
+    format!(r#"{{ "name": "{name}", "mode": "dark", {ext} "app": {app} }}"#)
+}
+
+/// M2: a bad `app` value that a theme inherits through `extends` falls back to the app's registered defaults,
+/// not to the base theme's section (which carries the same bad value).
+#[test]
+fn bad_inherited_app_value_falls_back_to_the_registered_default() {
+    let s = mock_store();
+    let window = Mock::new(true);
+    s.attach_inner(None, window.clone()).unwrap();
+
+    let a = s.add_theme_json("a", &theme_with_app("A", None, r#"{ "meter-red": "not-a-colour" }"#));
+    let b = s.add_theme_json("b", &theme_with_app("B", Some("user:a"), r#"{ "label": "from b" }"#));
+    assert_eq!(status(&s, &b), ThemeStatus::Ok, "the bad value is valid JSON of the right type: only the Slint struct rejects it");
+
+    s.select(&b).expect("the bad key is repaired, select succeeds");
+    assert_eq!(s.selected(), b);
+    let app = window.last_app();
+    assert_eq!(app["meter-red"], serde_json::json!({ "red": 0xff, "green": 0x5c, "blue": 0x6c, "alpha": 255 }), "the default");
+    assert_eq!(app["label"], "from b", "the keys that are fine keep the theme's value");
+    let d = s.diagnostics(&b);
+    assert!(d.iter().any(|d| d.path == "app.meter-red" && d.message.contains("app default")), "{d:?}");
+
+    // the same through the base itself
+    s.select(&a).unwrap();
+    assert_eq!(window.last_app()["meter-red"]["red"], 0xff);
+}
+
+/// M2: `select` is all or nothing. The window refuses the new theme: the selection, the events and the window
+/// stay as they were.
+#[test]
+fn failed_select_changes_nothing() {
+    let s = store();
+    let window = Mock::new(false);
+    s.attach_inner(None, window.clone()).unwrap();
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let l = log.clone();
+    s.on_changed(move |e| l.borrow_mut().push(e.clone()));
+
+    let light = ThemeId::builtin("liquid-light");
+    s.select(&light).unwrap();
+    let before = (s.selected(), s.resolved().mode, window.red(), log.borrow().len());
+
+    let bad = s.add_theme_json("bad", &theme("Bad", None, r##"{ "accent": "#123456" }"##));
+    log.borrow_mut().clear();
+    window.fail_on_red.set(Some(0x12));
+    let err = s.select(&bad).unwrap_err();
+    assert!(matches!(err, SelectError::Apply(_)), "{err:?}");
+
+    assert_eq!(s.selected(), before.0, "the selection is restored");
+    assert_eq!(s.resolved().mode, before.1);
+    assert_eq!(window.red(), before.2, "the window shows the previous theme again");
+    assert!(
+        !log.borrow().iter().any(|e| matches!(e, ThemeEvent::Applied { .. })),
+        "no Applied for a theme that did not apply: {:?}",
+        log.borrow()
+    );
+    // and it still works afterwards
+    window.fail_on_red.set(None);
+    s.select(&bad).unwrap();
+    assert_eq!(s.selected(), bad);
+}
+
+/// M2: `attach` shows the default theme when the selected one cannot be applied to the window.
+#[test]
+fn attach_falls_back_to_the_default_theme() {
+    let s = store();
+    let bad = s.add_theme_json("bad", &theme("Bad", None, r##"{ "accent": "#123456" }"##));
+    s.select(&bad).unwrap();
+    let log = Rc::new(RefCell::new(Vec::new()));
+    let l = log.clone();
+    s.on_changed(move |e| l.borrow_mut().push(e.clone()));
+
+    let window = Mock::new(false);
+    window.fail_on_red.set(Some(0x12));
+    s.attach_inner(None, window.clone()).expect("not an error: the default theme is shown");
+
+    let dark = ThemeId::builtin("liquid-dark");
+    assert_eq!(s.selected(), dark);
+    assert_eq!(window.red(), Some(0x2e), "liquid-dark's accent");
+    assert!(log.borrow().iter().any(|e| matches!(e, ThemeEvent::Fallback { wanted, used } if wanted == &bad && used == &dark)));
+
+    // a window that follows the selection while the selected theme is broken (last good tokens) is attached too
+    let live = s.add_theme_json("live", &theme("Live", None, r##"{ "accent": "#445566" }"##));
+    s.select(&live).unwrap();
+    s.add_theme_json("live", "{ broken");
+    assert!(matches!(status(&s, &live), ThemeStatus::Broken(_)));
+    let second = Mock::new(false);
+    s.attach_inner(None, second.clone()).unwrap();
+    assert_eq!(second.red(), Some(0x44), "the last good tokens");
+}
+
+/// M3: one fixed window whose theme is gone does not stop the other windows.
+#[test]
+fn a_deleted_fixed_theme_does_not_block_later_applies() {
+    let s = store();
+    let main = Mock::new(false);
+    let compare = Mock::new(false);
+    s.attach_inner(None, main.clone()).unwrap();
+    let f = s.add_theme_json("f", &theme("F", None, r##"{ "accent": "#778899" }"##));
+    s.attach_inner(Some(f.clone()), compare.clone()).unwrap();
+    assert_eq!(compare.red(), Some(0x77));
+
+    s.apply_user_files(UserFilesChange::Delta { upserts: vec![], removed: vec!["f".into()] });
+    assert!(s.themes().iter().all(|t| t.id != f));
+
+    let light = ThemeId::builtin("liquid-light");
+    s.select(&light).expect("a dead fixed window is not the selection's problem");
+    assert_eq!(s.selected(), light);
+    assert_eq!(main.red(), Some(0x0f), "the main window applied liquid-light");
+    assert_eq!(compare.red(), Some(0x2e), "the orphaned window now shows the default theme");
+
+    // and it keeps working
+    s.select(&ThemeId::builtin("liquid-dark")).unwrap();
+    assert_eq!(main.red(), Some(0x2e));
+}
+
+/// L2: the window that checks the app section is a live one.
+#[test]
+fn a_dead_first_window_does_not_disable_the_app_check() {
+    let s = mock_store();
+    let gone = Mock::new(true);
+    let live = Mock::new(true);
+    s.attach_inner(None, gone.clone()).unwrap();
+    s.attach_inner(None, live.clone()).unwrap();
+    gone.alive.set(false);
+
+    let id = s.add_theme_json("bad", &theme_with_app("Bad", None, r#"{ "meter-red": "not-a-colour" }"#));
+    s.select(&id).expect("the live window checks the app section; the dead one is skipped");
+    assert_eq!(live.last_app()["meter-red"]["red"], 0xff);
+    assert_eq!(s.inner.borrow().targets.len(), 1, "the dead window was dropped");
+}
+
+/// M5: a theme with a thousand unknown keys keeps about 50 diagnostics and one "N more".
+#[test]
+fn diagnostics_are_capped() {
+    let s = store();
+    let keys: String = (0..1500).map(|n| format!(r#""bogus{n}": 1"#)).collect::<Vec<_>>().join(",");
+    let id = s.add_theme_json("noisy", &format!(r#"{{ "name": "Noisy", "mode": "dark", "kit": {{ {keys} }} }}"#));
+    let d = s.diagnostics(&id);
+    assert_eq!(d.len(), parse::MAX_WARNINGS + 1, "{} diagnostics", d.len());
+    assert!(d[..parse::MAX_WARNINGS].iter().all(|d| d.message.starts_with("unknown key 'kit.bogus")));
+    let last = d.last().unwrap();
+    assert_eq!((last.severity, last.path.as_str()), (Severity::Warning, ""));
+    assert_eq!(last.message, "1450 more warnings not shown");
+    assert_eq!(status(&s, &id), ThemeStatus::Warnings(parse::MAX_WARNINGS + 1));
+    s.select(&id).expect("a noisy theme still loads");
+
+    // the same at the top level and inside `app`, and mixed with an error (errors are never dropped)
+    let top: String = (0..200).map(|n| format!(r#""t{n}": 1"#)).collect::<Vec<_>>().join(",");
+    let id = s.add_theme_json("top", &format!(r#"{{ "name": "Top", "mode": "dark", {top} }}"#));
+    assert_eq!(s.diagnostics(&id).len(), parse::MAX_WARNINGS + 1);
+    let broken = s.add_theme_json("broken", &format!(r#"{{ "mode": "dark", {top} }}"#));
+    let d = s.diagnostics(&broken);
+    assert_eq!(d.iter().filter(|d| d.severity == Severity::Error).count(), 1, "the missing name");
+    assert_eq!(d.len(), parse::MAX_WARNINGS + 2);
+
+    let strict = mock_store();
+    let app: String = (0..200).map(|n| format!(r#""a{n}": 1"#)).collect::<Vec<_>>().join(",");
+    let id = strict.add_theme_json("app", &theme_with_app("App", None, &format!("{{ {app} }}")));
+    assert_eq!(strict.diagnostics(&id).len(), parse::MAX_WARNINGS + 1);
+
+    // under the cap nothing is added
+    let few = s.add_theme_json("few", &theme("Few", None, r#"{ "x1": 1, "x2": 2 }"#));
+    assert_eq!(s.diagnostics(&few).len(), 2);
+}
+
+/// The leaf tree must answer like the old per-key scan of `LEAVES`: levels by name only, groups, unknowns.
+#[test]
+fn unknown_keys_inside_known_groups() {
+    let s = store();
+    let id = s.add_theme_json(
+        "deep",
+        &theme(
+            "Deep",
+            None,
+            r##"{ "glass": { "levels": { "bogus": { "blur": 1 }, "regular": { "nope": 1, "blur": 2 } }, "rim": { "inner": "#ffffff", "outer2": 1 } },
+                  "radius": 5, "accent": { "x": 1 } }"##,
+        ),
+    );
+    let paths: Vec<String> = s.diagnostics(&id).into_iter().map(|d| d.path).collect();
+    for p in ["kit.glass.levels.bogus", "kit.glass.levels.regular.nope", "kit.glass.rim.outer2", "kit.radius", "kit.accent"] {
+        assert!(paths.iter().any(|x| x == p), "missing {p} in {paths:?}");
+    }
+    assert_eq!(paths.len(), 5, "{paths:?}");
+    s.select(&id).unwrap();
+    assert_eq!(s.kit().glass.levels.regular.blur, 2.0);
+}
+
+fn big_theme(name: &str, bytes: usize) -> String {
+    let mut keys = String::new();
+    let mut n = 0;
+    while keys.len() < bytes {
+        keys.push_str(&format!(r#""k{n}":1,"#));
+        n += 1;
+    }
+    format!(r##"{{ "name": "{name}", "mode": "dark", "kit": {{ {keys} "accent": "#3aa0ff" }} }}"##)
+}
+
+fn generation(s: &ThemeStore, stem: &str) -> u64 {
+    s.inner.borrow().build_cache[stem].built.generation
+}
+
+/// M5: only the changed themes, and the ones that extend them, are built again.
+#[test]
+fn rebuild_touches_only_what_changed() {
+    let s = store();
+    let a = |accent: &str| theme("A", None, &format!(r##"{{ "accent": "{accent}" }}"##));
+    s.add_theme_json("a", &a("#010101"));
+    s.add_theme_json("b", &theme("B", Some("user:a"), r##"{ "dim": "#020202" }"##));
+    s.add_theme_json("c", &theme("C", Some("user:b"), "{}"));
+    s.add_theme_json("lone", &theme("Lone", None, "{}"));
+    let before: Vec<u64> = ["a", "b", "c", "lone"].iter().map(|k| generation(&s, k)).collect();
+
+    // same text again: nothing is built again
+    s.add_theme_json("lone", &theme("Lone", None, "{}"));
+    let after: Vec<u64> = ["a", "b", "c", "lone"].iter().map(|k| generation(&s, k)).collect();
+    assert_eq!(before, after);
+
+    // `a` changes: `b` and `c` (which extend it) are built again, `lone` is not
+    s.add_theme_json("a", &a("#030303"));
+    let after: Vec<u64> = ["a", "b", "c", "lone"].iter().map(|k| generation(&s, k)).collect();
+    assert!(after[0] > before[0] && after[1] > before[1] && after[2] > before[2], "{before:?} -> {after:?}");
+    assert_eq!(after[3], before[3], "an unrelated theme is reused");
+    s.select(&ThemeId::user("c")).unwrap();
+    assert_eq!(s.kit().accent, rgba("#030303"), "and the rebuilt chain carries the change");
+
+    // a removed theme leaves no cache entry behind
+    s.apply_user_files(UserFilesChange::Delta { upserts: vec![], removed: vec!["lone".into()] });
+    assert!(!s.inner.borrow().build_cache.contains_key("lone"));
+}
+
+const FILES: usize = 64;
+
+/// M5: 64 files of 250 KB; one changes. The rebuild is a small fraction of building them all, and (in a release
+/// build) under 50 ms. The worker parsed the file already, as it does in production.
+#[test]
+fn a_rebuild_with_64_large_files_stays_fast() {
+    let size = if cfg!(debug_assertions) { 120_000 } else { 250_000 };
+    let file = |n: usize, name: &str| UserFile::new(format!("f{n:02}"), Some(format!("C:\\themes\\f{n:02}.json").into()), Ok(big_theme(name, size)));
+
+    let s = store();
+    let all: Vec<UserFile> = (0..FILES).map(|n| file(n, &format!("T{n}"))).collect();
+    let started = Instant::now();
+    s.apply_user_files(UserFilesChange::Replace(all));
+    let full = started.elapsed();
+    assert_eq!(s.themes().len(), 2 + FILES);
+    assert!(s.themes().iter().skip(2).all(|t| t.status == ThemeStatus::Warnings(parse::MAX_WARNINGS + 1)));
+
+    let changed = file(7, "Changed").prepare();
+    let started = Instant::now();
+    s.apply_user_files(UserFilesChange::Delta { upserts: vec![changed], removed: vec![] });
+    let one = started.elapsed();
+    eprintln!("64 files of {size} bytes: full build {full:?}, one changed {one:?}");
+    assert!(s.themes().iter().any(|t| t.name == "Changed"));
+    assert!(one * 8 < full, "one changed file took {one:?}, all 64 took {full:?}");
+    if !cfg!(debug_assertions) {
+        assert!(one < Duration::from_millis(50), "{one:?}");
+    }
+
+    // a rescan of unchanged files (the same text) parses nothing again
+    let again: Vec<UserFile> = (0..FILES).map(|n| file(n, &if n == 7 { "Changed".to_string() } else { format!("T{n}") })).collect();
+    let started = Instant::now();
+    s.apply_user_files(UserFilesChange::Replace(again));
+    let rescan = started.elapsed();
+    eprintln!("rescan of the same 64 files: {rescan:?}");
+    assert!(rescan * 4 < full, "a rescan of unchanged files took {rescan:?} (first build {full:?})");
+}
+
+/// L13: if the selection ever has no tokens, `kit()` returns the first built-in's instead of panicking.
+#[test]
+fn kit_without_tokens_returns_the_first_builtin() {
+    let s = store();
+    s.inner.borrow_mut().selected = ThemeId::user("nothing-here");
+    assert_eq!(s.kit(), store().kit());
+}
+
+/// L14: ids, `default_theme`.
+#[test]
+fn builtin_ids_are_lowercase_and_default_theme_is_checked() {
+    assert_eq!(ThemeId::builtin("Liquid-Light").as_str(), "builtin:liquid-light");
+    assert_eq!(ThemeId::builtin("Liquid-Light"), ThemeId::builtin("liquid-light"));
+
+    let light = ThemeStore::new(config().default_theme("liquid-light")).unwrap();
+    assert_eq!(light.selected().as_str(), "builtin:liquid-light");
+    let upper = ThemeStore::new(config().default_theme("builtin:LIQUID-LIGHT")).unwrap();
+    assert_eq!(upper.selected().as_str(), "builtin:liquid-light");
+    // a user theme as the default is fine even if it is not there: the fallback is liquid-dark
+    assert_eq!(ThemeStore::new(config().default_theme("user:later")).unwrap().selected().as_str(), "builtin:liquid-dark");
+
+    for bad in ["", "other:x", "user:", "builtin:", "builtin:nope", "a:b:c"] {
+        let e = ThemeStore::new(config().default_theme(bad)).unwrap_err();
+        assert!(matches!(&e, StoreError::DefaultTheme { id, .. } if id == bad), "{bad}: {e:?}");
+        assert!(e.to_string().contains("default_theme"), "{e}");
+    }
+}
+
+/// Source guard for L11: the generated code must not name `::slint` itself.
+#[test]
+fn glue_reaches_slint_through_nuk() {
+    let lib = include_str!("../lib.rs");
+    let start = lib.find("macro_rules! glue").expect("the macro is in lib.rs");
+    let body = &lib[start..];
+    assert!(!body.replace("__private::slint::", "").contains("::slint::"), "glue! names `::slint` directly");
+    assert!(body.contains("$crate::__private::slint::ComponentHandle"));
 }
 
 /// Prints the `Theme.t` default literal of `tokens.slint` from `liquid-dark.json`.

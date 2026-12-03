@@ -1,11 +1,19 @@
-//! Theme file pipeline: header, merge over a base, unknown-key walk, ranges, normalize, deserialize.
+//! Theme file pipeline, in two halves.
 //!
-//! Everything here works on `serde_json::Value` and is pure (no store, no disk, no Slint), so it can run
-//! on any thread.
+//! 1. **Parse** ([`parse_header`]): text → [`Header`]. Content only: the JSON syntax, the top-level keys, and the
+//!    `kit` overlay *sanitized* against [`LEAVES`] (unknown keys dropped, values checked, clamped and made
+//!    canonical). It needs no base theme, so it can run on any thread: the theme-watch worker does it, and the
+//!    result is small (valid leaves only) and cacheable by the hash of the text.
+//! 2. **Compose** ([`compose`]): a [`Header`] merged over a base theme, normalized and deserialized. Cheap
+//!    (a few hundred leaves), and run on the UI thread by the store, cached per theme.
+//!
+//! Everything here works on `serde_json::Value` and is pure (no store, no disk, no Slint).
 
 use super::tokens::{KitTokens, Rgba};
 use super::{Mode, Severity};
 use serde_json::{Map, Number, Value};
+use std::collections::HashMap;
+use std::sync::LazyLock;
 
 /// Highest `schema-version` this build understands.
 pub(crate) const SUPPORTED_SCHEMA_VERSION: u64 = 1;
@@ -13,6 +21,8 @@ pub(crate) const SUPPORTED_SCHEMA_VERSION: u64 = 1;
 pub(crate) const MAX_EXTENDS_DEPTH: usize = 4;
 /// The five glass levels (the `*` in [`LEAVES`]).
 pub(crate) const LEVEL_NAMES: [&str; 5] = ["regular", "thick", "lite", "clear", "solid"];
+/// At most this many warnings are kept per theme; the rest are counted in one "N more" warning.
+pub(crate) const MAX_WARNINGS: usize = 50;
 
 /// A problem found while reading a theme. The store adds the theme id and file.
 #[derive(Clone, Debug, PartialEq)]
@@ -23,11 +33,54 @@ pub(crate) struct Issue {
 }
 
 impl Issue {
-    fn warn(path: impl Into<String>, message: impl Into<String>) -> Issue {
-        Issue { severity: Severity::Warning, path: path.into(), message: message.into() }
-    }
     pub(crate) fn error(path: impl Into<String>, message: impl Into<String>) -> Issue {
         Issue { severity: Severity::Error, path: path.into(), message: message.into() }
+    }
+}
+
+/// The issues of one theme, with the warnings capped at [`MAX_WARNINGS`]. Errors are always kept (there are
+/// only a handful per theme). A warning is built only when it is kept, so a file of 26 000 unknown keys costs
+/// no allocations for the dropped ones.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Issues {
+    list: Vec<Issue>,
+    warnings: usize,
+    dropped: usize,
+}
+
+impl Issues {
+    /// Add a warning, built by `f` as `(path, message)` only when there is room.
+    pub(crate) fn warn(&mut self, f: impl FnOnce() -> (String, String)) {
+        if self.warnings >= MAX_WARNINGS {
+            self.dropped += 1;
+            return;
+        }
+        let (path, message) = f();
+        self.warnings += 1;
+        self.list.push(Issue { severity: Severity::Warning, path, message });
+    }
+
+    /// Add an error.
+    pub(crate) fn error(&mut self, issue: Issue) {
+        self.list.push(issue);
+    }
+
+    /// `true` when nothing was reported (not even a dropped warning).
+    pub(crate) fn is_empty(&self) -> bool {
+        self.list.is_empty() && self.dropped == 0
+    }
+
+    /// The final list: the kept issues, then one "N more" warning when some were dropped.
+    pub(crate) fn into_vec(mut self) -> Vec<Issue> {
+        if self.dropped > 0 {
+            let n = self.dropped;
+            self.list.push(Issue {
+                severity: Severity::Warning,
+                path: String::new(),
+                message: format!("{n} more warning{} not shown", if n == 1 { "" } else { "s" }),
+            });
+        }
+        self.list
     }
 }
 
@@ -124,33 +177,38 @@ pub(crate) const LEAVES: &[(&str, Kind)] = &[
     ("glass.levels.*.glow.offset-y", SHADOW_OFF), ("glass.levels.*.glow.spread", SHADOW_OFF),
 ];
 
-/// What a path inside `kit` is.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum Slot {
-    Leaf(Kind),
-    Group,
-    Unknown,
+/// [`LEAVES`] split into segments once, as a tree: walking a key is one hash lookup per level, with no
+/// splitting and no allocation.
+#[derive(Default)]
+struct Node {
+    /// Set on a leaf.
+    kind: Option<Kind>,
+    children: HashMap<&'static str, Node>,
+    /// The `*` child: reached by any of the [`LEVEL_NAMES`].
+    level: Option<Box<Node>>,
 }
 
-/// Classify a path relative to `kit`, against [`LEAVES`].
-pub(crate) fn classify(path: &[&str]) -> Slot {
-    let mut group = false;
-    for (leaf, kind) in LEAVES {
-        let segs: Vec<&str> = leaf.split('.').collect();
-        if path.len() > segs.len() {
-            continue;
-        }
-        let prefix_matches = path.iter().zip(&segs).all(|(p, s)| p == s || (*s == "*" && LEVEL_NAMES.contains(p)));
-        if !prefix_matches {
-            continue;
-        }
-        if path.len() == segs.len() {
-            return Slot::Leaf(*kind);
-        }
-        group = true;
+impl Node {
+    fn child(&self, key: &str) -> Option<&Node> {
+        self.children.get(key).or_else(|| if LEVEL_NAMES.contains(&key) { self.level.as_deref() } else { None })
     }
-    if group { Slot::Group } else { Slot::Unknown }
 }
+
+static LEAF_TREE: LazyLock<Node> = LazyLock::new(|| {
+    let mut root = Node::default();
+    for (path, kind) in LEAVES {
+        let mut node = &mut root;
+        for seg in path.split('.') {
+            node = if seg == "*" {
+                node.level.get_or_insert_with(Default::default)
+            } else {
+                node.children.entry(seg).or_default()
+            };
+        }
+        node.kind = Some(*kind);
+    }
+    root
+});
 
 /// All leaf paths with `*` expanded to the five level names (for tests and the schema check).
 #[cfg(test)]
@@ -235,21 +293,24 @@ pub(crate) fn check_leaf(kind: Kind, v: &Value) -> Result<(Value, Option<String>
 /// Deep merge: objects merge key by key; anything else replaces.
 pub(crate) fn merge_values(base: &mut Value, over: &Value) {
     match (base, over) {
-        (Value::Object(b), Value::Object(o)) => {
-            for (k, v) in o {
-                match b.get_mut(k) {
-                    Some(slot) => merge_values(slot, v),
-                    None => {
-                        b.insert(k.clone(), v.clone());
-                    }
-                }
-            }
-        }
+        (Value::Object(b), Value::Object(o)) => merge_maps(b, o),
         (slot, v) => *slot = v.clone(),
     }
 }
 
-fn join(prefix: &str, path: &[String]) -> String {
+fn merge_maps(base: &mut Map<String, Value>, over: &Map<String, Value>) {
+    for (k, v) in over {
+        match base.get_mut(k) {
+            Some(slot) => merge_values(slot, v),
+            None => {
+                base.insert(k.clone(), v.clone());
+            }
+        }
+    }
+}
+
+/// `prefix.a.b.c`, for a diagnostic.
+fn join(prefix: &str, path: &[&str]) -> String {
     let mut s = prefix.to_string();
     for p in path {
         s.push('.');
@@ -258,38 +319,42 @@ fn join(prefix: &str, path: &[String]) -> String {
     s
 }
 
-/// Merge the overlay `kit` over `base`, walking [`LEAVES`]: unknown keys warn and drop, bad values fall back
-/// to the base (or are dropped when the base has none), out-of-range numbers clamp.
-fn overlay_kit(base: &mut Map<String, Value>, over: &Map<String, Value>, path: &mut Vec<String>, issues: &mut Vec<Issue>) {
+/// Walk the overlay `kit` against [`LEAVES`] and keep only what is valid, in canonical form: unknown keys
+/// warn and are dropped, bad values warn and are dropped (so the base value stays), out-of-range numbers are
+/// clamped. The result is what [`compose`] merges over the base. It depends on the text alone.
+fn sanitize_kit<'a>(
+    node: &Node,
+    over: &'a Map<String, Value>,
+    path: &mut Vec<&'a str>,
+    out: &mut Map<String, Value>,
+    issues: &mut Issues,
+) {
     for (k, v) in over {
-        path.push(k.clone());
-        let slot = {
-            let segs: Vec<&str> = path.iter().map(String::as_str).collect();
-            classify(&segs)
-        };
-        let here = join("kit", path);
-        match slot {
-            Slot::Unknown => issues.push(Issue::warn(&here, format!("unknown key '{here}'"))),
-            Slot::Group => match v {
-                Value::Object(o) => {
-                    let entry = base.entry(k.clone()).or_insert_with(|| Value::Object(Map::new()));
-                    if !entry.is_object() {
-                        *entry = Value::Object(Map::new());
-                    }
-                    if let Value::Object(m) = entry {
-                        overlay_kit(m, o, path, issues);
+        path.push(k);
+        match node.child(k) {
+            None => issues.warn(|| {
+                let here = join("kit", path);
+                let message = format!("unknown key '{here}'");
+                (here, message)
+            }),
+            Some(child) => match (child.kind, v) {
+                (None, Value::Object(o)) => {
+                    let mut sub = Map::new();
+                    sanitize_kit(child, o, path, &mut sub, issues);
+                    if !sub.is_empty() {
+                        out.insert(k.clone(), Value::Object(sub));
                     }
                 }
-                _ => issues.push(Issue::warn(&here, format!("expected an object, got {}; ignored", describe(v)))),
-            },
-            Slot::Leaf(kind) => match check_leaf(kind, v) {
-                Ok((val, note)) => {
-                    base.insert(k.clone(), val);
-                    if let Some(n) = note {
-                        issues.push(Issue::warn(&here, n));
+                (None, _) => issues.warn(|| (join("kit", path), format!("expected an object, got {}; ignored", describe(v)))),
+                (Some(kind), _) => match check_leaf(kind, v) {
+                    Ok((val, note)) => {
+                        out.insert(k.clone(), val);
+                        if let Some(n) = note {
+                            issues.warn(|| (join("kit", path), n));
+                        }
                     }
-                }
-                Err(msg) => issues.push(Issue::warn(&here, format!("{msg}; using the base value"))),
+                    Err(msg) => issues.warn(|| (join("kit", path), format!("{msg}; using the base value"))),
+                },
             },
         }
         path.pop();
@@ -309,10 +374,15 @@ fn json_class(v: &Value) -> u8 {
 
 /// Merge the overlay `app` section over `base` by the base's shape. With `strict`, a key the base lacks warns
 /// and is dropped; without it (no app defaults registered) every key is kept.
-fn overlay_app(base: &mut Map<String, Value>, over: &Map<String, Value>, path: &mut Vec<String>, strict: bool, issues: &mut Vec<Issue>) {
+fn overlay_app<'a>(
+    base: &mut Map<String, Value>,
+    over: &'a Map<String, Value>,
+    path: &mut Vec<&'a str>,
+    strict: bool,
+    issues: &mut Issues,
+) {
     for (k, v) in over {
-        path.push(k.clone());
-        let here = join("app", path);
+        path.push(k);
         match base.get_mut(k) {
             Some(b) => {
                 if let (Value::Object(bm), Value::Object(om)) = (&mut *b, v) {
@@ -320,10 +390,17 @@ fn overlay_app(base: &mut Map<String, Value>, over: &Map<String, Value>, path: &
                 } else if json_class(b) == json_class(v) {
                     *b = v.clone();
                 } else {
-                    issues.push(Issue::warn(&here, format!("expected the same type as the base value, got {}; using the base value", describe(v))));
+                    issues.warn(|| {
+                        let message = format!("expected the same type as the base value, got {}; using the base value", describe(v));
+                        (join("app", path), message)
+                    });
                 }
             }
-            None if strict => issues.push(Issue::warn(&here, format!("unknown key '{here}'"))),
+            None if strict => issues.warn(|| {
+                let here = join("app", path);
+                let message = format!("unknown key '{here}'");
+                (here, message)
+            }),
             None => {
                 base.insert(k.clone(), v.clone());
             }
@@ -355,15 +432,26 @@ pub(crate) fn normalize(kit: &mut Value) {
 // Document header.
 // ---------------------------------------------------------------------------------------------
 
-/// A parsed theme document, before it is merged over a base.
+/// A parsed theme document, before it is merged over a base. Small: the `kit` overlay holds valid leaves only.
 #[derive(Clone, Debug)]
 pub(crate) struct Header {
     pub name: String,
     pub mode: Mode,
     pub extends: Option<String>,
-    pub kit: Value,
-    pub app: Value,
-    pub issues: Vec<Issue>,
+    /// The sanitized `kit` overlay (see [`sanitize_kit`]).
+    pub kit: Map<String, Value>,
+    /// The raw `app` section: it is checked against the base's shape, which only [`compose`] knows.
+    pub app: Map<String, Value>,
+    pub issues: Issues,
+}
+
+impl Header {
+    /// The issues so far plus one more error, as a final list (for a theme that cannot be composed).
+    pub(crate) fn issues_with(&self, extra: Issue) -> Vec<Issue> {
+        let mut issues = self.issues.clone();
+        issues.error(extra);
+        issues.into_vec()
+    }
 }
 
 /// A document that cannot be used. `name` and `mode` are filled when they were readable (for listings).
@@ -374,24 +462,31 @@ pub(crate) struct HeaderError {
     pub issues: Vec<Issue>,
 }
 
+impl HeaderError {
+    /// A problem with the whole file (syntax, too big, not UTF-8, ...).
+    pub(crate) fn whole_file(message: impl Into<String>) -> HeaderError {
+        HeaderError { name: None, mode: None, issues: vec![Issue::error("", message)] }
+    }
+}
+
+/// The outcome of parsing one source. Shared (`Arc`) between the worker that made it and the store.
+pub(crate) type Parsed = Result<Header, HeaderError>;
+
 const TOP_KEYS: &[&str] = &["$schema", "schema-version", "name", "mode", "extends", "kit", "app"];
 
-/// Parse a theme document (steps 2 of the pipeline plus the top-level rules of the file table).
-pub(crate) fn parse_header(text: &str) -> Result<Header, HeaderError> {
-    let value: Value = serde_json::from_str(text).map_err(|e| HeaderError {
-        name: None,
-        mode: None,
-        issues: vec![Issue::error("", format!("invalid JSON: {e}"))],
-    })?;
-    let Value::Object(root) = value else {
-        return Err(HeaderError { name: None, mode: None, issues: vec![Issue::error("", "the top level must be a JSON object")] });
+/// Parse a theme document: the JSON syntax, the top-level rules of the file table, and the sanitized `kit`
+/// overlay. Depends on the text alone.
+pub(crate) fn parse_header(text: &str) -> Parsed {
+    let value: Value = serde_json::from_str(text).map_err(|e| HeaderError::whole_file(format!("invalid JSON: {e}")))?;
+    let Value::Object(mut root) = value else {
+        return Err(HeaderError::whole_file("the top level must be a JSON object"));
     };
 
-    let mut issues = Vec::new();
+    let mut issues = Issues::default();
     let mut errors = Vec::new();
     for k in root.keys() {
         if !TOP_KEYS.contains(&k.as_str()) {
-            issues.push(Issue::warn(k.clone(), format!("unknown key '{k}'")));
+            issues.warn(|| (k.clone(), format!("unknown key '{k}'")));
         }
     }
 
@@ -403,7 +498,7 @@ pub(crate) fn parse_header(text: &str) -> Result<Header, HeaderError> {
                 format!("schema-version {n} is newer than the supported version {SUPPORTED_SCHEMA_VERSION}"),
             )),
             Some(_) => {}
-            None => issues.push(Issue::warn("schema-version", format!("expected a whole number, got {}; using 1", describe(v)))),
+            None => issues.warn(|| ("schema-version".into(), format!("expected a whole number, got {}; using 1", describe(v)))),
         },
     }
 
@@ -434,31 +529,32 @@ pub(crate) fn parse_header(text: &str) -> Result<Header, HeaderError> {
             None
         }
     };
-    let kit = match root.get("kit") {
-        None => Value::Object(Map::new()),
-        Some(v @ Value::Object(_)) => v.clone(),
+    // Taken, not cloned: a 256 KiB `kit` is parsed once and then walked once.
+    let kit_value = root.remove("kit");
+    let app = match root.remove("app") {
+        None => Map::new(),
+        Some(Value::Object(o)) => o,
         Some(v) => {
-            issues.push(Issue::warn("kit", format!("expected an object, got {}; ignored", describe(v))));
-            Value::Object(Map::new())
-        }
-    };
-    let app = match root.get("app") {
-        None => Value::Object(Map::new()),
-        Some(v @ Value::Object(_)) => v.clone(),
-        Some(v) => {
-            issues.push(Issue::warn("app", format!("expected an object, got {}; ignored", describe(v))));
-            Value::Object(Map::new())
+            issues.warn(|| ("app".into(), format!("expected an object, got {}; ignored", describe(&v))));
+            Map::new()
         }
     };
 
-    if !errors.is_empty() {
-        errors.extend(issues);
-        return Err(HeaderError { name, mode, issues: errors });
+    let (name, mode) = match (name, mode) {
+        (Some(name), Some(mode)) if errors.is_empty() => (name, mode),
+        (name, mode) => {
+            errors.extend(issues.into_vec());
+            return Err(HeaderError { name, mode, issues: errors });
+        }
+    };
+
+    let mut kit = Map::new();
+    match kit_value {
+        None => {}
+        Some(Value::Object(o)) => sanitize_kit(&LEAF_TREE, &o, &mut Vec::new(), &mut kit, &mut issues),
+        Some(v) => issues.warn(|| ("kit".into(), format!("expected an object, got {}; ignored", describe(&v)))),
     }
-    match (name, mode) {
-        (Some(name), Some(mode)) => Ok(Header { name, mode, extends, kit, app, issues }),
-        _ => Err(HeaderError { name: None, mode: None, issues }), // unreachable: errors are set when either is missing
-    }
+    Ok(Header { name, mode, extends, kit, app, issues })
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -490,13 +586,13 @@ pub(crate) fn compose(header: &Header, base: Option<&Base>, app_strict: bool) ->
     let mut issues = header.issues.clone();
 
     let mut kit_merged = base.map_or_else(|| Value::Object(Map::new()), |b| b.kit.clone());
-    if let (Value::Object(b), Value::Object(o)) = (&mut kit_merged, &header.kit) {
-        overlay_kit(b, o, &mut Vec::new(), &mut issues);
+    if let Value::Object(b) = &mut kit_merged {
+        merge_maps(b, &header.kit);
     }
 
     let mut app = base.map_or_else(|| Value::Object(Map::new()), |b| b.app.clone());
-    if let (Value::Object(b), Value::Object(o)) = (&mut app, &header.app) {
-        overlay_app(b, o, &mut Vec::new(), app_strict, &mut issues);
+    if let Value::Object(b) = &mut app {
+        overlay_app(b, &header.app, &mut Vec::new(), app_strict, &mut issues);
     }
 
     let mut normalized = kit_merged.clone();
@@ -506,11 +602,11 @@ pub(crate) fn compose(header: &Header, base: Option<&Base>, app_strict: bool) ->
         Err(e) => {
             let p = e.path().to_string();
             let path = if p == "." { "kit".to_string() } else { format!("kit.{p}") };
-            issues.push(Issue::error(path, format!("the merged theme is incomplete or invalid: {}", e.inner())));
+            issues.error(Issue::error(path, format!("the merged theme is incomplete or invalid: {}", e.inner())));
             None
         }
     };
-    Composed { kit_merged, kit, app, issues }
+    Composed { kit_merged, kit, app, issues: issues.into_vec() }
 }
 
 /// Strings in an `app` section that are valid colour literals become `{red, green, blue, alpha}` objects

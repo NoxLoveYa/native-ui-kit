@@ -86,6 +86,112 @@ fn flush_enforces_the_file_cap() {
     assert_eq!(upserts[0].stem, "kept");
 }
 
+/// L9: the folder has 70 files; the scan reads 64. The watcher knows the 64, so touching one the scan left out
+/// does not add a 65th theme, while a file the scan did read still arrives.
+#[test]
+fn a_file_the_scan_left_out_is_not_added_by_a_touch() {
+    let tmp = tempfile::tempdir().unwrap();
+    for n in 0..70 {
+        fs::write(tmp.path().join(format!("t{n:02}.json")), T).unwrap();
+    }
+    let (_guard, rx) = start(tmp.path());
+
+    fs::write(tmp.path().join("t66.json"), T.replace("#010203", "#666666")).unwrap();
+    assert!(rx.recv_timeout(ms(900)).is_err(), "t66 was not among the 64 files that were read; touching it adds nothing");
+
+    fs::write(tmp.path().join("t10.json"), T.replace("#010203", "#101010")).unwrap();
+    wait_for(&rx, "a file inside the cap", |c| has_upsert(c, "t10", None));
+
+    // a deleted theme makes room (the cap is soft); the next new file is taken
+    fs::remove_file(tmp.path().join("t11.json")).unwrap();
+    wait_for(&rx, "removal", |c| has_removed(c, "t11"));
+    fs::write(tmp.path().join("t66.json"), T.replace("#010203", "#676767")).unwrap();
+    wait_for(&rx, "t66 after room was made", |c| has_upsert(c, "t66", None));
+}
+
+/// L9: the store's known stems are what the scan read, and `ThemeStore::watch` starts from them.
+#[test]
+fn the_store_seeds_the_watcher_with_its_scan() {
+    let tmp = tempfile::tempdir().unwrap();
+    for n in 0..70 {
+        fs::write(tmp.path().join(format!("t{n:02}.json")), T).unwrap();
+    }
+    let store = ThemeStore::new(
+        crate::theme::ThemeStoreConfig::new("dev.nuk.tests")
+            .user_dir(crate::theme::UserDir::Custom(tmp.path().to_path_buf()))
+            .persist(crate::theme::Persist::None),
+    )
+    .unwrap();
+    store.add_theme_json("memory", T);
+    let stems = store.file_stems();
+    assert_eq!(stems.len(), files::MAX_FILES, "the 64 files of the scan, not the 70 on disk, and not the in-memory theme");
+    assert!(stems.contains("t00") && stems.contains("t63") && !stems.contains("t64") && !stems.contains("memory"));
+}
+
+/// L9: a symlink is not a theme for the scan, and not for the watcher's single-path read either.
+#[cfg(windows)]
+#[test]
+fn a_symlink_is_not_a_theme_for_the_watcher_either() {
+    let tmp = tempfile::tempdir().unwrap();
+    let target = tmp.path().join("target.txt");
+    fs::write(&target, T).unwrap();
+    let dir = tmp.path().join("themes");
+    fs::create_dir(&dir).unwrap();
+    let link = dir.join("linked.json");
+    if let Err(e) = std::os::windows::fs::symlink_file(&target, &link) {
+        eprintln!("skipped: cannot create a symlink here ({e}); needs Developer Mode or an elevated shell");
+        return;
+    }
+    assert!(files::scan(&dir).is_empty(), "the scan skips it");
+    assert_eq!(files::load_file(&link).unwrap_err(), files::Skip::Gone, "and so does the read");
+    let mut known = HashSet::new();
+    let f = flush(&dir, Due { paths: vec![link], rescan: false }, &mut known);
+    assert!(matches!(f.change, Some(UserFilesChange::Delta { ref upserts, .. }) if upserts.is_empty()), "{:?}", f.change);
+    assert!(known.is_empty());
+}
+
+/// L9: a junction (made without any privilege) is a reparse point too: the scan skips it, and so does a read.
+#[cfg(windows)]
+#[test]
+fn a_junction_is_not_a_theme_for_the_watcher_either() {
+    let tmp = tempfile::tempdir().unwrap();
+    let target = tmp.path().join("target-dir");
+    fs::create_dir(&target).unwrap();
+    let dir = tmp.path().join("themes");
+    fs::create_dir(&dir).unwrap();
+    let link = dir.join("junction.json");
+    let made = std::process::Command::new("cmd").arg("/C").arg("mklink").arg("/J").arg(&link).arg(&target).output();
+    if !made.is_ok_and(|o| o.status.success()) {
+        eprintln!("skipped: mklink /J failed");
+        return;
+    }
+    assert!(files::scan(&dir).is_empty(), "the scan skips it");
+    assert_eq!(files::load_file(&link).unwrap_err(), files::Skip::Gone, "a read refuses it the same way");
+    let mut known = HashSet::new();
+    let f = flush(&dir, Due { paths: vec![link], rescan: false }, &mut known);
+    assert!(matches!(f.change, Some(UserFilesChange::Delta { ref upserts, .. }) if upserts.is_empty()), "{:?}", f.change);
+}
+
+/// The worker parses: a delivered file carries its parse result, so the UI thread has nothing to parse.
+#[test]
+fn flushed_files_arrive_parsed() {
+    let tmp = tempfile::tempdir().unwrap();
+    fs::write(tmp.path().join("ocean.json"), T).unwrap();
+    fs::write(tmp.path().join("bad.json"), "{ nope").unwrap();
+    let mut known = HashSet::new();
+    let due = Due { paths: vec![tmp.path().join("ocean.json"), tmp.path().join("bad.json")], rescan: false };
+    let Some(UserFilesChange::Delta { upserts, .. }) = flush(tmp.path(), due, &mut known).change else { panic!("expected a delta") };
+    assert_eq!(upserts.len(), 2);
+    for u in &upserts {
+        let parsed = u.parsed.as_ref().unwrap_or_else(|| panic!("{} was not parsed", u.stem));
+        assert_eq!(parsed.is_ok(), u.stem == "ocean");
+    }
+    let Some(UserFilesChange::Replace(files)) = flush(tmp.path(), Due { paths: vec![], rescan: true }, &mut known).change else {
+        panic!("expected a replace")
+    };
+    assert!(files.iter().all(|f| f.parsed.is_some()), "a rescan is parsed by the worker too");
+}
+
 #[test]
 fn flush_rescan_replaces_everything() {
     let tmp = tempfile::tempdir().unwrap();
@@ -99,9 +205,11 @@ fn flush_rescan_replaces_everything() {
 
 // ---- a real watcher ----
 
+/// Like `ThemeStore::watch`: the known stems are the ones the folder scan reads.
 fn start(dir: &Path) -> (WatchGuard, mpsc::Receiver<UserFilesChange>) {
+    let known = files::scan(dir).iter().map(|f| f.stem.to_lowercase()).collect();
     let (tx, rx) = mpsc::channel();
-    let guard = start_with_sink(dir, Box::new(move |c| drop(tx.send(c)))).unwrap();
+    let guard = start_with_sink(dir, known, Box::new(move |c| drop(tx.send(c)))).unwrap();
     (guard, rx)
 }
 

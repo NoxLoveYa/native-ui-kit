@@ -1,7 +1,10 @@
 //! User theme folder: discovery, size caps, the `schema.json` copy and the persisted selection.
 //!
-//! The hooks in `theme/mod.rs` call into this module. Everything here is plain `std::fs`; the watcher
-//! (`watch.rs`) reuses [`read_file`], [`scan`] and [`stem_of`] from a worker thread.
+//! `theme/mod.rs` calls into this module. Everything here is plain `std::fs`; the watcher (`watch.rs`) reuses
+//! [`read_file`], [`scan`] and [`stem_of`] from a worker thread.
+//!
+//! Only regular files are themes. A symlink or junction is skipped by the scan and refused by the read (the
+//! watcher reads single paths, so it needs the same rule there).
 
 use super::{ThemeId, ThemeStoreConfig, UserDir, UserFile};
 use std::fs;
@@ -91,6 +94,11 @@ fn is_busy(e: &io::Error) -> bool {
 }
 
 fn read_text(path: &Path) -> Result<String, io::Error> {
+    // Same rule as the scan, which looks at the entry itself, not at what a link points to: `File::open`
+    // would follow a symlink, and the watcher would then read a file the scan never listed.
+    if !fs::symlink_metadata(path)?.file_type().is_file() {
+        return Err(io::ErrorKind::NotFound.into());
+    }
     let file = fs::File::open(path)?;
     let meta = file.metadata()?;
     if !meta.is_file() {
@@ -145,7 +153,7 @@ pub(crate) fn load_file(path: &Path) -> Result<UserFile, Skip> {
         Err(ReadError::Gone) => return Err(Skip::Gone),
         Err(ReadError::Busy) => return Err(Skip::Busy),
     };
-    Ok(UserFile { stem, path: Some(path.to_path_buf()), content })
+    Ok(UserFile::new(stem, Some(path.to_path_buf()), content))
 }
 
 /// Every `*.json` theme file in `dir` (not `schema.json`), by file name, at most [`MAX_FILES`].

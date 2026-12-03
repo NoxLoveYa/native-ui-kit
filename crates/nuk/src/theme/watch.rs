@@ -1,13 +1,17 @@
 //! Live watching of the user theme folder: `notify` events, a debounce thread, and delivery to the UI thread.
 //!
 //! ```text
-//! notify thread ──Msg──▶ worker thread (debounce, read, no parsing) ──UserFilesChange──▶ sink
-//!                                                                        │ production: slint::invoke_from_event_loop
-//!                                                                        ▼ UI thread: ThemeStore::apply_user_files
+//! notify thread ──Msg──▶ worker thread (debounce, read, hash, parse) ──UserFilesChange──▶ sink
+//!                                                                          │ production: slint::invoke_from_event_loop
+//!                                                                          ▼ UI thread: ThemeStore::apply_user_files
 //! ```
 //!
-//! The worker only reads files. Parsing, merging and applying happen in `ThemeStore::apply_user_files` on the
-//! UI thread (a theme file is at most 256 KiB, so that is cheap).
+//! The worker reads each changed file and parses it ([`UserFile::prepare`]: JSON syntax, top-level keys, the
+//! `kit` overlay checked against the leaf table, the diagnostics capped), so the UI thread never parses a
+//! changed file. The merge over the base theme stays on the UI thread (`ThemeStore::apply_user_files`): it
+//! depends on every theme the changed one extends, and those live in the single-threaded store. It is cheap
+//! (the parsed overlay holds valid leaves only) and cached per theme, so a batch merges only the changed
+//! themes and those that extend them.
 
 use super::{ThemeStore, UserFile, UserFilesChange, files};
 use notify::{EventKind, RecursiveMode, Watcher};
@@ -170,27 +174,19 @@ enum Msg {
     Stop,
 }
 
-/// Lowercase stems of the theme files in `dir`, to enforce the file cap while watching.
-fn known_stems(dir: &Path) -> HashSet<String> {
-    let Ok(rd) = std::fs::read_dir(dir) else { return HashSet::new() };
-    rd.filter_map(Result::ok)
-        .map(|e| e.path())
-        .filter(|p| files::is_theme_path(p))
-        .filter_map(|p| files::stem_of(&p))
-        .map(|s| s.to_lowercase())
-        .collect()
-}
-
-/// What to deliver for one flush. Reads the files; never parses them.
+/// What to deliver for one flush. Reads and parses the files.
 struct Flush {
     change: Option<UserFilesChange>,
     /// Files that are still locked: try again soon.
     busy: Vec<PathBuf>,
 }
 
+/// `known`: the lowercase stems that count towards the file cap. It starts as the stems of the files the store
+/// read at its scan (at most [`files::MAX_FILES`]), so a folder with 70 files does not let a file that the scan
+/// left out in later. It is a soft cap: a file that is removed makes room for a new one.
 fn flush(dir: &Path, due: Due, known: &mut HashSet<String>) -> Flush {
     if due.rescan {
-        let files = files::scan(dir);
+        let files: Vec<UserFile> = files::scan(dir).into_iter().map(UserFile::prepare).collect();
         *known = files.iter().map(|f| f.stem.to_lowercase()).collect();
         return Flush { change: Some(UserFilesChange::Replace(files)), busy: Vec::new() };
     }
@@ -211,7 +207,7 @@ fn flush(dir: &Path, due: Due, known: &mut HashSet<String>) -> Flush {
                     continue;
                 }
                 known.insert(lower.clone());
-                outcome.insert(lower, Ok(file));
+                outcome.insert(lower, Ok(file.prepare()));
             }
             Err(files::Skip::Gone) => {
                 known.remove(&lower);
@@ -232,9 +228,8 @@ fn flush(dir: &Path, due: Due, known: &mut HashSet<String>) -> Flush {
     Flush { change, busy }
 }
 
-fn worker(dir: PathBuf, rx: mpsc::Receiver<Msg>, sink: Sink) {
+fn worker(dir: PathBuf, rx: mpsc::Receiver<Msg>, mut known: HashSet<String>, sink: Sink) {
     let mut debounce = Debounce::new(QUIET, MAX_WAIT);
-    let mut known = known_stems(&dir);
     let mut attempts: HashMap<PathBuf, u8> = HashMap::new();
     loop {
         let msg = match debounce.deadline() {
@@ -283,8 +278,9 @@ fn worker(dir: PathBuf, rx: mpsc::Receiver<Msg>, sink: Sink) {
 // Starting.
 // ---------------------------------------------------------------------------------------------
 
-/// Watch `dir` (created if missing) and hand every batch to `sink` from the worker thread.
-pub(crate) fn start_with_sink(dir: &Path, sink: Sink) -> Result<WatchGuard, WatchError> {
+/// Watch `dir` (created if missing) and hand every batch to `sink` from the worker thread. `known`: the stems
+/// the folder scan read (see [`flush`]).
+pub(crate) fn start_with_sink(dir: &Path, known: HashSet<String>, sink: Sink) -> Result<WatchGuard, WatchError> {
     files::ensure_dir(dir).map_err(WatchError::Io)?;
 
     let (tx, rx) = mpsc::channel::<Msg>();
@@ -318,7 +314,7 @@ pub(crate) fn start_with_sink(dir: &Path, sink: Sink) -> Result<WatchGuard, Watc
     let owned = dir.to_path_buf();
     let thread = std::thread::Builder::new()
         .name("nuk-theme-watch".into())
-        .spawn(move || worker(owned, rx, sink))
+        .spawn(move || worker(owned, rx, known, sink))
         .map_err(WatchError::Io)?;
     Ok(WatchGuard { tx, stopped: Arc::new(AtomicBool::new(false)), thread: Some(thread), _watcher: watcher, key: None })
 }
@@ -363,7 +359,7 @@ pub(crate) fn start(store: &ThemeStore) -> Result<WatchGuard, WatchError> {
         }
     });
 
-    match start_with_sink(&dir, sink) {
+    match start_with_sink(&dir, store.file_stems(), sink) {
         Ok(mut guard) => {
             guard.stopped = stopped;
             guard.key = Some(key);

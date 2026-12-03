@@ -222,16 +222,16 @@ fn persist_select_and_fallback() {
     assert_eq!(s2.selected(), ocean);
     assert_eq!(s2.kit().accent, crate::theme::Rgba::parse("#3aa0ff").unwrap());
 
-    // the file is gone at the next start: Fallback to the first listener, and the persisted id stays
+    // the file is gone at the next start: `startup_fallback()` says so (to every listener, not only the first),
+    // and the persisted id stays
     fs::remove_file(themes.join("ocean.json")).unwrap();
     let s3 = ThemeStore::new(cfg()).unwrap();
-    let log = events(&s3);
     assert_eq!(s3.selected().as_str(), "builtin:liquid-dark");
-    assert!(
-        log.borrow().iter().any(|e| matches!(e, ThemeEvent::Fallback { wanted, used } if wanted == &ocean && used.as_str() == "builtin:liquid-dark")),
-        "{:?}",
-        log.borrow()
-    );
+    let expected = ThemeEvent::Fallback { wanted: ocean.clone(), used: ThemeId::builtin("liquid-dark") };
+    assert_eq!(s3.startup_fallback(), Some(expected.clone()));
+    let (first, second) = (events(&s3), events(&s3));
+    assert!(first.borrow().is_empty() && second.borrow().is_empty(), "no replay: the getter is the way");
+    assert_eq!(s3.startup_fallback(), Some(expected), "it stays until an explicit selection");
     let after: serde_json::Value = serde_json::from_str(&fs::read_to_string(&persisted).unwrap()).unwrap();
     assert_eq!(after["selected"], "user:ocean", "a fallback is not persisted");
 
@@ -253,6 +253,108 @@ fn persist_select_and_fallback() {
     s4.select(&ThemeId::builtin("liquid-light")).unwrap();
     let after: serde_json::Value = serde_json::from_str(&fs::read_to_string(&persisted).unwrap()).unwrap();
     assert_eq!(after["selected"], "builtin:liquid-light");
+}
+
+fn persisted_id(path: &Path) -> serde_json::Value {
+    let body: serde_json::Value = serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap();
+    body["selected"].clone()
+}
+
+/// M2: a select that fails while applying leaves the selection, the persisted file and the window as they were.
+#[test]
+fn failed_select_leaves_the_persisted_file_alone() {
+    use crate::theme::mock::Mock;
+    let fake = FakeAppData::new();
+    let themes = fake.root().join(APP).join("themes");
+    fs::create_dir_all(&themes).unwrap();
+    fs::write(themes.join("ocean.json"), theme("Ocean", "#123456")).unwrap();
+    let persisted = fake.root().join(APP).join("nuk").join("theme.json");
+
+    let s = ThemeStore::new(ThemeStoreConfig::new(APP)).unwrap();
+    let window = Mock::new(false);
+    s.attach_inner(None, window.clone()).unwrap();
+    s.select(&ThemeId::builtin("liquid-light")).unwrap();
+    let before = fs::read_to_string(&persisted).unwrap();
+    assert_eq!(persisted_id(&persisted), "builtin:liquid-light");
+
+    window.fail_on_red.set(Some(0x12));
+    let ocean = ThemeId::user("ocean");
+    assert!(matches!(s.select(&ocean), Err(crate::theme::SelectError::Apply(_))));
+    assert_eq!(s.selected().as_str(), "builtin:liquid-light");
+    assert_eq!(fs::read_to_string(&persisted).unwrap(), before, "the persisted file is untouched");
+    assert_eq!(window.red(), Some(0x0f), "the window shows liquid-light again");
+
+    // a restart still comes back to liquid-light
+    assert_eq!(ThemeStore::new(ThemeStoreConfig::new(APP)).unwrap().selected().as_str(), "builtin:liquid-light");
+}
+
+/// M3: a fixed window whose file was deleted. `reload()` runs, and the next `select` still works.
+#[test]
+fn deleted_fixed_theme_file_does_not_break_select() {
+    use crate::theme::mock::Mock;
+    let tmp = tempfile::tempdir().unwrap();
+    fs::write(tmp.path().join("f.json"), theme("F", "#778899")).unwrap();
+    let s = ThemeStore::new(custom(tmp.path())).unwrap();
+    let (main, compare) = (Mock::new(false), Mock::new(false));
+    s.attach_inner(None, main.clone()).unwrap();
+    s.attach_inner(Some(ThemeId::user("f")), compare.clone()).unwrap();
+    assert_eq!(compare.red(), Some(0x77));
+
+    fs::remove_file(tmp.path().join("f.json")).unwrap();
+    s.reload();
+    assert_eq!(status(&s, "user:f"), None);
+
+    s.select(&ThemeId::builtin("liquid-light")).expect("select succeeds");
+    assert_eq!(main.red(), Some(0x0f), "the main window applied");
+    assert_eq!(compare.red(), Some(0x2e), "the orphaned compare window shows the default");
+}
+
+/// L14: a theme added from a string has no file, so a selection of it is never written.
+#[test]
+fn memory_themes_are_never_persisted() {
+    let fake = FakeAppData::new();
+    let persisted = fake.root().join(APP).join("nuk").join("theme.json");
+    let s = ThemeStore::new(ThemeStoreConfig::new(APP).new_file_policy(NewFilePolicy::Select)).unwrap();
+
+    let id = s.add_theme_json("mem", &theme("Mem", "#010203"));
+    assert_eq!(s.selected(), id, "Select policy selects it");
+    assert!(!persisted.exists(), "but nothing is written for an id with no file");
+
+    s.select(&ThemeId::builtin("liquid-light")).unwrap();
+    assert_eq!(persisted_id(&persisted), "builtin:liquid-light");
+    s.select(&id).unwrap();
+    assert_eq!(s.selected(), id);
+    assert_eq!(persisted_id(&persisted), "builtin:liquid-light", "an explicit select of it does not overwrite the last real choice");
+
+    // a restart is not confused by a stale `user:mem`
+    let s2 = ThemeStore::new(ThemeStoreConfig::new(APP)).unwrap();
+    assert_eq!(s2.selected().as_str(), "builtin:liquid-light");
+    assert_eq!(s2.startup_fallback(), None);
+
+    // a theme that has a file is persisted by the Select policy
+    let themes = fake.root().join(APP).join("themes");
+    fs::write(themes.join("real.json"), theme("Real", "#040506")).unwrap();
+    s.reload();
+    assert_eq!(s.selected().as_str(), "user:real");
+    assert_eq!(persisted_id(&persisted), "user:real");
+}
+
+/// L1: the startup `Fallback` is a getter that any code can read; an explicit selection clears it.
+#[test]
+fn startup_fallback_is_cleared_by_an_explicit_select() {
+    let fake = FakeAppData::new();
+    let persisted = fake.root().join(APP).join("nuk").join("theme.json");
+    fs::create_dir_all(persisted.parent().unwrap()).unwrap();
+    fs::write(&persisted, r#"{"version":1,"selected":"user:gone"}"#).unwrap();
+
+    let s = ThemeStore::new(ThemeStoreConfig::new(APP)).unwrap();
+    assert!(matches!(s.startup_fallback(), Some(ThemeEvent::Fallback { wanted, used })
+        if wanted == ThemeId::user("gone") && used.as_str() == "builtin:liquid-dark"));
+    s.select(&ThemeId::builtin("liquid-light")).unwrap();
+    assert_eq!(s.startup_fallback(), None);
+
+    let clean = ThemeStore::new(ThemeStoreConfig::new(APP)).unwrap();
+    assert_eq!(clean.startup_fallback(), None, "nothing to report when the persisted theme loaded");
 }
 
 #[test]
