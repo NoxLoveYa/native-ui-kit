@@ -433,7 +433,11 @@ impl<T: ThemeTarget + ComponentHandle + 'static> AnyTarget for WeakTarget<T> {
 #[derive(Clone)]
 struct Target {
     key: u64,
+    /// The theme a fixed window wants (`attach_fixed`); never changed after the attach, so a theme that comes back
+    /// is shown again. `None`: the window follows the selection.
     fixed: Option<ThemeId>,
+    /// What a fixed window shows now: `fixed`, or the default theme while `fixed` cannot be prepared.
+    shown: Option<ThemeId>,
     imp: Rc<dyn AnyTarget>,
 }
 
@@ -799,6 +803,12 @@ impl Inner {
         self.find(id).is_some_and(Entry::usable)
     }
 
+    /// The tokens behind the theme each fixed window wants (`None`: the theme is gone or has no tokens), in the order
+    /// of the windows. What `apply_user_files` compares before and after a change of the files.
+    fn fixed_tokens(&self) -> Vec<Option<Loaded>> {
+        self.targets.iter().filter_map(|t| t.fixed.as_ref()).map(|id| self.find(id).and_then(|e| e.loaded.clone())).collect()
+    }
+
     fn default_id(&self) -> ThemeId {
         self.cfg
             .default_theme
@@ -1010,7 +1020,7 @@ impl ThemeStore {
             }
             i.next_target += 1;
             let key = i.next_target;
-            i.targets.push(Target { key, fixed: fixed.clone(), imp: imp.clone() });
+            i.targets.push(Target { key, fixed: fixed.clone(), shown: fixed.clone(), imp: imp.clone() });
             key
         };
         let id = fixed.clone().unwrap_or_else(|| self.selected());
@@ -1198,11 +1208,13 @@ impl ThemeStore {
     /// with `NewFilePolicy::Select` selects a new, non-broken theme; re-applies when the selected theme's
     /// tokens changed; keeps the last good tokens when it broke; falls back to the default when it disappeared.
     pub(crate) fn apply_user_files(&self, change: UserFilesChange) {
-        let (old_ids, old_selected, selected_id) = {
+        let (old_ids, old_selected, selected_id, old_fixed) = {
             let mut i = self.inner.borrow_mut();
             let old_ids: Vec<ThemeId> = i.user.iter().map(|e| e.id.clone()).collect();
             let selected_id = i.selected.clone();
             let old_selected = i.find(&selected_id).and_then(|e| e.loaded.clone());
+            // The tokens behind every window fixed to a theme (None: the theme is gone or has none).
+            let old_fixed = i.fixed_tokens();
             i.set_sources(change);
             i.rebuild_user();
             // The selected theme is gone: point at the default before any event goes out, so a listener of
@@ -1211,7 +1223,7 @@ impl ThemeStore {
             if i.find(&selected_id).is_none() {
                 i.selected = i.default_id();
             }
-            (old_ids, old_selected, selected_id)
+            (old_ids, old_selected, selected_id, old_fixed)
         };
 
         self.emit(&ThemeEvent::ListChanged);
@@ -1236,7 +1248,9 @@ impl ThemeStore {
             let used = self.inner.borrow().default_id();
             let _ = self.switch_to(&used, false);
             self.emit(&ThemeEvent::Fallback { wanted: selected_id, used });
-        } else if usable && new_loaded != old_selected {
+        } else if (usable && new_loaded != old_selected) || self.inner.borrow().fixed_tokens() != old_fixed {
+            // The selected theme changed, or the theme of a fixed window did (an edit, a deletion, a file that is
+            // back): `apply_all` also brings each fixed window to what it wants, or to the default while it cannot.
             let _ = self.apply_and_announce();
         }
     }
@@ -1382,7 +1396,10 @@ impl ThemeStore {
                         fixed.clone()
                     }
                     Err(e) => {
-                        eprintln!("nuk: a window fixed to `{fixed}` cannot keep it ({e}); showing `{default}` instead");
+                        // Said once: the window already shows the default while its theme stays unusable.
+                        if t.shown.as_ref() != Some(&default) {
+                            eprintln!("nuk: a window fixed to `{fixed}` cannot keep it ({e}); showing `{default}` instead");
+                        }
                         if prepared.iter().all(|(p, _)| p != &default) {
                             match self.prepare(&default, checker.as_deref()) {
                                 Ok(p) => prepared.push((default.clone(), p)),
@@ -1426,8 +1443,10 @@ impl ThemeStore {
             let mut i = self.inner.borrow_mut();
             i.targets.retain(|t| !gone.contains(&t.key));
             for t in &mut i.targets {
+                // Only what is shown changes: `fixed` stays what the window wants, so the theme comes back when its
+                // file does.
                 if let Some((_, id)) = shows.iter().find(|(k, _)| *k == t.key) {
-                    t.fixed = t.fixed.as_ref().map(|_| id.clone());
+                    t.shown = t.fixed.as_ref().map(|_| id.clone());
                 }
             }
             if first_err.is_none() {

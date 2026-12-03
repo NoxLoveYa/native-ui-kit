@@ -14,9 +14,12 @@ thread_local! {
     static QUEUE: ToastQueue = ToastQueue::new();
 }
 
-/// What the `toast-long` state says: long enough for the 3-line clamp at 520 px.
+/// What the `toast-long` state says: far more than 3 lines at the toast's 560 px maximum, so the clamp's ellipsis shows.
 const LONG: &str = "The firmware update was written to the controller, the controller restarted, and it came back on a different \
-    COM port than before, so the bridge could not find it again until you unplug it and plug it back in, which also resets the pairing.";
+    COM port than before, so the bridge could not find it again until you unplug it and plug it back in, which also resets the pairing. \
+    After that, open the device list, pick the controller once more, and run the calibration from the start: the old offsets were stored \
+    for the previous port and are ignored now, the profiles that were bound to the old port stay unassigned until you bind them again, \
+    and the last session's recording was cut off when the controller restarted, so it has to be recorded again.";
 
 /// Attach every window to the queue; the main window's page also asks Rust for toasts (the compare window shows the
 /// same page, and would ask twice).

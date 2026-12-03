@@ -87,8 +87,13 @@ export component TextField inherits Rectangle {
     min-height: col.min-height;
 
     changed focused => {
-        // Ctrl+Z belongs to the field while it has the focus, not to the toast's undo.
-        KitFocus.text-editing = root.focused;
+        // Ctrl+Z belongs to the field while it has the focus, not to the toast's undo. Counted, not set: another field
+        // that gains the focus in the same turn may run its handler before or after this one.
+        if (root.focused) {
+            KitFocus.begin-edit();
+        } else {
+            KitFocus.end-edit();
+        }
     }
     changed request-seq => {
         if (root.focus-id != "" && KitFocus.target == root.focus-id && root.enabled) {

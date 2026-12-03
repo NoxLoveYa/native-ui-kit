@@ -22,8 +22,11 @@ component StateRow inherits Rectangle {
 
     height: 44px;
 
+    // `alignment: start`: a stretch layout of fixed-width children has a maximum width (their sum), which the window
+    // would take as its own maximum.
     HorizontalLayout {
         spacing: Theme.t.space.xs;
+        alignment: start;
         Text {
             width: 72px;
             text: root.name;

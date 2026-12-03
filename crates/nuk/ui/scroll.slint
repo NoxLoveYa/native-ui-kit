@@ -11,6 +11,10 @@ export component ScrollArea inherits Rectangle {
     in property <length> content-padding: Theme.t.space.xs;
     // The gap between the children.
     in property <length> content-spacing: 0px;
+    // false: a pointer drag does not pan the content (the wheel, `scroll-by` and `ensure-visible` still scroll). Needed
+    // when the content has its own drag, such as ReorderList's grips: a Flickable that can scroll takes a mouse drag
+    // from a TouchArea inside it after 8 px.
+    in property <bool> interactive: true;
     // The preferred height of the content with its padding.
     out property <length> content-height: content.preferred-height;
     // How far the content is scrolled (0 at the top).
@@ -28,13 +32,18 @@ export component ScrollArea inherits Rectangle {
     clip: true;
 
     // Moves the viewport the least amount that shows the band [y, y + h) (content coordinates, padding included).
-    // Select, Menu and ReorderList use it to scroll the active row into view.
+    // Select and Menu use it to scroll the active row into view.
     public function ensure-visible(y: length, h: length) {
         if (y < -fl.content-y) {
             fl.content-y = min(0px, max(fl.height - root.vh, -y));
         } else if (y + h > -fl.content-y + fl.height) {
             fl.content-y = min(0px, max(fl.height - root.vh, -(y + h - fl.height)));
         }
+    }
+
+    // Scrolls by `d` (positive: down, content moves up), kept inside the content. ReorderList's edge scroll uses it.
+    public function scroll-by(d: length) {
+        fl.content-y = Math.min(0px, Math.max(fl.height - root.vh, fl.content-y - d));
     }
 
     changed vy => {
@@ -46,6 +55,7 @@ export component ScrollArea inherits Rectangle {
     hover := TouchArea { }
 
     fl := Flickable {
+        interactive: root.interactive;
         content-height: root.vh;
         content := VerticalLayout {
             alignment: start;

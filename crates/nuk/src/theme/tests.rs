@@ -667,6 +667,66 @@ fn a_deleted_fixed_theme_does_not_block_later_applies() {
     assert_eq!(main.red(), Some(0x2e));
 }
 
+/// N3: a file edit of the theme a fixed window shows re-applies that window, although the selection did not change.
+#[test]
+fn editing_the_file_of_a_fixed_theme_updates_the_fixed_window() {
+    let s = store();
+    let main = Mock::new(false);
+    let compare = Mock::new(false);
+    s.attach_inner(None, main.clone()).unwrap();
+    let f = s.add_theme_json("f", &theme("F", None, r##"{ "accent": "#778899" }"##));
+    s.attach_inner(Some(f.clone()), compare.clone()).unwrap();
+    assert_eq!(compare.red(), Some(0x77));
+    let main_before = main.red();
+
+    s.add_theme_json("f", &theme("F", None, r##"{ "accent": "#445566" }"##));
+    assert_eq!(compare.red(), Some(0x44), "the fixed window follows the edit");
+    assert_eq!(main.red(), main_before, "the selected theme is the same one");
+    assert_eq!(s.selected().as_str(), "builtin:liquid-dark");
+
+    // an edit of another theme touches nobody
+    let applied = compare.applied.borrow().len();
+    s.add_theme_json("other", &theme("Other", None, r##"{ "accent": "#010203" }"##));
+    assert_eq!(compare.applied.borrow().len(), applied, "an unrelated file does not re-apply the fixed window");
+
+    // the same text again changes nothing either
+    s.add_theme_json("f", &theme("F", None, r##"{ "accent": "#445566" }"##));
+    assert_eq!(compare.applied.borrow().len(), applied);
+}
+
+/// N3: a fixed window shows the default while its file is gone, and the theme again when the file is back (the wanted id
+/// is kept apart from the shown one).
+#[test]
+fn a_fixed_theme_comes_back_with_its_file() {
+    let s = store();
+    let main = Mock::new(false);
+    let compare = Mock::new(false);
+    s.attach_inner(None, main.clone()).unwrap();
+    let f = s.add_theme_json("f", &theme("F", None, r##"{ "accent": "#778899" }"##));
+    s.attach_inner(Some(f.clone()), compare.clone()).unwrap();
+    assert_eq!(compare.red(), Some(0x77));
+
+    s.apply_user_files(UserFilesChange::Delta { upserts: vec![], removed: vec!["f".into()] });
+    assert_eq!(compare.red(), Some(0x2e), "the file is gone: the window shows the default theme at once");
+    {
+        let i = s.inner.borrow();
+        let t = i.targets.iter().find(|t| t.fixed.is_some()).unwrap();
+        assert_eq!(t.fixed.as_ref(), Some(&f), "it still wants its theme");
+        assert_eq!(t.shown.as_ref(), Some(&ThemeId::builtin("liquid-dark")));
+    }
+
+    // another change while it is gone leaves it on the default
+    s.select(&ThemeId::builtin("liquid-light")).unwrap();
+    assert_eq!(main.red(), Some(0x0f));
+    assert_eq!(compare.red(), Some(0x2e));
+
+    // the file is back (different tokens): the window shows it again, the main window is not touched
+    s.add_theme_json("f", &theme("F", None, r##"{ "accent": "#334455" }"##));
+    assert_eq!(compare.red(), Some(0x33), "the theme is back in the fixed window");
+    assert_eq!(s.inner.borrow().targets.iter().find(|t| t.fixed.is_some()).unwrap().shown.as_ref(), Some(&f));
+    assert_eq!(main.red(), Some(0x0f), "the main window still follows the selection");
+}
+
 /// L2: the window that checks the app section is a live one.
 #[test]
 fn a_dead_first_window_does_not_disable_the_app_check() {

@@ -76,6 +76,9 @@ export component GalleryWindow inherits Window {
     // 500 px or less keeps the snap layout zones usable.
     min-width: 500px;
     min-height: 360px;
+    // Not the page's: a row of fixed-width children in a stretch layout has a maximum width (their sum), and the window
+    // would shrink to it on that page and stay small. 500 px minimum above stays.
+    max-width: 16384px;
     preferred-width: 880px;
     preferred-height: 700px;
     default-font-family: Theme.t.font.family;

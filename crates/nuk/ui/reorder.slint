@@ -14,9 +14,10 @@
 // position), so rows may have any height and the list needs no geometry of its rows. Rows keep tracking while the list
 // scrolls, because the absolute position changes with it.
 //
-// The list scrolls itself (its own Flickable, not `ScrollArea`: that one lets a quick mouse drag pan its content, which
-// would take the grip's drag away; see the WP5 notes).
+// The list scrolls in a `ScrollArea { interactive: false }`: a mouse drag must not pan the content, or it would take the
+// grip's drag away (see the WP5 notes). The wheel and the edge auto-scroll still move it.
 import { Theme } from "tokens.slint";
+import { ScrollArea } from "scroll.slint";
 import { GlassSurface, Material } from "glass.slint";
 import { FocusRing, Focusable } from "focus.slint";
 import { Icon, Icons } from "icon.slint";
@@ -354,16 +355,15 @@ export component ReorderList inherits Rectangle {
     // The gap the last "Step k of N" was said for (-2: the lift has not been said yet).
     private property <int> said-gap: -2;
     private property <length> speed: ReorderMath.edge-speed(root.state.pointer-y, fl.absolute-position.y, fl.absolute-position.y + fl.height);
-    private property <length> vh: max(content.preferred-height, fl.height);
     // The drop line's y in the list: the row's top edge less half the spacing, or the last row's bottom plus half of it.
     private property <length> line-top: root.state.line-y - root.absolute-position.y + (root.state.gap == root.state.count ? root.row-spacing / 2 : -root.row-spacing / 2);
 
-    preferred-height: content.preferred-height;
+    preferred-height: fl.content-height;
     accessible-role: list;
     accessible-label: root.label;
 
     function scroll-by(d: length) {
-        fl.content-y = Math.min(0px, Math.max(fl.height - root.vh, fl.content-y - d));
+        fl.scroll-by(d);
     }
     // Keeps the line 48 px inside the viewport while the arrow keys move it.
     function reveal(window-y: length) {
@@ -441,31 +441,11 @@ export component ReorderList inherits Rectangle {
         }
     }
 
-    Rectangle {
-        clip: true;
-        // Under the content: it only reads the pointer position; the rows take the clicks first.
-        hover := TouchArea { }
-        fl := Flickable {
-            // A press on a row must reach the row, not pan the list: the wheel and the keyboard scroll it.
-            interactive: false;
-            content-height: root.vh;
-            content := VerticalLayout {
-                alignment: start;
-                spacing: root.row-spacing;
-                padding: Theme.t.space.xs;
-                @children
-            }
-        }
-        // The scroll bar (the same look as ScrollArea's).
-        Rectangle {
-            visible: content.preferred-height > fl.height + 0.5px && hover.has-hover;
-            x: root.width - 9px;
-            y: (fl.height - self.height) * (-fl.content-y / max(root.vh - fl.height, 1px));
-            width: 6px;
-            height: min(root.vh, max(24px, fl.height * fl.height / root.vh));
-            border-radius: 3px;
-            background: Theme.t.scrollbar-thumb-hover;
-        }
+    fl := ScrollArea {
+        // A press on a row must reach the row, not pan the list: the wheel and the keyboard scroll it.
+        interactive: false;
+        content-spacing: root.row-spacing;
+        @children
     }
 
     // The drop line: 2 px, `accent` where a drop would move the row, dim where it would do nothing.

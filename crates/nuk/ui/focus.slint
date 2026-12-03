@@ -42,8 +42,22 @@ export component FocusRing inherits Rectangle {
 export global KitFocus {
     in-out property <string> target;
     in-out property <int> seq;
-    // Set by TextField while it has the focus: Ctrl+Z belongs to it then, not to the toast's undo.
+    // A text field has the focus: Ctrl+Z belongs to it then, not to the toast's undo. Kept by TextField through
+    // `begin-edit()` and `end-edit()`; true while `editors > 0`, so two fields that lose and gain the focus in one turn
+    // give the right answer in either order (a plain bool written by each field would not).
     in-out property <bool> text-editing;
+    // The number of text fields that have the focus (0 or 1; more only while a handoff is half done).
+    out property <int> editors;
+    // A text field took the focus.
+    public function begin-edit() {
+        root.editors += 1;
+        root.text-editing = true;
+    }
+    // A text field lost the focus.
+    public function end-edit() {
+        root.editors = max(0, root.editors - 1);
+        root.text-editing = root.editors > 0;
+    }
     // The id of the last widget that took a request. In-out (spec: out) so that `focus_glue!` can clear it before
     // a request, which is how FocusReturn tells a fresh answer from an old one.
     in-out property <string> last-acked;

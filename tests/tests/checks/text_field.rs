@@ -102,5 +102,23 @@ fn tf5_text_editing() -> Check {
     ensure(!ui.get_editing(), || "the flag stayed after the focus left the field".into())?;
     ui.invoke_focus_name();
     settle();
-    ensure(ui.get_editing(), || "the second field did not set the flag".into())
+    ensure(ui.get_editing(), || "the second field did not set the flag".into())?;
+
+    // field to field: the handoff leaves exactly one editor, so the flag stays set whichever handler runs first
+    ui.invoke_focus_search();
+    settle();
+    ensure(ui.get_editing() && ui.get_editors() == 1, || format!("field to field: editing {}, editors {}", ui.get_editing(), ui.get_editors()))?;
+    ui.invoke_focus_name();
+    settle();
+    ensure(ui.get_editing() && ui.get_editors() == 1, || format!("field to field, back: editing {}, editors {}", ui.get_editing(), ui.get_editors()))?;
+    // the same turn many times over, without settling in between
+    for _ in 0..3 {
+        ui.invoke_focus_search();
+        ui.invoke_focus_name();
+    }
+    settle();
+    ensure(ui.get_editing() && ui.get_editors() == 1, || format!("quick handoffs: editing {}, editors {}", ui.get_editing(), ui.get_editors()))?;
+    ui.invoke_focus_button();
+    settle();
+    ensure(!ui.get_editing() && ui.get_editors() == 0, || format!("field to button: editing {}, editors {}", ui.get_editing(), ui.get_editors()))
 }

@@ -18,6 +18,7 @@ export component TextFieldProbe inherits Window {
     out property <bool> search-focus: f1.has-focus;
     out property <bool> name-focus: f2.has-focus;
     out property <bool> editing: KitFocus.text-editing;
+    out property <int> editors: KitFocus.editors;
     public function focus-search() {
         f1.focus();
     }

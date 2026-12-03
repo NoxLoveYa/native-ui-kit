@@ -16,6 +16,7 @@ pub fn checks() -> Vec<Entry> {
         ("RL5", "a pointer drag of the grip over the next rows: moved, line, cancel", rl5_pointer),
         ("RL7", "roles: list, list-item with index and count, grip button and its label", rl7_a11y),
         ("RL8", "the edge zone scrolls the list while a row is dragged, and only then", rl8_edge_scroll),
+        ("RL9", "the list scrolls with the wheel; a mouse drag of its content does not pan it", rl9_wheel_not_pan),
     ]
 }
 
@@ -309,6 +310,38 @@ fn rl8_edge_scroll() -> Check {
     ui.window().dispatch_event(WindowEvent::PointerReleased { position: LogicalPosition::new(gx, target), button: PointerEventButton::Left });
     settle();
     ensure(ui.get_moves() == 0, || "the release after an Escape moved a row".into())
+}
+
+/// RL9: the list's `ScrollArea { interactive: false }`: the wheel scrolls it, and a plain mouse drag that starts on a row's
+/// content (not the grip) does not pan it.
+fn rl9_wheel_not_pan() -> Check {
+    let ui = probe()?;
+    ui.set_list_max(120.0);
+    settle();
+    let gate_y = || find(&ui, "Gate").map(|r| r.absolute_position().y).ok_or("no row Gate".to_string());
+    let y0 = gate_y()?;
+    let list = find(&ui, "Filters").ok_or("no list named Filters")?;
+    let (lx, ly) = centre(&list);
+
+    // a drag of the row's content by 40 px: no pan
+    pointer(&ui, lx, ly);
+    ui.window().dispatch_event(WindowEvent::PointerPressed { position: LogicalPosition::new(lx, ly), button: PointerEventButton::Left });
+    let mut y = ly;
+    while y > ly - 40.0 {
+        y -= 5.0;
+        pointer(&ui, lx, y);
+        advance(16);
+    }
+    ui.window().dispatch_event(WindowEvent::PointerReleased { position: LogicalPosition::new(lx, y), button: PointerEventButton::Left });
+    settle();
+    ensure((gate_y()? - y0).abs() < 0.01, || format!("a mouse drag panned the list: {y0} -> {}", gate_y().unwrap_or(0.0)))?;
+
+    // the wheel scrolls
+    ui.window().dispatch_event(WindowEvent::PointerScrolled { position: LogicalPosition::new(lx, ly), delta_x: 0.0, delta_y: -30.0 });
+    advance(16 * 4);
+    settle();
+    let after = gate_y()?;
+    ensure(after < y0 - 5.0, || format!("the wheel did not scroll the list: {y0} -> {after}"))
 }
 
 /// RL7: the list is a `list` named by its label; each row is a `list-item` with its name, index and count; each grip is a
