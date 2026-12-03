@@ -1,0 +1,17 @@
+// STUB (WP6): the Typical screen page. Replace with the state matrix and the live demo (phase-3-widgets.md section 8.3); keep the
+// exported names: TypicalPage and DemoTypical.
+import { PageHeader } from "../parts/page-header.slint";
+import { Theme } from "@nuk/tokens.slint";
+
+export global DemoTypical { }
+
+export component TypicalPage inherits Rectangle {
+    VerticalLayout {
+        alignment: start;
+        padding: Theme.t.space.xl;
+        PageHeader {
+            title: "Typical screen";
+            subtitle: "In progress (WP6).";
+        }
+    }
+}

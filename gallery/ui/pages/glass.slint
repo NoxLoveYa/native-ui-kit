@@ -1,9 +1,18 @@
-// Glass: one GlassSurface per material over a stripe board, so blur, tint, rim and shadow can be compared.
-// The surfaces straddle the white, black and grey patches (top) and the stripes (below).
+// Glass: GlassSurface v1 on a stripe board, so blur, tint, rim, shadow and the specular ring can be compared.
+// Demo states (`demo glass <state>`):
+//   default              every material, and every flag, over the stripe board
+//   measure              the three backdrops of the section 4.3 checks (white, grey, stripes), each with a tile
+//   perf-regular-6       six regular elevated surfaces (the `perf` command measures the cost per surface)
+//   perf-regular-6-flat  the same six without the shadow (what the outside shadow alone costs)
+//   perf-regular-30      thirty small regular elevated surfaces (the slope against perf-regular-6 is the cost per surface)
+//   perf-lite-20         twenty lit lite surfaces
 import { Theme } from "@nuk/tokens.slint";
-import { GlassSurface, Material } from "@nuk/glass.slint";
+import { GlassSurface, GlassTone, GlassEdges, Material } from "@nuk/glass.slint";
 import { PageHeader } from "../parts/page-header.slint";
 import { StripeBoard } from "../parts/stripe-board.slint";
+import { RectReporter } from "../parts/reporter.slint";
+import { AppTheme } from "../app-tokens.slint";
+import { Gallery } from "../state.slint";
 
 component MaterialCard inherits Rectangle {
     in property <string> name;
@@ -35,7 +44,142 @@ component MaterialCard inherits Rectangle {
     }
 }
 
+// One flag of GlassSurface on a lite or regular surface, with its name.
+component FlagTile inherits Rectangle {
+    in property <string> name;
+    in property <Material> material: Material.lite;
+    in property <bool> elevated: false;
+    in property <GlassTone> tone: GlassTone.neutral;
+    in property <bool> lit: true;
+    in property <bool> raised: false;
+    in property <bool> selected: false;
+    in property <GlassEdges> edges: GlassEdges.all;
+    in property <length> radius: Theme.t.radius.surface;
+
+    accessible-role: text;
+    accessible-label: root.name;
+
+    GlassSurface {
+        material: root.material;
+        elevated: root.elevated;
+        tone: root.tone;
+        lit: root.lit;
+        raised: root.raised;
+        selected: root.selected;
+        edges: root.edges;
+        radius: root.radius;
+    }
+    Text {
+        width: parent.width - 12px;
+        x: 6px;
+        y: (parent.height - self.height) / 2;
+        text: root.name;
+        horizontal-alignment: center;
+        color: root.tone == GlassTone.neutral ? Theme.t.text-on-glass : (root.tone == GlassTone.accent ? Theme.t.on-accent : Theme.t.on-danger);
+        font-size: Theme.t.font.small;
+        overflow: elide;
+    }
+}
+
+// The three backdrops of the section 4.3 checks. Everything a script measures reports its rectangle (`geom <name>`).
+component MeasureBoard inherits Rectangle {
+    height: 290px;
+
+    HorizontalLayout {
+        spacing: 12px;
+
+        // white: the interior of a regular tile (shadow-through), the shadow below it, the corners
+        Rectangle {
+            background: #ffffff;
+            border-radius: Theme.t.radius.inner;
+            clip: true;
+            GlassSurface {
+                x: 36px;
+                y: 44px;
+                width: 140px;
+                height: 80px;
+                RectReporter { name: "regular-white"; }
+            }
+            Text { x: 8px; y: 6px; text: "white"; color: #000000; font-size: Theme.t.font.small; }
+        }
+        // grey: the rim gradient across the left edge
+        Rectangle {
+            background: AppTheme.t.patch-grey;
+            border-radius: Theme.t.radius.inner;
+            clip: true;
+            GlassSurface {
+                x: 36px;
+                y: 44px;
+                width: 140px;
+                height: 80px;
+                RectReporter { name: "regular-grey"; }
+            }
+            Text { x: 8px; y: 6px; text: "grey"; color: #000000; font-size: Theme.t.font.small; }
+        }
+        // stripes: a regular tile, and a tile that has the regular tint but no blur (the reference)
+        Rectangle {
+            background: AppTheme.t.stripe-b;
+            border-radius: Theme.t.radius.inner;
+            clip: true;
+            for i in 40: Rectangle {
+                x: i * 20px;
+                width: 10px;
+                background: AppTheme.t.stripe-a;
+            }
+            GlassSurface {
+                x: 36px;
+                y: 24px;
+                width: 140px;
+                height: 80px;
+                RectReporter { name: "regular-stripes"; }
+            }
+            Rectangle {
+                x: 36px;
+                y: 160px;
+                width: 140px;
+                height: 80px;
+                border-radius: Theme.t.radius.surface;
+                background: Theme.t.glass.regular.tint;
+                RectReporter { name: "blur0-stripes"; }
+            }
+            Text { x: 8px; y: 266px; text: "stripes"; color: #000000; font-size: Theme.t.font.small; }
+        }
+    }
+}
+
+// n surfaces in a grid over a stripe board, for the `perf` command.
+component PerfBoard inherits StripeBoard {
+    in property <int> count;
+    in property <Material> material: Material.regular;
+    in property <bool> elevated: true;
+    in property <length> cell-w: 200px;
+    in property <length> cell-h: 110px;
+    in property <int> columns: 3;
+    in property <length> gap: 16px;
+
+    height: 460px;
+    border-radius: Theme.t.radius.surface;
+
+    for i in root.count: GlassSurface {
+        x: 12px + Math.mod(i, root.columns) * (root.cell-w + root.gap);
+        y: 112px + Math.floor(i / root.columns) * (root.cell-h + root.gap);
+        width: root.cell-w;
+        height: root.cell-h;
+        material: root.material;
+        elevated: root.elevated;
+    }
+}
+
 export component GlassPage inherits Rectangle {
+    // Something on screen reads the tick, so a forced frame is a dirty one.
+    Rectangle {
+        x: 0px;
+        y: 0px;
+        width: 1px;
+        height: 1px;
+        background: Gallery.perf-tick ? #00000001 : #00000002;
+    }
+
     Flickable {
         VerticalLayout {
             alignment: start;
@@ -44,10 +188,23 @@ export component GlassPage inherits Rectangle {
 
             PageHeader {
                 title: "Glass";
-                subtitle: "The five materials on a stripe board: thin stripes show the blur, the white, black and grey patches show tint and contrast.";
+                subtitle: "GlassSurface v1: thin stripes show the blur, the white, black and grey patches show tint and contrast, the rim is a gradient, the shadow stays outside.";
             }
 
-            StripeBoard {
+            if Gallery.demo == "measure": MeasureBoard { }
+            if Gallery.demo == "perf-regular-6": PerfBoard { count: 6; }
+            if Gallery.demo == "perf-regular-6-flat": PerfBoard { count: 6; elevated: false; }
+            if Gallery.demo == "perf-regular-30": PerfBoard { count: 30; cell-w: 100px; cell-h: 56px; columns: 6; gap: 8px; }
+            if Gallery.demo == "perf-lite-20": PerfBoard {
+                count: 20;
+                material: Material.lite;
+                elevated: false;
+                cell-w: 150px;
+                cell-h: 44px;
+                columns: 4;
+            }
+
+            if Gallery.demo == "default": StripeBoard {
                 height: 300px;
                 border-radius: Theme.t.radius.surface;
 
@@ -60,6 +217,23 @@ export component GlassPage inherits Rectangle {
                     MaterialCard { name: "lite"; material: Material.lite; }
                     MaterialCard { name: "clear"; material: Material.clear; }
                     MaterialCard { name: "solid"; material: Material.solid; }
+                }
+            }
+            if Gallery.demo == "default": StripeBoard {
+                height: 230px;
+                border-radius: Theme.t.radius.surface;
+
+                HorizontalLayout {
+                    padding: Theme.t.space.l;
+                    padding-top: 112px;
+                    spacing: Theme.t.space.s;
+                    FlagTile { name: "elevated"; material: Material.regular; elevated: true; }
+                    FlagTile { name: "no shadow"; material: Material.regular; }
+                    FlagTile { name: "accent"; tone: GlassTone.accent; raised: true; }
+                    FlagTile { name: "danger"; tone: GlassTone.danger; }
+                    FlagTile { name: "unlit"; lit: false; }
+                    FlagTile { name: "selected"; selected: true; }
+                    FlagTile { name: "bottom"; edges: GlassEdges.bottom; radius: 0px; }
                 }
             }
         }

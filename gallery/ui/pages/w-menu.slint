@@ -1,0 +1,17 @@
+// STUB (WP3): the Menu page. Replace with the state matrix and the live demo (phase-3-widgets.md section 8.3); keep the
+// exported names: MenuPage and DemoMenu.
+import { PageHeader } from "../parts/page-header.slint";
+import { Theme } from "@nuk/tokens.slint";
+
+export global DemoMenu { }
+
+export component MenuPage inherits Rectangle {
+    VerticalLayout {
+        alignment: start;
+        padding: Theme.t.space.xl;
+        PageHeader {
+            title: "Menu";
+            subtitle: "In progress (WP3).";
+        }
+    }
+}

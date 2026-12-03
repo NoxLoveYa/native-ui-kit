@@ -31,6 +31,17 @@ export global Gallery {
     in-out property <bool> compare-open;
     callback toggle-compare();
 
+    // Demo state of the current page (phase-3-widgets.md section 8.3): `default`, or the page's own state (`open`,
+    // `toast-undo`, `perf-regular-6`). The control channel's `demo <page> <state>` sets it in every window; a page
+    // opens its popups and dialogs from a `changed` handler of it.
+    in-out property <string> demo: "default";
+    // A page's live demo reports what happened here; Rust keeps the lines for `events`.
+    callback demo-event(string /* page */, string /* name */, string /* value */);
+    // A page reports the rectangle of an element (logical px, window coordinates) under a name, for `geom`.
+    callback report-rect(string /* name */, length /* x */, length /* y */, length /* width */, length /* height */);
+    // Toggled by the `perf` command for every frame it forces: something on screen reads it, so the frame is dirty.
+    in property <bool> perf-tick;
+
     // Footer status line.
     in property <string> footer;
 

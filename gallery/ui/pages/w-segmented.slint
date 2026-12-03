@@ -1,0 +1,17 @@
+// STUB (WP2): the Segmented page. Replace with the state matrix and the live demo (phase-3-widgets.md section 8.3); keep the
+// exported names: SegmentedPage and DemoSegmented.
+import { PageHeader } from "../parts/page-header.slint";
+import { Theme } from "@nuk/tokens.slint";
+
+export global DemoSegmented { }
+
+export component SegmentedPage inherits Rectangle {
+    VerticalLayout {
+        alignment: start;
+        padding: Theme.t.space.xl;
+        PageHeader {
+            title: "Segmented";
+            subtitle: "In progress (WP2).";
+        }
+    }
+}

@@ -1,0 +1,17 @@
+// STUB (WP2): the Meter page. Replace with the state matrix and the live demo (phase-3-widgets.md section 8.3); keep the
+// exported names: MeterPage and DemoMeter.
+import { PageHeader } from "../parts/page-header.slint";
+import { Theme } from "@nuk/tokens.slint";
+
+export global DemoMeter { }
+
+export component MeterPage inherits Rectangle {
+    VerticalLayout {
+        alignment: start;
+        padding: Theme.t.space.xl;
+        PageHeader {
+            title: "Meter";
+            subtitle: "In progress (WP2).";
+        }
+    }
+}

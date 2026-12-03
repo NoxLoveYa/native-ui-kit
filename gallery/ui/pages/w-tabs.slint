@@ -1,0 +1,17 @@
+// STUB (WP5): the Tabs page. Replace with the state matrix and the live demo (phase-3-widgets.md section 8.3); keep the
+// exported names: TabsPage and DemoTabs.
+import { PageHeader } from "../parts/page-header.slint";
+import { Theme } from "@nuk/tokens.slint";
+
+export global DemoTabs { }
+
+export component TabsPage inherits Rectangle {
+    VerticalLayout {
+        alignment: start;
+        padding: Theme.t.space.xl;
+        PageHeader {
+            title: "Tabs";
+            subtitle: "In progress (WP5).";
+        }
+    }
+}

@@ -1,0 +1,10 @@
+// STUB (WP5): this file is replaced by the real widget. The exported names are final (phase-3-widgets.md section 4.1);
+// the body is empty so that check P0 compiles the whole kit.
+export enum ReorderMode { idle, pointer, keyboard }
+export struct ReorderState {
+    mode: ReorderMode, from: int, gap: int, count: int, label: string,
+    pointer-y: length, line-y: length, tick: int, drop-seq: int, cancel-seq: int, focus-index: int,
+}
+export global ReorderMath { }
+export component ReorderList inherits Rectangle { }
+export component ReorderRow inherits Rectangle { }

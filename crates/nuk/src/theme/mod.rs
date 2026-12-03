@@ -22,7 +22,7 @@ mod mock;
 #[cfg(test)]
 mod tests;
 
-pub use resolve::{Resolved, SystemOverrides, resolve};
+pub use resolve::{Resolved, SystemOverrides, effective_quality, resolve, resolve_with};
 pub use tokens::*;
 #[cfg(feature = "theme-watch")]
 pub use watch::{WatchError, WatchGuard};
@@ -695,6 +695,8 @@ pub(crate) struct Inner {
     selected: ThemeId,
     resolved: Resolved,
     overrides: SystemOverrides,
+    /// The app's or user's glass quality ceiling ([`ThemeStore::set_glass_quality`]).
+    quality_ceiling: GlassQuality,
     targets: Vec<Target>,
     next_target: u64,
     listeners: Vec<Listener>,
@@ -940,6 +942,7 @@ impl ThemeStore {
             selected: ThemeId::builtin("liquid-dark"),
             resolved: resolve(&fallback_kit, fallback_mode, &SystemOverrides::default()),
             overrides: SystemOverrides::default(),
+            quality_ceiling: GlassQuality::Full,
             targets: Vec::new(),
             next_target: 0,
             listeners: Vec::new(),
@@ -971,7 +974,7 @@ impl ThemeStore {
             let e = inner.find(&inner.selected).and_then(|e| e.loaded.as_ref().map(|l| (l.kit.clone(), e.mode)));
             e.ok_or_else(|| StoreError::Builtin { id: inner.selected.clone(), message: "not loaded".into() })?
         };
-        inner.resolved = resolve(&kit, mode, &inner.overrides);
+        inner.resolved = resolve_with(&kit, mode, &inner.overrides, inner.quality_ceiling);
 
         Ok(ThemeStore { inner: Rc::new(RefCell::new(inner)) })
     }
@@ -1134,9 +1137,17 @@ impl ThemeStore {
         }
     }
 
-    /// Store the OS accessibility state and re-apply the selected theme (no effect in Phase 2).
+    /// Store the OS accessibility state and re-apply the selected theme: transparency off makes the glass `off`,
+    /// animations off zeroes the motion tokens, high contrast has no effect yet.
     pub fn set_system_overrides(&self, o: SystemOverrides) {
         self.inner.borrow_mut().overrides = o;
+        let _ = self.apply_and_announce();
+    }
+
+    /// App or user ceiling for the glass: the effective quality is min(theme `glass.quality`, this, the system
+    /// override). Re-applies the selected theme at once (every window), even when nothing changes.
+    pub fn set_glass_quality(&self, q: GlassQuality) {
+        self.inner.borrow_mut().quality_ceiling = q;
         let _ = self.apply_and_announce();
     }
 
@@ -1292,13 +1303,13 @@ impl ThemeStore {
 
     /// Resolve the theme `id`, check the app section against a target, and build the two JSON values.
     fn prepare(&self, id: &ThemeId, checker: Option<&dyn AnyTarget>) -> Result<Prepared, ApplyError> {
-        let (kit, mode, mut app, mut defaults, overrides) = {
+        let (kit, mode, mut app, mut defaults, overrides, ceiling) = {
             let i = self.inner.borrow();
             let e = i.find(id).ok_or_else(|| ApplyError::new("", format!("unknown theme `{id}`")))?;
             let l = e.loaded.as_ref().ok_or_else(|| ApplyError::new("", format!("theme `{id}` has no usable tokens")))?;
-            (l.kit.clone(), e.mode, l.app.clone(), app_root(&i.app_defaults, &l.root, e.mode), i.overrides)
+            (l.kit.clone(), e.mode, l.app.clone(), app_root(&i.app_defaults, &l.root, e.mode), i.overrides, i.quality_ceiling)
         };
-        let resolved = resolve(&kit, mode, &overrides);
+        let resolved = resolve_with(&kit, mode, &overrides, ceiling);
         let kit_json = serde_json::to_value(&resolved.slint).map_err(|e| ApplyError::new("", e.to_string()))?;
         parse::convert_app_colours(&mut app);
 

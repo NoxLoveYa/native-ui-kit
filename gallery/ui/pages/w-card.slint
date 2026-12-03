@@ -1,0 +1,17 @@
+// STUB (WP4): the Card page. Replace with the state matrix and the live demo (phase-3-widgets.md section 8.3); keep the
+// exported names: CardPage and DemoCard.
+import { PageHeader } from "../parts/page-header.slint";
+import { Theme } from "@nuk/tokens.slint";
+
+export global DemoCard { }
+
+export component CardPage inherits Rectangle {
+    VerticalLayout {
+        alignment: start;
+        padding: Theme.t.space.xl;
+        PageHeader {
+            title: "Card";
+            subtitle: "In progress (WP4).";
+        }
+    }
+}

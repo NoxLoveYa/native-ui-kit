@@ -118,6 +118,7 @@ pub(crate) const LEAVES: &[(&str, Kind)] = &[
     ("text", C), ("dim", C), ("faint", C), ("text-on-glass", C), ("dim-on-glass", C),
     ("accent", C), ("accent-soft", C), ("on-accent", C), ("danger", C), ("warn", C), ("focus", C),
     ("fill-hover", C), ("fill-pressed", C), ("scrollbar-thumb", C), ("scrollbar-thumb-hover", C),
+    ("track", C), ("field", C), ("on-danger", C),
     ("radius.control", Kind::Length(0.0, 32.0)),
     ("radius.surface", Kind::Length(0.0, 32.0)),
     ("radius.inner", Kind::Length(0.0, 24.0)),

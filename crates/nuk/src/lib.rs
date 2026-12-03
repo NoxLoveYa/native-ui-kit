@@ -3,13 +3,19 @@
 //! - [`theme`]: tokens, themes (JSON), [`theme::ThemeStore`].
 //! - [`platform`]: backend and renderer selection.
 //! - [`glue!`]: connects a Slint window to the store.
+//! - [`focus`]: [`focus::FocusReturn`] gives the focus back to an opener; [`focus_glue!`] connects a window to it.
+//! - [`toast`]: the toast queue and [`toast_glue!`] (stub until the toast widget is built).
+//! - [`reorder`]: the model helper of the reorder list (stub until the list is built).
 //!
 //! The kit's `.slint` files live in `ui/`. An app's build script compiles against them with `nuk-build`
 //! (`import { Theme } from "@nuk/tokens.slint";`). Apps must not rename the `nuk` dependency: the generated
 //! token structs refer to `nuk::__private::serde`.
 
+pub mod focus;
 pub mod platform;
+pub mod reorder;
 pub mod theme;
+pub mod toast;
 
 /// Implementation details of [`glue!`] and the generated token structs. Not public API.
 #[doc(hidden)]

@@ -1,12 +1,12 @@
-//! nuk gallery: every kit piece in one window, in both themes. Phase 2 shows the themes, tokens, glass and shell
-//! pages; the Phase 3 widgets plug in through `pages.rs`.
+//! nuk gallery: every kit piece in one window, in both themes. The themes, tokens, glass and shell pages (Phase 2)
+//! and one page per Phase 3 widget; the pages and their demos are registered in `pages.rs` and `demo/`.
 //!
 //! ```text
 //! nuk-gallery [--page <id>] [--theme <id>] [--compare] [--themes-dir <path>]
 //!             [--log <file>] [--app-id <id>] [--pos x,y] [--size w,h] [--quiet] [--control stdin]
 //! ```
 //!
-//! - `--page`: `themes`, `tokens`, `glass`, `shell` or `widgets`.
+//! - `--page`: a page id of `src/pages.rs` (`themes`, `tokens`, `glass`, `shell`, then one page per widget).
 //! - `--theme`: start with this theme (`liquid-light`, `user:ocean`). One-off: it is not saved.
 //! - `--compare`: also open a window with the other built-in theme beside the first.
 //! - `--themes-dir`: read user themes from this folder instead of `%APPDATA%\dev.nuk.gallery\themes`. The
@@ -34,6 +34,11 @@
 mod app;
 #[cfg(feature = "test-control")]
 mod control;
+// `demo::command` is the channel's (`demo-cmd`), like several `App` methods.
+#[cfg_attr(not(feature = "test-control"), allow(dead_code))]
+mod demo;
+#[cfg(feature = "test-control")]
+mod measure;
 mod pages;
 mod quiet;
 mod shell;
@@ -43,6 +48,9 @@ mod ui {
     slint::include_modules!();
     nuk::glue!(GalleryWindow, app = AppTheme: AppTokens);
     nuk_shell::chrome_glue!(GalleryWindow);
+    // For the pages: focus requests and return (Dialog, Drawer), and the toast (WP4's `ToastQueue::attach`).
+    nuk::focus_glue!(GalleryWindow);
+    nuk::toast_glue!(GalleryWindow);
 }
 
 use app::{App, Log};

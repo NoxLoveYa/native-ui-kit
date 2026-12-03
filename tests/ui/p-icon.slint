@@ -1,0 +1,12 @@
+// Probe of the icon checks (I1, I2). It uses `check` and `chevron` only: test I1 looks for the SVG markers in the
+// test binary and expects exactly these two, which also shows that an unused `Icons` property is not embedded.
+import { Icon, Icons } from "@nuk/icon.slint";
+
+export component IconProbe inherits Window {
+    width: 100px;
+    height: 40px;
+    HorizontalLayout {
+        Icon { source: Icons.check; }
+        Icon { source: Icons.chevron; label: "Chevron"; }
+    }
+}

@@ -1,0 +1,17 @@
+// STUB (WP4): the Toast page. Replace with the state matrix and the live demo (phase-3-widgets.md section 8.3); keep the
+// exported names: ToastPage and DemoToast.
+import { PageHeader } from "../parts/page-header.slint";
+import { Theme } from "@nuk/tokens.slint";
+
+export global DemoToast { }
+
+export component ToastPage inherits Rectangle {
+    VerticalLayout {
+        alignment: start;
+        padding: Theme.t.space.xl;
+        PageHeader {
+            title: "Toast";
+            subtitle: "In progress (WP4).";
+        }
+    }
+}

@@ -1,0 +1,17 @@
+// STUB (WP3): the Dialog page. Replace with the state matrix and the live demo (phase-3-widgets.md section 8.3); keep the
+// exported names: DialogPage and DemoDialog.
+import { PageHeader } from "../parts/page-header.slint";
+import { Theme } from "@nuk/tokens.slint";
+
+export global DemoDialog { }
+
+export component DialogPage inherits Rectangle {
+    VerticalLayout {
+        alignment: start;
+        padding: Theme.t.space.xl;
+        PageHeader {
+            title: "Dialog";
+            subtitle: "In progress (WP3).";
+        }
+    }
+}

@@ -1,0 +1,17 @@
+// STUB (WP3): the Drawer page. Replace with the state matrix and the live demo (phase-3-widgets.md section 8.3); keep the
+// exported names: DrawerPage and DemoDrawer.
+import { PageHeader } from "../parts/page-header.slint";
+import { Theme } from "@nuk/tokens.slint";
+
+export global DemoDrawer { }
+
+export component DrawerPage inherits Rectangle {
+    VerticalLayout {
+        alignment: start;
+        padding: Theme.t.space.xl;
+        PageHeader {
+            title: "Drawer";
+            subtitle: "In progress (WP3).";
+        }
+    }
+}

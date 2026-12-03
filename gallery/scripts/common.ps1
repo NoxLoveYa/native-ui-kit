@@ -17,10 +17,11 @@ $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Root = (Resolve-Path (Join-Path $Here "..\..")).Path
 . (Join-Path $Root "tools\win\common.ps1")
 Import-WinTools          # reads only
-$Exe = Join-Path $Root "target\debug\nuk-gallery.exe"
+$Exe = if ($env:NUK_GALLERY_EXE) { $env:NUK_GALLERY_EXE } else { Join-Path $Root "target\debug\nuk-gallery.exe" }
 $Shots = Join-Path $Root "docs\design\phase-2-shots"
+$Shots3 = Join-Path $Root "docs\design\phase-3-shots"      # Phase 3 pictures (git-ignored, like phase-2-shots)
 $Scratch = Join-Path $env:TEMP "nuk-gallery-checks"
-New-Item -ItemType Directory -Force $Shots, $Scratch | Out-Null
+New-Item -ItemType Directory -Force $Shots, $Shots3, $Scratch | Out-Null
 $script:Cn = 0          # commands sent so far (the gallery numbers them the same way)
 $script:GLog = $null    # the --log file of the running gallery
 

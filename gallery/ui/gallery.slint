@@ -1,8 +1,13 @@
 // The nuk gallery window: the window pattern of title-bar.slint, a page list on the left, the page on the right and a
 // status line at the bottom. One component, so compare mode is a second instance of it (own globals, own theme).
+//
+// Registration of a page needs nothing here once WP1 has done it: every page has its import, its `if Gallery.page ==`
+// line and its `export { Demo<X> }` line below, and its own file (`pages/w-<id>.slint`) to fill.
 import { Theme } from "@nuk/tokens.slint";
 import { WindowChrome } from "@nuk/chrome.slint";
 import { TitleBar } from "@nuk/title-bar.slint";
+import { KitRoot } from "@nuk/root.slint";
+import { ScrollArea } from "@nuk/scroll.slint";
 import { Gallery } from "state.slint";
 import { NavItem } from "parts/nav-item.slint";
 import { ThemeChip } from "parts/theme-chip.slint";
@@ -10,14 +15,57 @@ import { ThemesPage } from "pages/themes.slint";
 import { TokensPage } from "pages/tokens.slint";
 import { GlassPage } from "pages/glass.slint";
 import { ShellPage } from "pages/shell.slint";
-import { PlaceholderPage } from "pages/placeholder.slint";
+import { IconPage, DemoIcon } from "pages/w-icon.slint";
+import { ButtonPage, DemoButton } from "pages/w-button.slint";
+import { SwitchPage, DemoSwitch } from "pages/w-switch.slint";
+import { ToggleRowPage, DemoToggleRow } from "pages/w-toggle-row.slint";
+import { SliderPage, DemoSlider } from "pages/w-slider.slint";
+import { SelectPage, DemoSelect } from "pages/w-select.slint";
+import { PopoverPage, DemoPopover } from "pages/w-popover.slint";
+import { MenuPage, DemoMenu } from "pages/w-menu.slint";
+import { ToastPage, DemoToast } from "pages/w-toast.slint";
+import { CardPage, DemoCard } from "pages/w-card.slint";
+import { BannerPage, DemoBanner } from "pages/w-banner.slint";
+import { DialogPage, DemoDialog } from "pages/w-dialog.slint";
+import { TitleBarPage, DemoTitleBar } from "pages/w-title-bar.slint";
+import { MeterPage, DemoMeter } from "pages/w-meter.slint";
+import { TextFieldPage, DemoTextField } from "pages/w-text-field.slint";
+import { SegmentedPage, DemoSegmented } from "pages/w-segmented.slint";
+import { TabsPage, DemoTabs } from "pages/w-tabs.slint";
+import { DrawerPage, DemoDrawer } from "pages/w-drawer.slint";
+import { ReorderListPage, DemoReorderList } from "pages/w-reorder-list.slint";
+import { TypicalPage, DemoTypical } from "pages/typical.slint";
 
-// What Rust and the generated code need from the main file.
+// What Rust and the generated code need from the main file: the tokens, the three kit globals the app reaches with
+// glue macros (KitFocus: nuk::focus_glue!, KitToast: nuk::toast_glue!, WindowChrome: nuk_shell::chrome_glue!), the
+// gallery's own state, and the demo globals of the pages.
 export { Theme, KitTokens } from "@nuk/tokens.slint";
 export { WindowChrome } from "@nuk/chrome.slint";
+export { KitFocus } from "@nuk/focus.slint";
+export { KitToast } from "@nuk/root.slint";
 export { AppTheme, AppTokens } from "app-tokens.slint";
 export { Gallery, ThemeRow, DiagRow, PageRow } from "state.slint";
 export { GalleryTray, TrayTheme } from "tray.slint";
+export { DemoIcon } from "pages/w-icon.slint";
+export { DemoButton } from "pages/w-button.slint";
+export { DemoSwitch } from "pages/w-switch.slint";
+export { DemoToggleRow } from "pages/w-toggle-row.slint";
+export { DemoSlider } from "pages/w-slider.slint";
+export { DemoSelect } from "pages/w-select.slint";
+export { DemoPopover } from "pages/w-popover.slint";
+export { DemoMenu } from "pages/w-menu.slint";
+export { DemoToast } from "pages/w-toast.slint";
+export { DemoCard } from "pages/w-card.slint";
+export { DemoBanner } from "pages/w-banner.slint";
+export { DemoDialog } from "pages/w-dialog.slint";
+export { DemoTitleBar } from "pages/w-title-bar.slint";
+export { DemoMeter } from "pages/w-meter.slint";
+export { DemoTextField } from "pages/w-text-field.slint";
+export { DemoSegmented } from "pages/w-segmented.slint";
+export { DemoTabs } from "pages/w-tabs.slint";
+export { DemoDrawer } from "pages/w-drawer.slint";
+export { DemoReorderList } from "pages/w-reorder-list.slint";
+export { DemoTypical } from "pages/typical.slint";
 
 export component GalleryWindow inherits Window {
     title: Gallery.fixed-theme ? "nuk gallery (compare)" : "nuk gallery";
@@ -33,106 +81,128 @@ export component GalleryWindow inherits Window {
     default-font-family: Theme.t.font.family;
     default-font-size: Theme.t.font.body;
 
-    Rectangle {
-        background: Theme.t.bg;
-    }
-
-    VerticalLayout {
-        TitleBar {
-            title: "nuk gallery";
-            icon: @image-url("assets/app.png");
-
-            HorizontalLayout {
-                alignment: end;
-                spacing: Theme.t.space.xs;
-                padding-right: Theme.t.space.s;
-
-                if !Gallery.fixed-theme: ThemeChip {
-                    text: "Dark";
-                    name: "Liquid Dark";
-                    active: Gallery.theme-id == "builtin:liquid-dark";
-                    clicked => {
-                        Gallery.select-theme("builtin:liquid-dark");
-                    }
-                }
-                if !Gallery.fixed-theme: ThemeChip {
-                    text: "Light";
-                    name: "Liquid Light";
-                    active: Gallery.theme-id == "builtin:liquid-light";
-                    clicked => {
-                        Gallery.select-theme("builtin:liquid-light");
-                    }
-                }
-                if !Gallery.fixed-theme: ThemeChip {
-                    text: "Compare";
-                    active: Gallery.compare-open;
-                    clicked => {
-                        Gallery.toggle-compare();
-                    }
-                }
-                if Gallery.fixed-theme: ThemeChip {
-                    text: "fixed: " + Gallery.theme-name;
-                    interactive: false;
-                    active: true;
-                }
-            }
+    // Feeds KitWindow (the popups place themselves with it) and owns Ctrl+Z.
+    KitRoot {
+        Rectangle {
+            background: Theme.t.bg;
         }
 
-        HorizontalLayout {
-            Rectangle {
-                width: 168px;
+        VerticalLayout {
+            TitleBar {
+                title: "nuk gallery";
+                icon: @image-url("assets/app.png");
 
-                VerticalLayout {
-                    padding: Theme.t.space.s;
-                    spacing: Theme.t.space.xxs;
-                    alignment: start;
-                    for p in Gallery.pages: NavItem {
-                        text: p.title;
-                        badge: p.status;
-                        selected: Gallery.page == p.id;
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: Theme.t.space.xs;
+                    padding-right: Theme.t.space.s;
+
+                    if !Gallery.fixed-theme: ThemeChip {
+                        text: "Dark";
+                        name: "Liquid Dark";
+                        active: Gallery.theme-id == "builtin:liquid-dark";
                         clicked => {
-                            Gallery.page = p.id;
-                            Gallery.page-changed(p.id);
+                            Gallery.select-theme("builtin:liquid-dark");
                         }
                     }
+                    if !Gallery.fixed-theme: ThemeChip {
+                        text: "Light";
+                        name: "Liquid Light";
+                        active: Gallery.theme-id == "builtin:liquid-light";
+                        clicked => {
+                            Gallery.select-theme("builtin:liquid-light");
+                        }
+                    }
+                    if !Gallery.fixed-theme: ThemeChip {
+                        text: "Compare";
+                        active: Gallery.compare-open;
+                        clicked => {
+                            Gallery.toggle-compare();
+                        }
+                    }
+                    if Gallery.fixed-theme: ThemeChip {
+                        text: "fixed: " + Gallery.theme-name;
+                        interactive: false;
+                        active: true;
+                    }
                 }
+            }
+
+            HorizontalLayout {
                 Rectangle {
-                    x: parent.width - self.width;
-                    width: 1px;
+                    width: 168px;
+
+                    // 24 pages do not fit 700 px: the list scrolls.
+                    ScrollArea {
+                        content-padding: Theme.t.space.s;
+                        content-spacing: Theme.t.space.xxs;
+                        for p in Gallery.pages: NavItem {
+                            text: p.title;
+                            badge: p.status;
+                            selected: Gallery.page == p.id;
+                            clicked => {
+                                Gallery.page = p.id;
+                                Gallery.page-changed(p.id);
+                            }
+                        }
+                    }
+                    Rectangle {
+                        x: parent.width - self.width;
+                        width: 1px;
+                        background: Theme.t.line;
+                    }
+                }
+
+                Rectangle {
+                    horizontal-stretch: 1;
+                    min-width: 0px;
+                    clip: true;
+
+                    if Gallery.page == "themes": ThemesPage { }
+                    if Gallery.page == "tokens": TokensPage { }
+                    if Gallery.page == "glass": GlassPage { }
+                    if Gallery.page == "shell": ShellPage { }
+                    if Gallery.page == "icon": IconPage { }
+                    if Gallery.page == "button": ButtonPage { }
+                    if Gallery.page == "switch": SwitchPage { }
+                    if Gallery.page == "toggle-row": ToggleRowPage { }
+                    if Gallery.page == "slider": SliderPage { }
+                    if Gallery.page == "select": SelectPage { }
+                    if Gallery.page == "popover": PopoverPage { }
+                    if Gallery.page == "menu": MenuPage { }
+                    if Gallery.page == "toast": ToastPage { }
+                    if Gallery.page == "card": CardPage { }
+                    if Gallery.page == "banner": BannerPage { }
+                    if Gallery.page == "dialog": DialogPage { }
+                    if Gallery.page == "title-bar": TitleBarPage { }
+                    if Gallery.page == "meter": MeterPage { }
+                    if Gallery.page == "text-field": TextFieldPage { }
+                    if Gallery.page == "segmented": SegmentedPage { }
+                    if Gallery.page == "tabs": TabsPage { }
+                    if Gallery.page == "drawer": DrawerPage { }
+                    if Gallery.page == "reorder-list": ReorderListPage { }
+                    if Gallery.page == "typical": TypicalPage { }
+                }
+            }
+
+            Rectangle {
+                height: 28px;
+                accessible-role: text;
+                accessible-label: Gallery.footer;
+
+                Rectangle {
+                    height: 1px;
                     background: Theme.t.line;
                 }
-            }
-
-            Rectangle {
-                horizontal-stretch: 1;
-                min-width: 0px;
-                clip: true;
-
-                if Gallery.page == "themes": ThemesPage { }
-                if Gallery.page == "tokens": TokensPage { }
-                if Gallery.page == "glass": GlassPage { }
-                if Gallery.page == "shell": ShellPage { }
-                if Gallery.page == "widgets": PlaceholderPage { }
-            }
-        }
-
-        Rectangle {
-            height: 28px;
-            accessible-role: text;
-            accessible-label: Gallery.footer;
-
-            Rectangle {
-                height: 1px;
-                background: Theme.t.line;
-            }
-            Text {
-                x: Theme.t.space.m;
-                width: parent.width - 2 * Theme.t.space.m;
-                text: Gallery.footer;
-                color: Theme.t.dim;
-                font-size: Theme.t.font.small;
-                vertical-alignment: center;
-                overflow: elide;
+                Text {
+                    x: Theme.t.space.m;
+                    width: parent.width - 2 * Theme.t.space.m;
+                    text: Gallery.footer;
+                    color: Theme.t.dim;
+                    font-size: Theme.t.font.small;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
             }
         }
     }

@@ -1,0 +1,129 @@
+// Button: the state matrix (drawn with ButtonSkin, so a quiet window that cannot hover or focus still shows every
+// state) and a live demo. Demo state: default. `demo-cmd button click <save|toggle>` clicks a live button.
+import { Theme } from "@nuk/tokens.slint";
+import { Button, ButtonSkin, ButtonKind, ButtonSize } from "@nuk/button.slint";
+import { Icons } from "@nuk/icon.slint";
+import { PageHeader } from "../parts/page-header.slint";
+import { Gallery } from "../state.slint";
+
+export global DemoButton {
+    // `demo-cmd button click <name>`: Rust names the button and bumps the counter, the page clicks it.
+    in-out property <string> click-target;
+    in-out property <int> click-seq;
+}
+
+// One row of the matrix: a kind in every state.
+component StateRow inherits Rectangle {
+    in property <string> name;
+    in property <ButtonKind> kind;
+    in property <ButtonSize> size: ButtonSize.normal;
+    in property <image> icon;
+    in property <string> text: "Button";
+
+    height: 44px;
+
+    HorizontalLayout {
+        spacing: Theme.t.space.xs;
+        Text {
+            width: 72px;
+            text: root.name;
+            color: Theme.t.dim;
+            font-size: Theme.t.font.small;
+            vertical-alignment: center;
+        }
+        for s[i] in ["rest", "hover", "pressed", "focus", "checked", "disabled"]: Rectangle {
+            width: root.text == "" ? 40px : 88px;
+            ButtonSkin {
+                y: (parent.height - self.height) / 2;
+                kind: root.kind;
+                size: root.size;
+                text: root.text;
+                icon: root.icon;
+                hovered: i == 1;
+                pressed: i == 2;
+                focus-visible: i == 3;
+                checked: i == 4;
+                enabled: i != 5;
+            }
+        }
+    }
+}
+
+export component ButtonPage inherits Rectangle {
+    private property <bool> toggled;
+    private property <int> seq: DemoButton.click-seq;
+
+    changed seq => {
+        if (DemoButton.click-target == "save") {
+            save.click();
+        } else if (DemoButton.click-target == "toggle") {
+            preview.click();
+        }
+    }
+
+    Flickable {
+        VerticalLayout {
+            alignment: start;
+            padding: Theme.t.space.xl;
+            spacing: Theme.t.space.m;
+
+            PageHeader {
+                title: "Button";
+                subtitle: "Standard (lite glass, lit on hover), primary (accent, raised), ghost and danger; capsule, 32 px, or 28 px small. Rows are the states: rest, hover, pressed, keyboard focus, checked, disabled.";
+            }
+
+            StateRow { name: "standard"; kind: ButtonKind.standard; }
+            StateRow { name: "primary"; kind: ButtonKind.primary; }
+            StateRow { name: "ghost"; kind: ButtonKind.ghost; }
+            StateRow { name: "danger"; kind: ButtonKind.danger; }
+            StateRow { name: "small"; kind: ButtonKind.standard; size: ButtonSize.small; }
+            StateRow { name: "with icon"; kind: ButtonKind.standard; icon: Icons.plus; text: "Add"; }
+            StateRow { name: "icon only"; kind: ButtonKind.ghost; icon: Icons.close; text: ""; }
+
+            Text {
+                text: "Live";
+                color: Theme.t.dim;
+                font-size: Theme.t.font.small;
+            }
+            HorizontalLayout {
+                spacing: Theme.t.space.s;
+                alignment: start;
+                save := Button {
+                    text: "Save";
+                    kind: ButtonKind.primary;
+                    focus-id: "demo-save";
+                    clicked => {
+                        Gallery.demo-event("button", "clicked", "save");
+                    }
+                }
+                preview := Button {
+                    text: "Preview";
+                    toggle: true;
+                    checked <=> root.toggled;
+                    clicked => {
+                        Gallery.demo-event("button", "toggled", root.toggled ? "on" : "off");
+                    }
+                }
+                Button {
+                    text: "Delete";
+                    kind: ButtonKind.danger;
+                    clicked => {
+                        Gallery.demo-event("button", "clicked", "delete");
+                    }
+                }
+                Button {
+                    icon: Icons.close;
+                    label: "Dismiss";
+                    kind: ButtonKind.ghost;
+                    clicked => {
+                        Gallery.demo-event("button", "clicked", "dismiss");
+                    }
+                }
+                Button {
+                    text: "Disabled";
+                    enabled: false;
+                }
+            }
+        }
+    }
+}

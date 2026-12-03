@@ -1,0 +1,32 @@
+// Reports the rectangle of its parent box to Rust under a name (control channel: `geom <name>`), so a script can
+// measure the pixels of an element it did not place itself. Put it as a child that fills the box to report.
+import { Gallery } from "../state.slint";
+
+export component RectReporter inherits Rectangle {
+    in property <string> name;
+
+    private property <length> ax: root.absolute-position.x;
+    private property <length> ay: root.absolute-position.y;
+    private property <length> w: root.width;
+    private property <length> h: root.height;
+
+    function report() {
+        Gallery.report-rect(root.name, root.absolute-position.x, root.absolute-position.y, root.width, root.height);
+    }
+
+    init => {
+        root.report();
+    }
+    changed ax => {
+        root.report();
+    }
+    changed ay => {
+        root.report();
+    }
+    changed w => {
+        root.report();
+    }
+    changed h => {
+        root.report();
+    }
+}

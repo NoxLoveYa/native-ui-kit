@@ -7,12 +7,13 @@ use crate::pages;
 use crate::quiet;
 use crate::shell;
 use crate::ui::{DiagRow, Gallery, GalleryWindow, ThemeRow, TrayTheme};
-use nuk::theme::{Mode, Origin, Severity, ThemeEvent, ThemeId, ThemeInfo, ThemeStatus, ThemeStore, WatchGuard};
+use nuk::theme::{GlassQuality, Mode, Origin, Severity, ThemeEvent, ThemeId, ThemeInfo, ThemeStatus, ThemeStore, WatchGuard};
 use nuk_shell::autostart::Autostart;
 use nuk_shell::chrome::{Chrome, ChromeOptions};
 use serde_json::{Value, json};
 use slint::{CloseRequestResponse, ComponentHandle, Model, ModelRc, PhysicalPosition, PhysicalSize, VecModel, Weak};
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -48,6 +49,17 @@ impl Log {
     }
 }
 
+/// What a page's live demo reported (`Gallery.demo-event`), for the `events` command.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct DemoEvent {
+    pub(crate) page: String,
+    pub(crate) name: String,
+    pub(crate) value: String,
+}
+
+/// Older events are dropped past this many (a script clears them; a manual session never does).
+const MAX_EVENTS: usize = 500;
+
 struct Entry {
     ui: Weak<GalleryWindow>,
     /// `Some` for the compare window: it shows this theme for good.
@@ -79,6 +91,10 @@ pub(crate) struct App {
     quiet: bool,
     /// The logical size of the windows (the layout of a quiet run is computed from it).
     size: (f32, f32),
+    /// The lines the demos reported since the last `events clear` (main window only).
+    events: RefCell<Vec<DemoEvent>>,
+    /// The rectangles the pages reported (`Gallery.report-rect`), logical px in window coordinates (main window only).
+    rects: RefCell<HashMap<String, (f32, f32, f32, f32)>>,
 }
 
 fn ms(d: Duration) -> f64 {
@@ -126,6 +142,8 @@ impl App {
             autostart,
             quiet,
             size,
+            events: RefCell::new(Vec::new()),
+            rects: RefCell::new(HashMap::new()),
         })
     }
 
@@ -257,6 +275,27 @@ impl App {
             }
         });
         shell::wire(self, ui);
+        // The demos report from the main window only: the compare window shows the same page in the other theme, and
+        // would repeat every line.
+        if fixed.is_none() {
+            g.on_demo_event({
+                let app = self.me.clone();
+                move |page, name, value| {
+                    if let Some(app) = app.upgrade() {
+                        app.demo_event(&page, &name, &value);
+                    }
+                }
+            });
+            g.on_report_rect({
+                let app = self.me.clone();
+                move |name, x, y, w, h| {
+                    if let Some(app) = app.upgrade() {
+                        app.rects.borrow_mut().insert(name.to_string(), (x, y, w, h));
+                    }
+                }
+            });
+        }
+        crate::demo::wire(self, ui);
 
         self.windows.borrow_mut().push(Entry { ui: ui.as_weak(), fixed });
         self.refresh_lists();
@@ -274,6 +313,47 @@ impl App {
     pub(crate) fn show_page(&self, id: &str) {
         let Some(id) = pages::known(id) else { return };
         self.for_each_window(|ui, _| ui.global::<Gallery>().set_page(id.into()));
+    }
+
+    /// Set the demo state of the page in every window (`Gallery.demo`).
+    pub(crate) fn set_demo(&self, state: &str) {
+        self.for_each_window(|ui, _| ui.global::<Gallery>().set_demo(state.into()));
+    }
+
+    /// A demo reported something (`Gallery.demo-event`).
+    pub(crate) fn demo_event(&self, page: &str, name: &str, value: &str) {
+        self.log("demo-event", json!({ "page": page, "name": name, "value": value }));
+        let mut events = self.events.borrow_mut();
+        events.push(DemoEvent { page: page.into(), name: name.into(), value: value.into() });
+        if events.len() > MAX_EVENTS {
+            let extra = events.len() - MAX_EVENTS;
+            events.drain(..extra);
+        }
+    }
+
+    /// The events since the last clear; with `clear` they are dropped as well.
+    pub(crate) fn take_events(&self, clear: bool) -> Vec<DemoEvent> {
+        let mut events = self.events.borrow_mut();
+        if clear { std::mem::take(&mut *events) } else { events.clone() }
+    }
+
+    /// The rectangle a page reported under `name` (logical px, window coordinates): `(x, y, w, h)`.
+    pub(crate) fn rect(&self, name: &str) -> Option<(f32, f32, f32, f32)> {
+        self.rects.borrow().get(name).copied()
+    }
+
+    /// The scale factor of the main window.
+    pub(crate) fn scale(&self) -> f32 {
+        self.main_window().map_or(1.0, |ui| ui.window().scale_factor())
+    }
+
+    /// Set the glass quality ceiling and re-apply the theme in every window. Returns how long that took, in ms.
+    pub(crate) fn set_glass_quality(&self, q: GlassQuality) -> f64 {
+        let t0 = std::time::Instant::now();
+        self.store.set_glass_quality(q);
+        let took = ms(t0.elapsed());
+        self.log("glass-quality", json!({ "quality": format!("{q:?}"), "ms": took }));
+        took
     }
 
     fn select(&self, id: &str) {

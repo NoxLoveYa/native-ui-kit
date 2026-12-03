@@ -1,0 +1,111 @@
+// Icon: the kit's glyphs (the owner's own 16 px stroke paths), every one at 16 and 12 px in text, dim and accent.
+// Demo state: default.
+import { Theme } from "@nuk/tokens.slint";
+import { Icon, Icons } from "@nuk/icon.slint";
+import { PageHeader } from "../parts/page-header.slint";
+
+export global DemoIcon { }
+
+component Glyph inherits Rectangle {
+    in property <string> name;
+    in property <image> img;
+
+    height: 84px;
+    border-radius: Theme.t.radius.inner;
+    background: Theme.t.surface;
+    accessible-role: text;
+    accessible-label: root.name + " icon";
+
+    VerticalLayout {
+        padding: Theme.t.space.s;
+        spacing: Theme.t.space.xs;
+        HorizontalLayout {
+            alignment: center;
+            spacing: Theme.t.space.m;
+            Icon { source: root.img; tint: Theme.t.text; }
+            Icon { source: root.img; tint: Theme.t.dim; }
+            Icon { source: root.img; tint: Theme.t.accent; }
+            Icon { source: root.img; tint: Theme.t.text; size: Theme.t.size.icon-small; }
+            Icon { source: root.img; tint: Theme.t.dim; size: Theme.t.size.icon-small; }
+            Icon { source: root.img; tint: Theme.t.accent; size: Theme.t.size.icon-small; }
+        }
+        Text {
+            text: root.name;
+            horizontal-alignment: center;
+            color: Theme.t.dim;
+            font-size: Theme.t.font.small;
+            overflow: elide;
+            accessible-role: none;
+        }
+    }
+}
+
+export component IconPage inherits Rectangle {
+    private property <float> cols: Math.max(1, Math.floor(grid.width / 150px));
+    private property <length> cell-w: grid.width / root.cols;
+
+    Flickable {
+        VerticalLayout {
+            alignment: start;
+            padding: Theme.t.space.xl;
+            spacing: Theme.t.space.l;
+
+            PageHeader {
+                title: "Icon";
+                subtitle: "40 glyphs on a 16 px grid, drawn as strokes and tinted: 16 px (text, dim, accent) then 12 px. New icons come from Lucide, redrawn on the same grid.";
+            }
+
+            grid := Rectangle {
+                height: Math.ceil(40 / root.cols) * 92px;
+                for g[i] in [
+        { name: "app", img: Icons.app },
+        { name: "camera-alt", img: Icons.camera-alt },
+        { name: "camera", img: Icons.camera },
+        { name: "check", img: Icons.check },
+        { name: "chevron", img: Icons.chevron },
+        { name: "chevrons-left", img: Icons.chevrons-left },
+        { name: "chevrons-right", img: Icons.chevrons-right },
+        { name: "close", img: Icons.close },
+        { name: "compare", img: Icons.compare },
+        { name: "console", img: Icons.console },
+        { name: "crop", img: Icons.crop },
+        { name: "dock", img: Icons.dock },
+        { name: "down", img: Icons.down },
+        { name: "eyedropper", img: Icons.eyedropper },
+        { name: "firmware", img: Icons.firmware },
+        { name: "folder", img: Icons.folder },
+        { name: "gamepad", img: Icons.gamepad },
+        { name: "grip", img: Icons.grip },
+        { name: "info", img: Icons.info },
+        { name: "latency", img: Icons.latency },
+        { name: "link", img: Icons.link },
+        { name: "live", img: Icons.live },
+        { name: "log", img: Icons.log },
+        { name: "monitor", img: Icons.monitor },
+        { name: "more", img: Icons.more },
+        { name: "pause", img: Icons.pause },
+        { name: "play", img: Icons.play },
+        { name: "plug", img: Icons.plug },
+        { name: "plus", img: Icons.plus },
+        { name: "record", img: Icons.record },
+        { name: "reset-alt", img: Icons.reset-alt },
+        { name: "reset", img: Icons.reset },
+        { name: "search", img: Icons.search },
+        { name: "sliders", img: Icons.sliders },
+        { name: "stop", img: Icons.stop },
+        { name: "touch", img: Icons.touch },
+        { name: "trash", img: Icons.trash },
+        { name: "undo", img: Icons.undo },
+        { name: "up", img: Icons.up },
+        { name: "warn", img: Icons.warn },
+                ]: Glyph {
+                    x: Math.mod(i, root.cols) * root.cell-w;
+                    y: Math.floor(i / root.cols) * 92px;
+                    width: root.cell-w - Theme.t.space.s;
+                    name: g.name;
+                    img: g.img;
+                }
+            }
+        }
+    }
+}

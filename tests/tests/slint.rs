@@ -4,24 +4,21 @@
 //! `FAIL <id> <name>: <reason>`; the process exits with 1 when any check fails.
 //!
 //! P0 compile smoke, P1 default literal == liquid-dark, P2 apply through `glue!`, P3 app tokens,
-//! P4 title bar (WP3), P5 two windows, one fixed.
+//! P4 title bar (WP3, now in checks/title_bar.rs), P5 two windows, one fixed.
+//!
+//! Phase 3: the widget checks live in checks/<family>.rs (phase-3-widgets.md section 9.1); a family that is not built
+//! yet prints SKIP.
+
+#![allow(unreachable_pub)] // the check modules are pub mod for the wave-2 packages; this is a test binary
 
 use i_slint_backend_testing as testing;
 use nuk::theme::{Persist, ThemeId, ThemeStore, ThemeStoreConfig, UserDir};
-use nuk_tests::ui::{AppTheme, KitTokens, ProbeWindow, Theme, WindowChrome};
-use slint::{Color, ComponentHandle};
+use nuk_tests::ui::{AppTheme, KitTokens, ProbeWindow, Theme};
+use slint::ComponentHandle;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-type Check = Result<(), String>;
-type Entry = (&'static str, &'static str, fn() -> Check);
-
-fn color(rgba: u32) -> Color {
-    Color::from_argb_u8((rgba & 0xff) as u8, (rgba >> 24) as u8, (rgba >> 16) as u8, (rgba >> 8) as u8)
-}
-
-fn ensure(cond: bool, msg: impl FnOnce() -> String) -> Check {
-    if cond { Ok(()) } else { Err(msg()) }
-}
+mod checks;
+use checks::{Check, Entry, color, ensure};
 
 fn config() -> ThemeStoreConfig {
     ThemeStoreConfig::new("dev.nuk.tests")
@@ -110,58 +107,6 @@ fn p3_app_tokens() -> Check {
     ensure(ui.get_meter_green() == color(0x1f9d2fff), || "light app default".into())
 }
 
-/// The one place that uses the testing backend's search API (an internal Slint crate whose API may move).
-fn find_by_label(ui: &ProbeWindow, label: &str) -> Option<testing::ElementHandle> {
-    testing::ElementQuery::from_root(ui).match_accessible_label(label).find_first()
-}
-
-/// P4: TitleBar: the caption buttons are found by accessible label and invoked through their default action;
-/// the `WindowChrome` callbacks fire; "Maximize" becomes "Restore" while maximized; with `maximizable = false`
-/// no maximize element exists.
-fn p4_title_bar() -> Check {
-    use std::cell::Cell;
-    use std::rc::Rc;
-
-    let ui = ProbeWindow::new().map_err(|e| e.to_string())?;
-    let chrome = ui.global::<WindowChrome>();
-    let (min, max, close) = (Rc::new(Cell::new(0)), Rc::new(Cell::new(0)), Rc::new(Cell::new(0)));
-    chrome.on_minimize({
-        let n = min.clone();
-        move || n.set(n.get() + 1)
-    });
-    chrome.on_toggle_maximize({
-        let n = max.clone();
-        move || n.set(n.get() + 1)
-    });
-    chrome.on_close({
-        let n = close.clone();
-        move || n.set(n.get() + 1)
-    });
-
-    for (label, counter) in [("Minimize", &min), ("Maximize", &max), ("Close", &close)] {
-        let button = find_by_label(&ui, label).ok_or_else(|| format!("no element with accessible label {label:?}"))?;
-        ensure(button.accessible_label().as_deref() == Some(label), || format!("{label}: wrong accessible label"))?;
-        ensure(counter.get() == 0, || format!("{label}: fired before the invoke"))?;
-        button.invoke_accessible_default_action();
-        ensure(counter.get() == 1, || format!("{label}: default action did not fire its WindowChrome callback"))?;
-    }
-
-    chrome.set_maximized(true);
-    ensure(find_by_label(&ui, "Restore").is_some(), || "no Restore button while maximized".into())?;
-    ensure(find_by_label(&ui, "Maximize").is_none(), || "Maximize still present while maximized".into())?;
-    chrome.set_maximized(false);
-    ensure(find_by_label(&ui, "Maximize").is_some(), || "no Maximize button after restore".into())?;
-
-    chrome.set_maximizable(false);
-    ensure(find_by_label(&ui, "Maximize").is_none(), || "Maximize exists although maximizable is false".into())?;
-    ensure(find_by_label(&ui, "Restore").is_none(), || "Restore exists although maximizable is false".into())?;
-    ensure(find_by_label(&ui, "Minimize").is_some() && find_by_label(&ui, "Close").is_some(), || {
-        "Minimize and Close must stay when maximizable is false".into()
-    })?;
-    chrome.set_maximizable(true);
-    ensure(find_by_label(&ui, "Maximize").is_some(), || "Maximize did not come back".into())
-}
-
 /// P5: one store, two windows; one follows the selection, one is fixed.
 fn p5_two_windows() -> Check {
     let a = ProbeWindow::new().map_err(|e| e.to_string())?;
@@ -189,14 +134,39 @@ fn p5_two_windows() -> Check {
 
 fn main() {
     testing::init_no_event_loop();
-    let checks: [Entry; 6] = [
+    let mut all: Vec<Entry> = vec![
         ("P0", "compile smoke: probe imports every kit file", p0_compile_smoke),
         ("P1", "Theme.t default == resolved liquid-dark", p1_default_matches_liquid_dark),
         ("P2", "apply dark then light through glue!", p2_apply_through_glue),
         ("P3", "app tokens: defaults, override, bad key", p3_app_tokens),
-        ("P4", "title bar via accessibility", p4_title_bar),
         ("P5", "two windows, one fixed", p5_two_windows),
     ];
+    // P4 (the title bar) is in checks::title_bar. Order: the foundation, then the families by wave.
+    for family in [
+        checks::title_bar::checks(),
+        checks::glass::checks(),
+        checks::focus::checks(),
+        checks::icon::checks(),
+        checks::button::checks(),
+        checks::popover::checks(),
+        checks::switch::checks(),
+        checks::slider::checks(),
+        checks::meter::checks(),
+        checks::text_field::checks(),
+        checks::segmented::checks(),
+        checks::select::checks(),
+        checks::menu::checks(),
+        checks::dialog::checks(),
+        checks::drawer::checks(),
+        checks::toast::checks(),
+        checks::card::checks(),
+        checks::banner::checks(),
+        checks::tabs::checks(),
+        checks::reorder::checks(),
+    ] {
+        all.extend(family);
+    }
+    let checks = all;
     let mut failed = 0;
     for (id, name, check) in checks {
         match catch_unwind(AssertUnwindSafe(check)) {

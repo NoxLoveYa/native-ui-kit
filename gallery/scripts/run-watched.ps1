@@ -21,6 +21,20 @@ $stop = Join-Path $scratch "fg-$name.stop"
 $summary = Join-Path $scratch "fg-$name.summary.txt"
 Remove-Item $stop, $summary -ErrorAction SilentlyContinue
 
+# Several devs may run checks at once: take a machine-wide lock so only one gallery GUI run happens at a time, then
+# build the test-control gallery into its own target dir so a parallel `cargo build --workspace` cannot overwrite it.
+$gui = New-Object System.Threading.Mutex($false, "Local\nuk-gallery-gui-run")
+"run-watched: waiting for the GUI-run lock..."
+try { [void]$gui.WaitOne() } catch [System.Threading.AbandonedMutexException] { }
+$Root = Split-Path -Parent (Split-Path -Parent $Here)
+$guiTarget = Join-Path $Root "target\gui-test"
+Push-Location $Root
+try {
+    & cargo build -q -p nuk-gallery --features test-control --target-dir $guiTarget
+    if ($LASTEXITCODE -ne 0) { $gui.ReleaseMutex(); throw "run-watched: building the test-control gallery failed" }
+} finally { Pop-Location }
+$env:NUK_GALLERY_EXE = Join-Path $guiTarget "debug\nuk-gallery.exe"
+
 $psi = New-Object System.Diagnostics.ProcessStartInfo
 $psi.FileName = (Get-Process -Id $PID).Path
 $psi.Arguments = "-NoProfile -ExecutionPolicy Bypass -File `"$(Join-Path $Here 'fg-watch.ps1')`" -OutFile `"$csv`" -StopFile `"$stop`""
@@ -44,5 +58,6 @@ try {
     $watcher.StandardOutput.ReadToEnd()
     "exit code of the watcher: $($watcher.ExitCode)   csv: $csv"
     if ($watcher.ExitCode -ne 0) { $code = 2 }
+    $gui.ReleaseMutex()
 }
 exit $code

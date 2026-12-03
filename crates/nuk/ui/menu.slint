@@ -1,0 +1,6 @@
+// STUB (WP3): this file is replaced by the real widget. The exported names are final (phase-3-widgets.md section 4.1);
+// the body is empty so that check P0 compiles the whole kit.
+export enum MenuEntryKind { item, separator, heading }
+export struct MenuEntry { id: string, label: string, detail: string, icon: image, badge: string, disabled: bool, kind: MenuEntryKind }
+export component Menu inherits Rectangle { }
+export component MenuRowSkin inherits Rectangle { }

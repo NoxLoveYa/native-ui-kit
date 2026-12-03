@@ -1,0 +1,72 @@
+// Probe of the popover checks (PO1 to PO7): an anchor button and a Popover over the same box, and a bare button
+// outside to click. KitRoot feeds KitWindow.
+//
+// Slint forbids reading an element that was inlined into a popup through `@children` from outside the popup, so the
+// focus state of the buttons inside is carried out by `Echo`, an element that lives in the popup and writes it to the
+// probe's own properties.
+import { Button } from "@nuk/button.slint";
+import { Popover, PopoverAlign } from "@nuk/popup.slint";
+import { KitRoot, KitWindow } from "@nuk/root.slint";
+
+component Echo inherits Rectangle {
+    in property <bool> value;
+    callback changed-to(bool);
+    width: 0px;
+    height: 0px;
+    changed value => {
+        root.changed-to(root.value);
+    }
+}
+
+export component PopoverProbe inherits Window {
+    // preferred, not fixed: a Window with a width binding cannot be resized (PO5 resizes it)
+    preferred-width: 600px;
+    preferred-height: 400px;
+    in-out property <length> anchor-y: 20px;
+    in-out property <bool> use-end: false;
+    in-out property <bool> use-flip: false;
+    in-out property <int> opened;
+    in-out property <int> closed;
+    in-out property <int> inside-clicks;
+    in-out property <bool> first-focus;
+    in-out property <bool> last-focus;
+    out property <bool> open: pop.open;
+    out property <length> room: pop.room;
+    out property <length> panel-x: pop.panel-x;
+    out property <length> panel-y: pop.panel-y;
+    out property <length> panel-width: pop.panel-width;
+    out property <length> panel-height: pop.panel-height;
+    out property <bool> anchor-focus: anchor.has-focus;
+    out property <length> win-h: KitWindow.height;
+    public function show() { pop.show(); }
+    public function toggle() { pop.toggle(); }
+    public function focus-anchor() { anchor.focus(); }
+    forward-focus: anchor;
+
+    KitRoot {
+        Rectangle {
+            x: 200px;
+            y: root.anchor-y;
+            width: 120px;
+            height: 32px;
+            anchor := Button { text: "Settings"; checked: pop.open; clicked => { pop.toggle(); } }
+            pop := Popover {
+                label: "Probe panel";
+                align: root.use-end ? PopoverAlign.end : PopoverAlign.start;
+                flip: root.use-flip;
+                min-panel-width: 160px;
+                opened => { root.opened += 1; }
+                closed => { root.closed += 1; }
+                VerticalLayout {
+                    spacing: 4px;
+                    first := Button { text: "First"; clicked => { root.inside-clicks += 1; } }
+                    Text { text: "inside the popup"; accessible-role: text; accessible-label: "popup text"; }
+                    last := Button { text: "Last"; }
+                    Echo { value: first.has-focus; changed-to(v) => { root.first-focus = v; } }
+                    Echo { value: last.has-focus; changed-to(v) => { root.last-focus = v; } }
+                }
+            }
+        }
+        outside := Button { x: 20px; y: 340px; width: 80px; text: "Outside"; }
+    }
+}

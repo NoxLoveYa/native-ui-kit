@@ -1,0 +1,105 @@
+// Focus: the ring, the focus-visible rule and the focus requests (phase-3-widgets.md section 4.4).
+//
+//  - FocusRing: drawn by a widget around (or inside) its own shape.
+//  - Focusable: a FocusScope plus the `:focus-visible` rule. Every focusable kit part is one.
+//  - KitFocus: focus requests by id. Rust's `nuk::focus::FocusReturn` and the app use it.
+import { Theme } from "tokens.slint";
+
+// The ring of a focused control. Put it as the LAST child of the shape it surrounds: it fills that shape (width and
+// height 100 %) and draws the ring outside it (2 px `focus-ring.width`, `focus-ring.offset` away, following the
+// radius, so a capsule stays a capsule), or inside it with `inset` (list rows, segments, tabs, anything inside a
+// popup: a clip around them would cut an outside ring). Containers keep >= 4 px padding (`space.xs`).
+export component FocusRing inherits Rectangle {
+    // Instant, no animation.
+    in property <bool> show;
+    // The radius of the shape it surrounds.
+    in property <length> shape-radius;
+    in property <bool> inset: false;
+
+    private property <length> grow: root.inset ? -1px : Theme.t.focus-ring.offset + Theme.t.focus-ring.width;
+
+    width: 100%;
+    height: 100%;
+    visible: root.show;
+
+    Rectangle {
+        x: -root.grow;
+        y: -root.grow;
+        width: parent.width + 2 * root.grow;
+        height: parent.height + 2 * root.grow;
+        border-radius: root.inset ? max(root.shape-radius - 1px, 0px) : root.shape-radius + root.grow;
+        border-width: Theme.t.focus-ring.width;
+        border-color: Theme.t.focus;
+        background: transparent;
+    }
+}
+
+// Focus requests by id. `request` makes the widget with that `focus-id` take the focus; the widget answers with
+// `ack`, which Rust (FocusReturn) reads through `last-acked` and `acked`. The main .slint file of an app exports it
+// (`export { KitFocus } from "@nuk/focus.slint";`) and calls `nuk::focus_glue!`.
+export global KitFocus {
+    in-out property <string> target;
+    in-out property <int> seq;
+    // Set by TextField while it has the focus: Ctrl+Z belongs to it then, not to the toast's undo.
+    in-out property <bool> text-editing;
+    // The id of the last widget that took a request. In-out (spec: out) so that `focus_glue!` can clear it before
+    // a request, which is how FocusReturn tells a fresh answer from an old one.
+    in-out property <string> last-acked;
+    callback acked(string);
+    public function request(id: string) {
+        root.target = id;
+        root.seq += 1;
+    }
+    public function ack(id: string) {
+        root.last-acked = id;
+        root.acked(id);
+    }
+}
+
+// FocusScope plus the focus-visible rule (the browsers' `:focus-visible`): `focus-visible` is true for Tab,
+// programmatic, popup-return and window-activation focus, false for a pointer click until the next key press.
+// The accessible properties of a widget go on its Focusable (the focus item), so a screen reader reads the role and
+// name of what has the focus. A widget root points `forward-focus` at its Focusable.
+//
+// A widget that also has a TouchArea calls `focus-by-pointer()` from the TouchArea's `pointer-event` on a left
+// press: the TouchArea takes the press, so the FocusScope never sees the click that focuses it.
+export component Focusable inherits FocusScope {
+    // KitFocus requests by this id.
+    in property <string> focus-id;
+    // has-focus, and the focus did not come from a pointer click.
+    out property <bool> focus-visible;
+
+    private property <bool> from-pointer;
+    // A local mirror, so that `changed` can watch the global.
+    private property <int> request-seq: KitFocus.seq;
+
+    // Focus from a pointer press: the ring stays hidden.
+    public function focus-by-pointer() {
+        if (!root.has-focus) {
+            root.from-pointer = true;
+            root.focus();
+        }
+    }
+
+    focus-gained(reason) => {
+        root.focus-visible = reason != FocusReason.pointer-click && !root.from-pointer;
+        root.from-pointer = false;
+    }
+    focus-lost(reason) => {
+        root.focus-visible = false;
+        root.from-pointer = false;
+    }
+    // Keyboard use shows the ring; the key goes on to whoever handles it.
+    capture-key-pressed(event) => {
+        if (root.has-focus) {
+            root.focus-visible = true;
+        }
+        reject
+    }
+    changed request-seq => {
+        if (root.focus-id != "" && KitFocus.target == root.focus-id && root.enabled) {
+            root.focus();
+            KitFocus.ack(root.focus-id);
+        }
+    }
+}

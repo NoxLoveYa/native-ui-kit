@@ -84,6 +84,9 @@
         "fill-pressed": { "$ref": "#/$defs/colour" },
         "scrollbar-thumb": { "$ref": "#/$defs/colour" },
         "scrollbar-thumb-hover": { "$ref": "#/$defs/colour" },
+        "track": { "$ref": "#/$defs/colour" },
+        "field": { "$ref": "#/$defs/colour" },
+        "on-danger": { "$ref": "#/$defs/colour" },
         "radius": {
           "type": "object",
           "properties": {

@@ -1,0 +1,174 @@
+// Popover and the popup panel (phase-3-widgets.md section 4.5, §5.7).
+//
+// Slint's PopupWindow, which on the winit backend is drawn inside the main window (so the glass blur sees the
+// window content). Slint gives clamping to the window, closing on an outside press and on Escape, a Tab cycle that
+// stays inside, and the focus back to the opener. The kit adds the placement under the anchor, the cap to the room
+// below (or above), and closing on a window resize or when the anchor moves.
+//
+// A press outside the popup only closes it: it is not passed on to the control under the pointer (Slint, S5).
+import { Theme } from "tokens.slint";
+import { GlassSurface, Material } from "glass.slint";
+import { Focusable } from "focus.slint";
+import { ScrollArea } from "scroll.slint";
+import { KitWindow } from "root.slint";
+
+export enum PopoverAlign { start, end }
+
+// What a popup shows: the glass (regular, elevated), a scroll area, and a focus scope around both. The scope takes
+// the focus when the panel is built, so Escape and Tab work at once; it is not a Tab stop itself, so the first Tab
+// lands on the first control inside. It is a group with a label (Slint has no menu or dialog role). It fades and
+// rises 4 px over `motion.fast`; closing is instant.
+export component PopupPanel inherits Rectangle {
+    in property <string> label;
+    in property <Material> material: Material.regular;
+    in property <length> content-padding: Theme.t.space.xs;
+    // The height the content wants (padding included); the popup caps it.
+    out property <length> content-height: scroll.content-height;
+    out property <bool> has-focus: fs.has-focus;
+    callback content-height-changed(length);
+    // Move the focus to the panel itself (the first Tab then lands on the first control).
+    public function focus-panel() {
+        fs.focus();
+    }
+
+    private property <bool> shown;
+    private property <length> ch: scroll.content-height;
+
+    init => {
+        fs.focus();
+        root.content-height-changed(root.ch);
+    }
+    changed ch => {
+        root.content-height-changed(root.ch);
+    }
+
+    // The animation is on this wrapper, not on the root: an animated `opacity` or `y` on the root of a component
+    // whose `@children` sit inside breaks the placement of the children (found by WP1, Slint 1.19.1).
+    Rectangle {
+        y: root.shown ? 0px : 4px;
+        opacity: root.shown ? 1 : 0;
+        animate y { duration: Theme.t.motion.fast; easing: ease-out; }
+        animate opacity { duration: Theme.t.motion.fast; easing: ease-out; }
+
+        fs := Focusable {
+            focus-on-tab-navigation: false;
+            accessible-role: groupbox;
+            accessible-label: root.label;
+
+            GlassSurface {
+                material: root.material;
+                elevated: true;
+                radius: Theme.t.radius.surface;
+            }
+            scroll := ScrollArea {
+                content-padding: root.content-padding;
+                @children
+            }
+        }
+    }
+
+    // Starts the fade one tick after the panel exists, so the change is animated; stops itself.
+    Timer {
+        interval: 1ms;
+        running: !root.shown;
+        triggered => {
+            root.shown = true;
+        }
+    }
+}
+
+// The popover fills its parent, which is the anchor box: the anchor and the popover share it.
+//
+//   Rectangle {
+//       settings := Button { text: @tr("Settings"); checked: pop.open; clicked => { pop.toggle(); } }
+//       pop := Popover { align: PopoverAlign.end; label: @tr("Settings"); VerticalLayout { … } }
+//   }
+export component Popover inherits Rectangle {
+    in property <PopoverAlign> align: PopoverAlign.start;
+    // The panel is at least as wide as the anchor.
+    in property <bool> match-width: false;
+    // Open upward when there is more room above than below.
+    in property <bool> flip: false;
+    // Better-Mic's `.pop-menu`.
+    in property <length> min-panel-width: 280px;
+    in property <length> panel-padding: 4px;
+    // The accessible name of the panel.
+    in property <string> label;
+    in property <Material> material: Material.auto;
+    // The popup is shown.
+    out property <bool> open: popup.is-open;
+    // The most height the panel got: max(120, the room below or above).
+    out property <length> room: max(120px, root.up ? root.above : root.below);
+    // Where the panel is asked to be, in the anchor's coordinates (Slint then clamps it into the window), and how
+    // big it is. The placement tests read them: positions inside a popup are relative to the popup.
+    out property <length> panel-x: root.align == PopoverAlign.end ? root.width - root.panel-w : 0px;
+    out property <length> panel-y: root.up ? -(root.panel-h + 6px) : root.height + 6px;
+    out property <length> panel-width: root.panel-w;
+    out property <length> panel-height: root.panel-h;
+    callback opened();
+    callback closed();
+    public function show() {
+        popup.show();
+    }
+    public function close() {
+        popup.close();
+    }
+    public function toggle() {
+        if (popup.is-open) {
+            popup.close();
+        } else {
+            popup.show();
+        }
+    }
+
+    private property <length> anchor-x: root.absolute-position.x;
+    private property <length> anchor-y: root.absolute-position.y;
+    private property <length> win-w: KitWindow.width;
+    private property <length> win-h: KitWindow.height;
+    private property <length> below: root.win-h - (root.anchor-y + root.height) - 14px;
+    private property <length> above: root.anchor-y - 14px;
+    private property <bool> up: root.flip && root.above > root.below;
+    private property <length> panel-w: min(max(root.min-panel-width, root.match-width ? root.width : 0px), max(root.win-w - 16px, 120px));
+    // The height the content wants, reported by the panel; kept between openings, so the first frame is right.
+    private property <length> content-h: 0px;
+    private property <length> panel-h: min(root.content-h, root.room);
+
+    changed open => {
+        if (root.open) {
+            root.opened();
+        } else {
+            root.closed();
+        }
+    }
+    // A window resize does not close a PopupWindow; the layout moving under the popup would leave it adrift.
+    changed win-w => {
+        popup.close();
+    }
+    changed win-h => {
+        popup.close();
+    }
+    changed anchor-x => {
+        popup.close();
+    }
+    changed anchor-y => {
+        popup.close();
+    }
+
+    popup := PopupWindow {
+        close-policy: PopupClosePolicy.close-on-click-outside;
+        x: root.panel-x;
+        y: root.panel-y;
+        width: root.panel-w;
+        height: root.panel-h;
+
+        PopupPanel {
+            label: root.label;
+            material: root.material == Material.auto ? Material.regular : root.material;
+            content-padding: root.panel-padding;
+            content-height-changed(h) => {
+                root.content-h = h;
+            }
+            @children
+        }
+    }
+}

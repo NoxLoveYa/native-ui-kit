@@ -61,6 +61,7 @@ export struct KitTokens {
     text: color, dim: color, faint: color, text-on-glass: color, dim-on-glass: color,
     accent: color, accent-soft: color, on-accent: color, danger: color, warn: color, focus: color,
     fill-hover: color, fill-pressed: color, scrollbar-thumb: color, scrollbar-thumb-hover: color,
+    track: color, field: color, on-danger: color,
     radius: KitRadius, space: KitSpace, size: KitSize, font: KitFont, motion: KitMotion,
     focus-ring: KitFocusRing, glass: KitGlass,
 }
@@ -77,6 +78,7 @@ export global Theme {
         dim: #8a94a3ff,
         dim-on-glass: #b8c0ccff,
         faint: #636e7eff,
+        field: #0000004d,
         fill-hover: #ffffff0f,
         fill-pressed: #ffffff1a,
         focus: #2ee6d6ff,
@@ -108,7 +110,7 @@ export global Theme {
                 rim: {
                     end: #ffffff00,
                     inner: #ffffff40,
-                    mid: #ffffff14,
+                    mid: #ffffff1f,
                     outer: #00000059,
                     width: 1.5px,
                 },
@@ -123,7 +125,7 @@ export global Theme {
                     angle: 315,
                     back: 0.4,
                     color: #ffffffff,
-                    intensity: 0.35,
+                    intensity: 0.49,
                     spread: 50,
                 },
                 tint: #0a0d121f,
@@ -139,7 +141,7 @@ export global Theme {
                 rim: {
                     end: #ffffff00,
                     inner: #ffffff40,
-                    mid: #ffffff14,
+                    mid: #ffffff1f,
                     outer: #00000059,
                     width: 1.5px,
                 },
@@ -154,7 +156,7 @@ export global Theme {
                     angle: 315,
                     back: 0.4,
                     color: #ffffffff,
-                    intensity: 0.35,
+                    intensity: 0.14,
                     spread: 50,
                 },
                 tint: #ffffff0a,
@@ -171,7 +173,7 @@ export global Theme {
                 rim: {
                     end: #ffffff00,
                     inner: #ffffff40,
-                    mid: #ffffff14,
+                    mid: #ffffff1f,
                     outer: #00000059,
                     width: 1.5px,
                 },
@@ -203,7 +205,7 @@ export global Theme {
                 rim: {
                     end: #ffffff00,
                     inner: #ffffff40,
-                    mid: #ffffff14,
+                    mid: #ffffff1f,
                     outer: #00000059,
                     width: 1.5px,
                 },
@@ -218,7 +220,7 @@ export global Theme {
                     angle: 315,
                     back: 0.4,
                     color: #ffffffff,
-                    intensity: 0.35,
+                    intensity: 0,
                     spread: 50,
                 },
                 tint: #161b22ff,
@@ -234,7 +236,7 @@ export global Theme {
                 rim: {
                     end: #ffffff00,
                     inner: #ffffff40,
-                    mid: #ffffff14,
+                    mid: #ffffff1f,
                     outer: #00000059,
                     width: 1.5px,
                 },
@@ -249,7 +251,7 @@ export global Theme {
                     angle: 315,
                     back: 0.4,
                     color: #ffffffff,
-                    intensity: 0.35,
+                    intensity: 0.25,
                     spread: 50,
                 },
                 tint: #121821d9,
@@ -263,6 +265,7 @@ export global Theme {
             slow: 300ms,
         },
         on-accent: #041311ff,
+        on-danger: #1a0306ff,
         radius: {
             control: 10px,
             inner: 6px,
@@ -292,6 +295,7 @@ export global Theme {
         surface: #ffffff08,
         text: #eceff3ff,
         text-on-glass: #eef1f5ff,
+        track: #ffffff1f,
         warn: #ffb84dff,
     };
 }

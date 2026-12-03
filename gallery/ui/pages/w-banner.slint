@@ -1,0 +1,17 @@
+// STUB (WP4): the Banner page. Replace with the state matrix and the live demo (phase-3-widgets.md section 8.3); keep the
+// exported names: BannerPage and DemoBanner.
+import { PageHeader } from "../parts/page-header.slint";
+import { Theme } from "@nuk/tokens.slint";
+
+export global DemoBanner { }
+
+export component BannerPage inherits Rectangle {
+    VerticalLayout {
+        alignment: start;
+        padding: Theme.t.space.xl;
+        PageHeader {
+            title: "Banner";
+            subtitle: "In progress (WP4).";
+        }
+    }
+}

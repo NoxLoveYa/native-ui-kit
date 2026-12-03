@@ -1,5 +1,6 @@
-//! The page registry. Phase 3 adds a widget by adding `ui/pages/<widget>.slint`, one row here, and one
-//! `if Gallery.page == "<id>"` line in `ui/gallery.slint`.
+//! The page registry, written once by Phase 3 WP1: every page of the gallery has its row here, its
+//! `if Gallery.page == "<id>"` line and its `export { Demo<X> }` line in `ui/gallery.slint`, and its own files
+//! (`ui/pages/w-<id>.slint`, `src/demo/<module>.rs`). A work package fills its own files and edits none of these.
 
 use crate::ui::PageRow;
 
@@ -8,6 +9,7 @@ pub(crate) enum Status {
     /// Done.
     Ready,
     /// Filled by a later phase (the badge text).
+    #[allow(dead_code)] // no page is planned any more; the nav badge stays for the next phase
     Planned(&'static str),
 }
 
@@ -17,7 +19,26 @@ pub(crate) const PAGES: &[(&str, &str, Status)] = &[
     ("tokens", "Tokens", Status::Ready),
     ("glass", "Glass", Status::Ready),
     ("shell", "Shell", Status::Ready),
-    ("widgets", "Widgets", Status::Planned("Phase 3")),
+    ("icon", "Icon", Status::Ready),
+    ("button", "Button", Status::Ready),
+    ("switch", "Switch", Status::Ready),
+    ("toggle-row", "ToggleRow", Status::Ready),
+    ("slider", "Slider", Status::Ready),
+    ("select", "Select", Status::Ready),
+    ("popover", "Popover", Status::Ready),
+    ("menu", "Menu", Status::Ready),
+    ("toast", "Toast", Status::Ready),
+    ("card", "Card", Status::Ready),
+    ("banner", "Banner", Status::Ready),
+    ("dialog", "Dialog", Status::Ready),
+    ("title-bar", "TitleBar", Status::Ready),
+    ("meter", "Meter", Status::Ready),
+    ("text-field", "TextField", Status::Ready),
+    ("segmented", "Segmented", Status::Ready),
+    ("tabs", "Tabs", Status::Ready),
+    ("drawer", "Drawer", Status::Ready),
+    ("reorder-list", "ReorderList", Status::Ready),
+    ("typical", "Typical screen", Status::Ready),
 ];
 
 /// The first page, shown when `--page` is missing or unknown.
@@ -54,5 +75,15 @@ mod tests {
         }
         assert!(known(DEFAULT_PAGE).is_some());
         assert!(known("nope").is_none());
+    }
+
+    #[test]
+    fn every_page_of_the_spec_is_registered_once() {
+        let ids: Vec<&str> = PAGES.iter().map(|(id, _, _)| *id).collect();
+        assert_eq!(ids.len(), 24);
+        for id in ["glass", "icon", "button", "popover", "typical", "reorder-list", "title-bar", "text-field", "toggle-row"] {
+            assert!(ids.contains(&id), "{id}");
+        }
+        assert!(!ids.contains(&"widgets"), "the placeholder page is gone");
     }
 }

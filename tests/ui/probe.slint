@@ -1,14 +1,60 @@
 // Probe window of nuk-tests. It imports every kit .slint file (check P0: compile smoke) and exposes
 // properties bound to tokens, so a test can see a theme switch arrive.
+//
+// One import per kit file (the file's main widget), so a family can add or remove exported names without touching
+// this file. The family probes live in p-<family>.slint and are re-exported at the end.
 import { Theme } from "@nuk/tokens.slint";
 import { GlassSurface, Material } from "@nuk/glass.slint";
 import { WindowChrome } from "@nuk/chrome.slint";
 import { TitleBar } from "@nuk/title-bar.slint";
+import { FocusRing } from "@nuk/focus.slint";
+import { KitRoot } from "@nuk/root.slint";
+import { Icon } from "@nuk/icon.slint";
+import { ScrollArea } from "@nuk/scroll.slint";
+import { Popover } from "@nuk/popup.slint";
+import { Button } from "@nuk/button.slint";
+import { Switch } from "@nuk/switch.slint";
+import { Slider } from "@nuk/slider.slint";
+import { Meter } from "@nuk/meter.slint";
+import { TextField } from "@nuk/text-field.slint";
+import { Segmented } from "@nuk/segmented.slint";
+import { Select } from "@nuk/select.slint";
+import { Menu } from "@nuk/menu.slint";
+import { Dialog } from "@nuk/dialog.slint";
+import { Drawer } from "@nuk/drawer.slint";
+import { Toast } from "@nuk/toast.slint";
+import { Banner } from "@nuk/banner.slint";
+import { Card } from "@nuk/card.slint";
+import { Tabs } from "@nuk/tabs.slint";
+import { ReorderList } from "@nuk/reorder.slint";
 import { AppTheme } from "@app/app-tokens.slint";
 
 export { Theme, KitTokens } from "@nuk/tokens.slint";
 export { WindowChrome } from "@nuk/chrome.slint";
+export { KitFocus } from "@nuk/focus.slint";
+export { KitToast, KitWindow } from "@nuk/root.slint";
 export { AppTheme, AppTokens } from "@app/app-tokens.slint";
+
+export { GlassProbe } from "p-glass.slint";
+export { FocusProbe } from "p-focus.slint";
+export { IconProbe } from "p-icon.slint";
+export { ButtonProbe } from "p-button.slint";
+export { PopoverProbe } from "p-popover.slint";
+export { SwitchProbe } from "p-switch.slint";
+export { SliderProbe } from "p-slider.slint";
+export { MeterProbe } from "p-meter.slint";
+export { TextFieldProbe } from "p-text-field.slint";
+export { SegmentedProbe } from "p-segmented.slint";
+export { SelectProbe } from "p-select.slint";
+export { MenuProbe } from "p-menu.slint";
+export { DialogProbe } from "p-dialog.slint";
+export { DrawerProbe } from "p-drawer.slint";
+export { ToastProbe } from "p-toast.slint";
+export { BannerProbe } from "p-banner.slint";
+export { CardProbe } from "p-card.slint";
+export { TabsProbe } from "p-tabs.slint";
+export { ReorderProbe } from "p-reorder.slint";
+export { TitleBarProbe } from "p-title-bar.slint";
 
 export component ProbeWindow inherits Window {
     out property <color> accent: Theme.t.accent;

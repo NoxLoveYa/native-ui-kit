@@ -10,7 +10,7 @@
 //! reads window pictures with `PrintWindow`, which paints into a memory bitmap and touches no window state.
 //!
 //! ```text
-//! page <id>              show a page (themes, tokens, glass, shell, widgets) in every window
+//! page <id>              show a page (see src/pages.rs) in every window
 //! theme <id>             select a theme (liquid-dark, builtin:liquid-light, user:ocean); result has apply_ms
 //! inspect <id>           what a click on a row of the theme list does: show its diagnostics, select it if usable
 //! reload                 rescan the theme folder; result has ms
@@ -20,15 +20,25 @@
 //! compare on|off         open or close the second window
 //! pixel <x> <y>          colour of one pixel of the main window picture (physical px from its top-left)
 //! shot <path>            PNG of the main window; with the compare window open, also <stem>-compare.png
-//! ping                   page, selected theme, windows
+//! ping                   page, selected theme, windows, scale
 //! quit                   end the process
+//!
+//! demo <page> <state>    show the page and set its demo state (`Gallery.demo`) in every window
+//! demo-cmd <page> <args> a command of the page's demo (src/demo/<page>.rs)
+//! events [clear]         the demo-event lines since the last clear
+//! glass full|reduced|off set the glass quality ceiling (`ThemeStore::set_glass_quality`)
+//! geom <name>            the physical rectangle a page reported with `Gallery.report-rect`
+//! stats <x> <y> <w> <h>  mean, variance and Laplacian variance of a region of the main window picture
+//! profile <x0> <y0> <x1> <y1> <n>  n samples along a line of the main window picture
+//! perf <frames>          force that many redraws of the main window and time them (p50, p95)
 //! ```
 //!
 //! Each command writes `{"ev":"control","n":<number>,"cmd":"<line>","ok":true|false,"result":{..}|"error":".."}`.
 //! The numbers count commands from 1, so a script waits for its own line. A closed stdin ends the process.
 
 use crate::app::{App, AUTOSTART_VALUE};
-use nuk::theme::{Origin, Severity, ThemeId, ThemeStatus};
+use crate::measure::{self, Picture};
+use nuk::theme::{GlassQuality, Origin, Severity, ThemeId, ThemeStatus};
 use serde_json::{Value, json};
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
@@ -78,6 +88,22 @@ enum Cmd {
     Shot(PathBuf),
     Ping,
     Quit,
+    Demo(String, String),
+    DemoRun(String, Vec<String>),
+    Events(bool),
+    Glass(GlassQuality),
+    Geom(String),
+    Stats(i32, i32, i32, i32),
+    Profile(i32, i32, i32, i32, usize),
+    Perf(u32),
+}
+
+/// Exactly `n` arguments, all numbers.
+fn numbers<T: std::str::FromStr>(name: &str, args: &[&str], n: usize) -> Result<Vec<T>, String> {
+    if args.len() != n {
+        return Err(format!("{name} takes {n} numbers"));
+    }
+    args.iter().map(|a| a.parse::<T>().map_err(|_| format!("{name}: '{a}' is not a number"))).collect()
 }
 
 /// One line of stdin to a command, or the text of what is wrong with it.
@@ -117,6 +143,36 @@ fn parse(line: &str) -> Result<Cmd, String> {
             )),
             _ => Err("pixel takes two arguments: <x> <y>".into()),
         },
+        "demo" => match args.as_slice() {
+            [page, state] => Ok(Cmd::Demo((*page).to_string(), (*state).to_string())),
+            _ => Err("demo takes two arguments: <page> <state>".into()),
+        },
+        "demo-cmd" => match args.split_first() {
+            Some((page, rest)) => Ok(Cmd::DemoRun((*page).to_string(), rest.iter().map(|s| (*s).to_string()).collect())),
+            None => Err("demo-cmd takes a page and its arguments".into()),
+        },
+        "events" => match args.as_slice() {
+            [] => Ok(Cmd::Events(false)),
+            ["clear"] => Ok(Cmd::Events(true)),
+            _ => Err("events takes no argument, or `clear`".into()),
+        },
+        "glass" => match one("full|reduced|off")?.as_str() {
+            "full" => Ok(Cmd::Glass(GlassQuality::Full)),
+            "reduced" => Ok(Cmd::Glass(GlassQuality::Reduced)),
+            "off" => Ok(Cmd::Glass(GlassQuality::Off)),
+            other => Err(format!("glass: unknown argument '{other}' (full, reduced or off)")),
+        },
+        "geom" => one("<name>").map(Cmd::Geom),
+        "stats" => {
+            let v = numbers::<i32>(name, &args, 4)?;
+            Ok(Cmd::Stats(v[0], v[1], v[2], v[3]))
+        }
+        "profile" => {
+            let n = numbers::<i32>(name, &args, 5)?;
+            let count = usize::try_from(n[4]).map_err(|_| "profile: n is not a count".to_string())?;
+            Ok(Cmd::Profile(n[0], n[1], n[2], n[3], count))
+        }
+        "perf" => one("<frames>").and_then(|f| f.parse().map(Cmd::Perf).map_err(|_| format!("perf: '{f}' is not a number"))),
         // The path is the rest of the line, so it may hold spaces.
         "shot" if !rest.is_empty() => Ok(Cmd::Shot(PathBuf::from(rest))),
         "shot" => Err("shot takes one argument: <path>".into()),
@@ -128,7 +184,10 @@ fn parse(line: &str) -> Result<Cmd, String> {
 /// Start reading commands from stdin. Call on the UI thread, before the event loop runs.
 pub(crate) fn start(app: &Rc<App>) {
     APP.with(|a| *a.borrow_mut() = Rc::downgrade(app));
-    app.log("control-ready", json!({ "commands": "page theme inspect reload list diag autostart compare pixel shot ping quit" }));
+    app.log(
+        "control-ready",
+        json!({ "commands": "page theme inspect reload list diag autostart compare pixel shot ping quit demo demo-cmd events glass geom stats profile perf" }),
+    );
     std::thread::spawn(|| {
         use std::io::BufRead;
         for line in std::io::stdin().lock().lines().map_while(Result::ok) {
@@ -273,8 +332,63 @@ fn run(app: &Rc<App>, n: u64, line: &str, cmd: Cmd) -> Result<Option<Value>, Str
             "page": app.page(),
             "selected": store.selected().to_string(),
             "compare_open": app.compare_open(),
+            "scale": app.scale(),
             "windows": app.window_handles().iter().map(|(h, compare)| json!({ "hwnd": h, "compare": compare })).collect::<Vec<_>>(),
         }),
+        Cmd::Demo(page, state) => {
+            let Some(page) = crate::pages::known(&page) else {
+                return Err(format!("unknown page '{page}'"));
+            };
+            app.show_page(page);
+            app.set_demo(&state);
+            json!({ "page": page, "state": state })
+        }
+        Cmd::DemoRun(page, args) => {
+            let Some(page) = crate::pages::known(&page) else {
+                return Err(format!("unknown page '{page}'"));
+            };
+            let args: Vec<&str> = args.iter().map(String::as_str).collect();
+            crate::demo::command(app, page, &args)?
+        }
+        Cmd::Events(clear) => {
+            let events: Vec<Value> =
+                app.take_events(clear).into_iter().map(|e| json!({ "page": e.page, "name": e.name, "value": e.value })).collect();
+            json!({ "events": events })
+        }
+        Cmd::Glass(q) => {
+            let apply_ms = app.set_glass_quality(q);
+            json!({ "quality": format!("{:?}", store.resolved().quality).to_lowercase(), "apply_ms": apply_ms })
+        }
+        Cmd::Geom(name) => {
+            let Some((x, y, w, h)) = app.rect(&name) else {
+                return Err(format!("no page reported a rectangle named '{name}'"));
+            };
+            let s = app.scale();
+            json!({ "x": x * s, "y": y * s, "w": w * s, "h": h * s, "scale": s })
+        }
+        Cmd::Stats(x, y, w, h) => {
+            let handles = app.window_handles();
+            let Some((hwnd, _)) = handles.iter().find(|(_, compare)| !compare).copied() else {
+                return Err("the main window has no native handle yet".into());
+            };
+            let line = line.to_string();
+            std::thread::spawn(move || finish(n, line, capture(hwnd).and_then(|pic| measure::stats(&pic, x, y, w, h))));
+            return Ok(None);
+        }
+        Cmd::Profile(x0, y0, x1, y1, count) => {
+            let handles = app.window_handles();
+            let Some((hwnd, _)) = handles.iter().find(|(_, compare)| !compare).copied() else {
+                return Err("the main window has no native handle yet".into());
+            };
+            let line = line.to_string();
+            std::thread::spawn(move || finish(n, line, capture(hwnd).and_then(|pic| measure::profile(&pic, x0, y0, x1, y1, count))));
+            return Ok(None);
+        }
+        Cmd::Perf(frames) => {
+            let line = line.to_string();
+            measure::perf(app, frames, Box::new(move |result| finish(n, line, result)))?;
+            return Ok(None);
+        }
         Cmd::Pixel(x, y) => {
             let handles = app.window_handles();
             let Some((hwnd, _)) = handles.iter().find(|(_, compare)| !compare).copied() else {
@@ -315,13 +429,6 @@ fn run(app: &Rc<App>, n: u64, line: &str, cmd: Cmd) -> Result<Option<Value>, Str
 }
 
 // -- pictures ---------------------------------------------------------------------------------------------------------
-
-/// A window picture: BGRA, top-down, `width * height * 4` bytes.
-struct Picture {
-    width: u32,
-    height: u32,
-    bgra: Vec<u8>,
-}
 
 /// Ask a window to paint itself into a memory bitmap (`PrintWindow`, `PW_RENDERFULLCONTENT`). Nothing of the screen is
 /// read, and the window's state (focus, z-order, position) is not touched.
@@ -427,6 +534,35 @@ mod tests {
         assert_eq!(parse("compare off"), Ok(Cmd::Compare(false)));
         assert_eq!(parse("pixel 9 102"), Ok(Cmd::Pixel(9, 102)));
         assert_eq!(parse("quit"), Ok(Cmd::Quit));
+    }
+
+    #[test]
+    fn the_phase_3_commands_parse() {
+        assert_eq!(parse("demo select open"), Ok(Cmd::Demo("select".into(), "open".into())));
+        assert_eq!(
+            parse("demo-cmd toast show-undo Moved to step 2"),
+            Ok(Cmd::DemoRun("toast".into(), ["show-undo", "Moved", "to", "step", "2"].map(String::from).to_vec()))
+        );
+        assert_eq!(parse("demo-cmd select pick"), Ok(Cmd::DemoRun("select".into(), vec!["pick".into()])));
+        assert_eq!(parse("events"), Ok(Cmd::Events(false)));
+        assert_eq!(parse("events clear"), Ok(Cmd::Events(true)));
+        assert_eq!(parse("glass off"), Ok(Cmd::Glass(GlassQuality::Off)));
+        assert_eq!(parse("glass reduced"), Ok(Cmd::Glass(GlassQuality::Reduced)));
+        assert_eq!(parse("glass full"), Ok(Cmd::Glass(GlassQuality::Full)));
+        assert_eq!(parse("geom regular-white"), Ok(Cmd::Geom("regular-white".into())));
+        assert_eq!(parse("stats 10 20 30 40"), Ok(Cmd::Stats(10, 20, 30, 40)));
+        assert_eq!(parse("profile 1 2 3 4 16"), Ok(Cmd::Profile(1, 2, 3, 4, 16)));
+        assert_eq!(parse("perf 300"), Ok(Cmd::Perf(300)));
+    }
+
+    #[test]
+    fn bad_phase_3_lines_are_errors() {
+        for bad in [
+            "demo", "demo glass", "demo a b c", "demo-cmd", "events now", "glass", "glass dim", "geom", "geom a b", "stats 1 2 3",
+            "stats 1 2 3 x", "profile 1 2 3 4", "profile 1 2 3 4 -1", "profile 1 2 3 4 x", "perf", "perf x", "perf -1",
+        ] {
+            assert!(parse(bad).is_err(), "{bad:?} should not parse");
+        }
     }
 
     #[test]

@@ -1,17 +1,24 @@
-//! `KitTokens` (file form) + system overrides → `SlintKit` (render form).
+//! `KitTokens` (file form) + system overrides + quality ceiling → `SlintKit` (render form).
 //!
-//! Phase 2: copies values and flattens the glass levels. The legibility floor, the quality ladder and the
-//! system overrides (liquid-glass §4) come in Phase 3/4.
+//! Phase 3: copies values, flattens the glass levels, and applies the quality ladder (liquid-glass §4.3):
+//! the effective glass quality is the lowest of the theme's `glass.quality`, the app's ceiling
+//! ([`ThemeStore::set_glass_quality`](super::ThemeStore::set_glass_quality)) and the system override
+//! (transparency off means `off`). The legibility floor and high contrast stay Phase 4.
 
 use super::tokens::{
-    GlassTokens, KitTokens, Level, Rgba, Rim, Shadow, Specular, SlintGlass, SlintGlassLevel, SlintKit, SlintRim, SlintShadow, SlintSpecular,
-    WindowBackdrop,
+    GlassQuality, GlassTokens, KitTokens, Level, Motion, Rgba, Rim, Shadow, SlintGlass, SlintGlassLevel, SlintKit, SlintRim,
+    SlintShadow, SlintSpecular, Specular, WindowBackdrop,
 };
 use super::Mode;
 
-/// The OS accessibility and appearance state that may change the look. In Phase 2 it has no effect.
+/// The alpha a `reduced` tint is raised to at least: 0.92 of 255.
+const REDUCED_MIN_ALPHA: u8 = 235;
+
+/// The OS accessibility and appearance state that may change the look.
 ///
 /// Defaults describe a normal desktop: transparency on, high contrast off, animations on.
+/// `transparency == false` forces glass `off`, `animations == false` zeroes the motion tokens. `high_contrast`
+/// is stored and has no effect yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SystemOverrides {
     /// The OS transparency effects setting.
@@ -33,14 +40,36 @@ impl Default for SystemOverrides {
 pub struct Resolved {
     /// What `tokens.slint`'s `KitTokens` is built from.
     pub slint: SlintKit,
-    /// The window backdrop (Rust-only token, read by `nuk-shell`).
+    /// The window backdrop (Rust-only token, read by `nuk-shell`). `None` while the glass quality is `off`.
     pub backdrop: WindowBackdrop,
     /// The theme's mode.
     pub mode: Mode,
+    /// The glass quality that was applied: the lowest of the theme, the ceiling and the system override.
+    pub quality: GlassQuality,
 }
 
 fn c(x: Rgba) -> slint::Color {
     x.to_slint()
+}
+
+/// 0 = best (`full`), 2 = worst (`off`).
+fn rank(q: GlassQuality) -> u8 {
+    match q {
+        GlassQuality::Full => 0,
+        GlassQuality::Reduced => 1,
+        GlassQuality::Off => 2,
+    }
+}
+
+/// The lower of two qualities (`off` < `reduced` < `full`).
+fn lowest(a: GlassQuality, b: GlassQuality) -> GlassQuality {
+    if rank(a) >= rank(b) { a } else { b }
+}
+
+/// min(theme quality, app ceiling, system override).
+pub fn effective_quality(theme: GlassQuality, ceiling: GlassQuality, overrides: &SystemOverrides) -> GlassQuality {
+    let system = if overrides.transparency { GlassQuality::Full } else { GlassQuality::Off };
+    lowest(lowest(theme, ceiling), system)
 }
 
 fn shadow(s: Shadow) -> SlintShadow {
@@ -63,17 +92,63 @@ fn level(l: Level) -> SlintGlassLevel {
     }
 }
 
+/// `reduced`: no blur, an almost opaque tint.
+fn reduced(l: Level) -> Level {
+    Level { blur: 0.0, tint: Rgba { a: l.tint.a.max(REDUCED_MIN_ALPHA), ..l.tint }, ..l }
+}
+
+/// `off`: every level is the solid one, without specular, with a 1 px rim.
+fn flat(solid: &Level) -> Level {
+    Level {
+        blur: 0.0,
+        sheen: 0.0,
+        specular: Specular { intensity: 0.0, ..solid.specular.clone() },
+        rim: Rim { width: 1.0, ..solid.rim.clone() },
+        ..solid.clone()
+    }
+}
+
+/// Build the render form with the default ceiling (`full`). See [`resolve_with`].
+pub fn resolve(kit: &KitTokens, mode: Mode, overrides: &SystemOverrides) -> Resolved {
+    resolve_with(kit, mode, overrides, GlassQuality::Full)
+}
+
 /// Build the render form. Exhaustive destructuring of the file form (no `..`): a new file-form key that the
 /// render form does not handle fails to compile here.
-pub fn resolve(kit: &KitTokens, mode: Mode, _overrides: &SystemOverrides) -> Resolved {
+///
+/// `ceiling` is the app's or the user's glass quality limit (see [`effective_quality`]).
+pub fn resolve_with(kit: &KitTokens, mode: Mode, overrides: &SystemOverrides, ceiling: GlassQuality) -> Resolved {
     let KitTokens {
         bg, surface, line, line_strong, text, dim, faint, text_on_glass, dim_on_glass, accent, accent_soft, on_accent,
-        danger, warn, focus, fill_hover, fill_pressed, scrollbar_thumb, scrollbar_thumb_hover, radius, space, size, font,
-        motion, focus_ring, window_backdrop, glass,
+        danger, warn, focus, fill_hover, fill_pressed, scrollbar_thumb, scrollbar_thumb_hover, track, field, on_danger,
+        radius, space, size, font, motion, focus_ring, window_backdrop, glass,
     } = kit.clone();
     let GlassTokens {
-        quality: _, legibility: _, noise, rim: _, specular: _, lens: _, shadow: _, glow: _, scrim, levels,
+        quality, legibility: _, noise, rim: _, specular: _, lens: _, shadow: _, glow: _, scrim, levels,
     } = glass;
+
+    let quality = effective_quality(quality, ceiling, overrides);
+    let (levels, noise, backdrop) = match quality {
+        GlassQuality::Full => (levels, noise, window_backdrop),
+        GlassQuality::Reduced => {
+            let mut l = levels;
+            for lv in [&mut l.regular, &mut l.thick, &mut l.lite, &mut l.clear, &mut l.solid] {
+                *lv = reduced(lv.clone());
+            }
+            (l, 0.0, window_backdrop)
+        }
+        GlassQuality::Off => {
+            let mut l = levels;
+            let solid = flat(&l.solid);
+            l.regular = solid.clone();
+            l.thick = solid.clone();
+            l.lite = solid.clone();
+            l.clear = solid.clone();
+            l.solid = solid;
+            (l, 0.0, WindowBackdrop::None)
+        }
+    };
+    let motion = if overrides.animations { motion } else { Motion { fast: 0, normal: 0, slow: 0 } };
 
     let slint = SlintKit {
         bg: c(bg), surface: c(surface), line: c(line), line_strong: c(line_strong),
@@ -83,6 +158,7 @@ pub fn resolve(kit: &KitTokens, mode: Mode, _overrides: &SystemOverrides) -> Res
         danger: c(danger), warn: c(warn), focus: c(focus),
         fill_hover: c(fill_hover), fill_pressed: c(fill_pressed),
         scrollbar_thumb: c(scrollbar_thumb), scrollbar_thumb_hover: c(scrollbar_thumb_hover),
+        track: c(track), field: c(field), on_danger: c(on_danger),
         radius, space, size, font, motion, focus_ring,
         glass: SlintGlass {
             noise,
@@ -94,5 +170,5 @@ pub fn resolve(kit: &KitTokens, mode: Mode, _overrides: &SystemOverrides) -> Res
             solid: level(levels.solid),
         },
     };
-    Resolved { slint, backdrop: window_backdrop, mode }
+    Resolved { slint, backdrop, mode, quality }
 }

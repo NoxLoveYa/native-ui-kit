@@ -1,0 +1,31 @@
+// Probe of the focus checks (F1 to F3): two buttons and a bare Focusable, with `focus-id`s, and the KitFocus request
+// path. `focus_glue!` is called for this window in tests/src/lib.rs.
+import { Button } from "@nuk/button.slint";
+import { Focusable, KitFocus } from "@nuk/focus.slint";
+
+export component FocusProbe inherits Window {
+    width: 300px;
+    height: 120px;
+    out property <bool> a-visible: a.focus-visible;
+    out property <bool> a-focus: a.has-focus;
+    out property <bool> b-focus: b.has-focus;
+    out property <bool> b-visible: b.focus-visible;
+    out property <bool> c-focus: c.has-focus;
+    out property <bool> c-visible: c.focus-visible;
+    out property <string> acked: KitFocus.last-acked;
+    in-out property <int> acks;
+    public function focus-a() { a.focus(); }
+
+    HorizontalLayout {
+        spacing: 8px;
+        padding: 8px;
+        a := Button { text: "A"; focus-id: "a"; }
+        b := Button { text: "B"; focus-id: "b"; }
+        c := Focusable {
+            focus-id: "c";
+            width: 40px;
+            accessible-role: button;
+            accessible-label: "C";
+        }
+    }
+}

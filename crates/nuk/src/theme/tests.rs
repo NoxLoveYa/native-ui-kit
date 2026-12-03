@@ -299,17 +299,23 @@ fn schema_matches_leaves() {
         assert_eq!(&from_schema[p], sig, "range or type of {p} differs");
     }
 
-    // both shipped themes: every leaf is in the table; they carry exactly the table minus per-level overrides
-    let table_without_overrides: BTreeSet<String> = from_table
+    // both shipped themes: every leaf is in the table; they carry exactly the table minus per-level overrides,
+    // plus the S-D per-level specular intensities (baked in as level overrides, no schema change)
+    let mut expected: BTreeSet<String> = from_table
         .keys()
         .filter(|p| !(p.starts_with("glass.levels.") && p.split('.').count() > 4))
         .cloned()
         .collect();
+    for level in ["thick", "lite", "clear", "solid"] {
+        let path = format!("glass.levels.{level}.specular.intensity");
+        assert!(from_table.contains_key(&path), "{path} is a leaf");
+        expected.insert(path);
+    }
     for text in [DARK, LIGHT] {
         let doc: Value = serde_json::from_str(text).unwrap();
         let mut leaves = BTreeSet::new();
         json_leaves(&doc["kit"], "", &mut leaves);
-        assert_eq!(leaves, table_without_overrides);
+        assert_eq!(leaves, expected);
     }
 }
 
@@ -336,7 +342,7 @@ fn slint_value_shape() {
         BTreeSet::from(["blur", "tint", "sheen", "rim", "specular", "shadow", "glow"])
     );
 
-    // 159 leaves; a colour object is one leaf
+    // 162 leaves; a colour object is one leaf
     fn count(v: &Value) -> usize {
         match v {
             Value::Object(m) if m.contains_key("red") && m.contains_key("alpha") => 1,
@@ -344,9 +350,9 @@ fn slint_value_shape() {
             _ => 1,
         }
     }
-    assert_eq!(count(&v), 159);
+    assert_eq!(count(&v), 162);
     let outside: usize = obj.iter().filter(|(k, _)| *k != "glass").map(|(_, v)| count(v)).sum();
-    assert_eq!(outside, 52);
+    assert_eq!(outside, 55);
 }
 
 #[test]
@@ -849,6 +855,198 @@ fn glue_reaches_slint_through_nuk() {
     let body = &lib[start..];
     assert!(!body.replace("__private::slint::", "").contains("::slint::"), "glue! names `::slint` directly");
     assert!(body.contains("$crate::__private::slint::ComponentHandle"));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Phase 3 (WP1): the S-D tuning, the three new colours, the quality ladder and the system overrides.
+// ---------------------------------------------------------------------------------------------
+
+fn alpha(c: slint::Color) -> u8 {
+    c.alpha()
+}
+
+fn levels(r: &Resolved) -> [&SlintGlassLevel; 5] {
+    let g = &r.slint.glass;
+    [&g.regular, &g.thick, &g.lite, &g.clear, &g.solid]
+}
+
+#[test]
+fn sd_tuning_is_in_both_themes() {
+    let dark = store().kit();
+    assert_eq!(dark.glass.rim.mid, rgba("#ffffff1f"));
+    assert_eq!(dark.glass.rim.inner, rgba("#ffffff40"), "unchanged");
+    assert_eq!(dark.glass.specular.intensity, 0.35);
+    let spec = |k: &KitTokens| {
+        let l = &k.glass.levels;
+        [l.regular.specular.intensity, l.thick.specular.intensity, l.lite.specular.intensity, l.clear.specular.intensity, l.solid.specular.intensity]
+    };
+    assert_eq!(spec(&dark), [0.35, 0.25, 0.14, 0.49, 0.0]);
+
+    let s = store();
+    s.select(&ThemeId::builtin("liquid-light")).unwrap();
+    let light = s.kit();
+    assert_eq!(light.glass.rim.inner, rgba("#1b2b4a38"), "a dark rim: white cannot lead on light glass");
+    assert_eq!(light.glass.rim.mid, rgba("#1b2b4a1f"));
+    assert_eq!(light.glass.rim.end, rgba("#1b2b4a00"));
+    assert_eq!(light.glass.specular.intensity, 0.8);
+    assert_eq!(spec(&light), [0.8, 0.56, 0.24, 0.8, 0.0]);
+    assert_eq!(light.glass.levels.thick.rim.inner, rgba("#1b2b4a38"), "levels inherit the rim");
+}
+
+#[test]
+fn new_colour_tokens_are_in_both_themes() {
+    let dark = store().kit();
+    assert_eq!((dark.track, dark.field, dark.on_danger), (rgba("#ffffff1f"), rgba("#0000004d"), rgba("#1a0306")));
+    let s = store();
+    s.select(&ThemeId::builtin("liquid-light")).unwrap();
+    let light = s.kit();
+    assert_eq!((light.track, light.field, light.on_danger), (rgba("#0000001f"), rgba("#ffffffb3"), rgba("#ffffff")));
+}
+
+/// WCAG relative luminance contrast of two opaque colours.
+fn contrast(a: Rgba, b: Rgba) -> f64 {
+    fn lum(c: Rgba) -> f64 {
+        let f = |v: u8| {
+            let v = f64::from(v) / 255.0;
+            if v <= 0.03928 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+        };
+        0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b)
+    }
+    let (hi, lo) = (lum(a).max(lum(b)), lum(a).min(lum(b)));
+    (hi + 0.05) / (lo + 0.05)
+}
+
+#[test]
+fn on_danger_reads_on_the_danger_fill() {
+    let dark = store().kit();
+    let c = contrast(dark.on_danger, dark.danger);
+    assert!(c >= 6.0, "dark on-danger on danger: {c:.2}:1");
+    let s = store();
+    s.select(&ThemeId::builtin("liquid-light")).unwrap();
+    let light = s.kit();
+    let c = contrast(light.on_danger, light.danger);
+    assert!(c >= 4.5, "light on-danger on danger: {c:.2}:1");
+    assert!(contrast(light.on_accent, light.danger) < 4.5, "on-accent would not do on the light danger fill");
+}
+
+#[test]
+fn quality_is_the_lowest_of_theme_ceiling_and_system() {
+    use GlassQuality::{Full, Off, Reduced};
+    let sys = SystemOverrides::default();
+    let no_transparency = SystemOverrides { transparency: false, ..sys };
+    assert_eq!(effective_quality(Full, Full, &sys), Full);
+    assert_eq!(effective_quality(Reduced, Full, &sys), Reduced, "the theme lowers");
+    assert_eq!(effective_quality(Full, Reduced, &sys), Reduced, "the ceiling lowers");
+    assert_eq!(effective_quality(Reduced, Off, &sys), Off);
+    assert_eq!(effective_quality(Full, Full, &no_transparency), Off, "transparency off is `off`");
+    assert_eq!(effective_quality(Off, Full, &sys), Off, "nothing raises it");
+    assert_eq!(effective_quality(Reduced, Reduced, &no_transparency), Off);
+}
+
+#[test]
+fn full_quality_changes_nothing() {
+    let s = store();
+    let r = s.resolved();
+    assert_eq!(r.quality, GlassQuality::Full);
+    assert_eq!(r.backdrop, WindowBackdrop::Mica);
+    assert_eq!(r.slint.glass.noise, 0.02);
+    assert_eq!(r.slint.glass.regular.blur, 8.0);
+    assert_eq!(alpha(r.slint.glass.regular.tint), 0xc7);
+    assert_eq!(r.slint.motion.fast, 120);
+}
+
+#[test]
+fn reduced_has_no_blur_no_noise_and_an_almost_opaque_tint() {
+    let s = store();
+    s.set_glass_quality(GlassQuality::Reduced);
+    let r = s.resolved();
+    assert_eq!(r.quality, GlassQuality::Reduced);
+    assert_eq!(r.slint.glass.noise, 0.0);
+    for l in levels(&r) {
+        assert_eq!(l.blur, 0.0);
+        assert!(alpha(l.tint) >= 235, "tint alpha {}", alpha(l.tint));
+    }
+    assert_eq!(alpha(r.slint.glass.solid.tint), 255, "an opaque tint stays opaque");
+    assert_eq!(r.slint.glass.regular.tint.red(), 0x12, "only the alpha changes");
+    assert_eq!(r.backdrop, WindowBackdrop::Mica, "reduced keeps the window backdrop");
+    assert_eq!(r.slint.glass.regular.rim.width, 1.5);
+    s.set_glass_quality(GlassQuality::Full);
+    assert_eq!(s.resolved().slint.glass.regular.blur, 8.0, "the ceiling comes off again");
+}
+
+#[test]
+fn off_makes_every_level_solid() {
+    let s = store();
+    s.set_system_overrides(SystemOverrides { transparency: false, ..SystemOverrides::default() });
+    let r = s.resolved();
+    assert_eq!(r.quality, GlassQuality::Off);
+    assert_eq!(r.backdrop, WindowBackdrop::None);
+    assert_eq!(r.slint.glass.noise, 0.0);
+    let solid_tint = r.slint.glass.solid.tint;
+    assert_eq!(solid_tint, rgba("#161b22").to_slint());
+    for l in levels(&r) {
+        assert_eq!(l.tint, solid_tint, "every level takes levels.solid");
+        assert_eq!((l.blur, l.sheen, l.specular.intensity, l.rim.width), (0.0, 0.0, 0.0, 1.0));
+    }
+    s.set_system_overrides(SystemOverrides::default());
+    let r = s.resolved();
+    assert_eq!((r.quality, r.backdrop), (GlassQuality::Full, WindowBackdrop::Mica));
+    assert_eq!(r.slint.glass.regular.blur, 8.0);
+}
+
+#[test]
+fn the_ceiling_off_equals_transparency_off() {
+    let a = store();
+    a.set_glass_quality(GlassQuality::Off);
+    let b = store();
+    b.set_system_overrides(SystemOverrides { transparency: false, ..SystemOverrides::default() });
+    assert_eq!(a.resolved().slint, b.resolved().slint);
+    assert_eq!(a.resolved().backdrop, WindowBackdrop::None);
+}
+
+#[test]
+fn a_theme_may_lower_the_quality_by_itself() {
+    let s = store();
+    let id = s.add_theme_json("lowq", &theme("LowQ", None, r#"{ "glass": { "quality": "reduced" } }"#));
+    s.select(&id).unwrap();
+    assert_eq!(s.resolved().quality, GlassQuality::Reduced);
+    s.set_glass_quality(GlassQuality::Off);
+    assert_eq!(s.resolved().quality, GlassQuality::Off, "the ceiling lowers it further");
+    s.set_glass_quality(GlassQuality::Full);
+    assert_eq!(s.resolved().quality, GlassQuality::Reduced, "the theme's own choice stays");
+}
+
+#[test]
+fn animations_off_zeroes_the_motion_tokens() {
+    let s = store();
+    s.set_system_overrides(SystemOverrides { animations: false, ..SystemOverrides::default() });
+    let m = s.resolved().slint.motion;
+    assert_eq!((m.fast, m.normal, m.slow), (0, 0, 0));
+    assert_eq!(s.resolved().slint.glass.regular.blur, 8.0, "glass is untouched");
+    s.set_system_overrides(SystemOverrides::default());
+    assert_eq!(s.resolved().slint.motion.fast, 120);
+}
+
+#[test]
+fn high_contrast_is_stored_without_effect() {
+    let s = store();
+    let before = s.resolved().slint;
+    s.set_system_overrides(SystemOverrides { high_contrast: true, ..SystemOverrides::default() });
+    assert_eq!(s.resolved().slint, before);
+}
+
+#[test]
+fn the_quality_ceiling_reaches_every_window_and_is_announced() {
+    let s = store();
+    let n = Rc::new(RefCell::new(0));
+    let c = n.clone();
+    s.on_changed(move |e| {
+        if matches!(e, ThemeEvent::Applied { .. }) {
+            *c.borrow_mut() += 1;
+        }
+    });
+    s.set_glass_quality(GlassQuality::Reduced);
+    assert_eq!(*n.borrow(), 1, "set_glass_quality re-applies at once");
 }
 
 /// Prints the `Theme.t` default literal of `tokens.slint` from `liquid-dark.json`.

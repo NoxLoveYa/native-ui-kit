@@ -1,0 +1,86 @@
+// Icons: the owner's own 16 px stroke glyphs (the paths Better-Mic, Better-Cam, esp32-procon-bridge and WE-Grab draw
+// today), one SVG file each in icons/, tinted with Image.colorize. Names are the API: Icon { source: Icons.undo; }.
+// Only the Icons properties an app references are embedded (test I1). New icons come from Lucide (ISC), redrawn
+// on the same 16 px grid; icons/NOTICE.md carries the notice.
+//
+// reset-alt is esp32-procon-bridge's reset and camera-alt is WE-Grab's camera: two apps draw those names
+// differently, and the first source keeps the plain name.
+import { Theme } from "tokens.slint";
+
+export global Icons {
+    out property <image> chevron: @image-url("icons/chevron.svg");
+    out property <image> check: @image-url("icons/check.svg");
+    out property <image> close: @image-url("icons/close.svg");
+    out property <image> plus: @image-url("icons/plus.svg");
+    out property <image> trash: @image-url("icons/trash.svg");
+    out property <image> up: @image-url("icons/up.svg");
+    out property <image> down: @image-url("icons/down.svg");
+    out property <image> undo: @image-url("icons/undo.svg");
+    out property <image> reset: @image-url("icons/reset.svg");
+    out property <image> reset-alt: @image-url("icons/reset-alt.svg");
+    out property <image> grip: @image-url("icons/grip.svg");
+    out property <image> more: @image-url("icons/more.svg");
+    out property <image> play: @image-url("icons/play.svg");
+    out property <image> stop: @image-url("icons/stop.svg");
+    out property <image> pause: @image-url("icons/pause.svg");
+    out property <image> camera: @image-url("icons/camera.svg");
+    out property <image> camera-alt: @image-url("icons/camera-alt.svg");
+    out property <image> sliders: @image-url("icons/sliders.svg");
+    out property <image> monitor: @image-url("icons/monitor.svg");
+    out property <image> compare: @image-url("icons/compare.svg");
+    out property <image> eyedropper: @image-url("icons/eyedropper.svg");
+    out property <image> crop: @image-url("icons/crop.svg");
+    out property <image> chevrons-left: @image-url("icons/chevrons-left.svg");
+    out property <image> chevrons-right: @image-url("icons/chevrons-right.svg");
+    out property <image> dock: @image-url("icons/dock.svg");
+    out property <image> folder: @image-url("icons/folder.svg");
+    out property <image> record: @image-url("icons/record.svg");
+    out property <image> info: @image-url("icons/info.svg");
+    out property <image> warn: @image-url("icons/warn.svg");
+    out property <image> search: @image-url("icons/search.svg");
+    out property <image> live: @image-url("icons/live.svg");
+    out property <image> latency: @image-url("icons/latency.svg");
+    out property <image> firmware: @image-url("icons/firmware.svg");
+    out property <image> log: @image-url("icons/log.svg");
+    out property <image> gamepad: @image-url("icons/gamepad.svg");
+    out property <image> console: @image-url("icons/console.svg");
+    out property <image> link: @image-url("icons/link.svg");
+    out property <image> touch: @image-url("icons/touch.svg");
+    out property <image> plug: @image-url("icons/plug.svg");
+    out property <image> app: @image-url("icons/app.svg");
+}
+
+// A glyph. Decorative by default (no accessible node); with `label` it is an image with that name.
+//
+// Slint needs `accessible-role` to be a constant, so the role cannot depend on `label`: the icon holds one of two
+// images, a decorative one and a labelled one, and `label` picks which exists. (Deviation from the spec: Icon is a
+// Rectangle with a `source` property, not an Image itself.)
+export component Icon inherits Rectangle {
+    in property <image> source;
+    // 16 by default (`size.icon`); `Theme.t.size.icon-small` is 12. The apps drew 14: set `size: 14px` to match them.
+    in property <length> size: Theme.t.size.icon;
+    // The colour: callers pass `dim`, `faint`, `accent`, `danger` or `on-accent` per state.
+    in property <brush> tint: Theme.t.text;
+    in property <string> label;
+
+    width: root.size;
+    height: root.size;
+
+    if root.label == "": Image {
+        width: parent.width;
+        height: parent.height;
+        source: root.source;
+        colorize: root.tint;
+        image-rendering: smooth;
+        accessible-role: none;
+    }
+    if root.label != "": Image {
+        width: parent.width;
+        height: parent.height;
+        source: root.source;
+        colorize: root.tint;
+        image-rendering: smooth;
+        accessible-role: image;
+        accessible-label: root.label;
+    }
+}

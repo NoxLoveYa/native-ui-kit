@@ -1,0 +1,17 @@
+// STUB (WP5): the ReorderList page. Replace with the state matrix and the live demo (phase-3-widgets.md section 8.3); keep the
+// exported names: ReorderListPage and DemoReorderList.
+import { PageHeader } from "../parts/page-header.slint";
+import { Theme } from "@nuk/tokens.slint";
+
+export global DemoReorderList { }
+
+export component ReorderListPage inherits Rectangle {
+    VerticalLayout {
+        alignment: start;
+        padding: Theme.t.space.xl;
+        PageHeader {
+            title: "ReorderList";
+            subtitle: "In progress (WP5).";
+        }
+    }
+}

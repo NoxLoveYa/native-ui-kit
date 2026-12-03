@@ -1,0 +1,76 @@
+// ScrollArea: a Flickable with a themed overlay thumb (phase-3-widgets.md section 4.8).
+//
+// The content (`@children`) sits in a vertical layout with `content-padding` (`space.xs` by default), so an outside
+// focus ring is not cut. The thumb is 6 px wide, 3 px from the edge, drawn over the content, and shows while the
+// content scrolls or the pointer is over the area. In a layout, give the ScrollArea a `max-height`: its preferred
+// height is the content's, so it grows up to that and then scrolls. A popup that is not in a layout sizes itself
+// with `content-height` (Popover does).
+import { Theme } from "tokens.slint";
+
+export component ScrollArea inherits Rectangle {
+    in property <length> content-padding: Theme.t.space.xs;
+    // The gap between the children.
+    in property <length> content-spacing: 0px;
+    // The preferred height of the content with its padding.
+    out property <length> content-height: content.preferred-height;
+    // How far the content is scrolled (0 at the top).
+    out property <length> scroll-y: -fl.content-y;
+    // The content is taller than the area.
+    out property <bool> overflows: content.preferred-height > root.height + 0.5px;
+
+    private property <length> vh: max(content.preferred-height, fl.height);
+    private property <length> thumb-h: min(root.vh, max(24px, fl.height * fl.height / root.vh));
+    private property <length> thumb-y: (fl.height - root.thumb-h) * (-fl.content-y / max(root.vh - fl.height, 1px));
+    private property <length> vy: fl.content-y;
+    private property <bool> scrolling;
+
+    preferred-height: root.content-height;
+    clip: true;
+
+    // Moves the viewport the least amount that shows the band [y, y + h) (content coordinates, padding included).
+    // Select, Menu and ReorderList use it to scroll the active row into view.
+    public function ensure-visible(y: length, h: length) {
+        if (y < -fl.content-y) {
+            fl.content-y = min(0px, max(fl.height - root.vh, -y));
+        } else if (y + h > -fl.content-y + fl.height) {
+            fl.content-y = min(0px, max(fl.height - root.vh, -(y + h - fl.height)));
+        }
+    }
+
+    changed vy => {
+        root.scrolling = true;
+        fade.restart();
+    }
+
+    // Under the content: it only reads the pointer position; the content takes the clicks first.
+    hover := TouchArea { }
+
+    fl := Flickable {
+        content-height: root.vh;
+        content := VerticalLayout {
+            alignment: start;
+            spacing: root.content-spacing;
+            padding: root.content-padding;
+            @children
+        }
+    }
+
+    Rectangle {
+        visible: root.overflows && (root.scrolling || hover.has-hover);
+        x: root.width - 9px;
+        y: root.thumb-y;
+        width: 6px;
+        height: root.thumb-h;
+        border-radius: 3px;
+        background: hover.has-hover ? Theme.t.scrollbar-thumb-hover : Theme.t.scrollbar-thumb;
+    }
+
+    // Runs only for a moment after a scroll.
+    fade := Timer {
+        interval: 900ms;
+        running: root.scrolling;
+        triggered => {
+            root.scrolling = false;
+        }
+    }
+}

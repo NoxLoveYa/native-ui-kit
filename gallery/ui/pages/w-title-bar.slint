@@ -1,0 +1,17 @@
+// STUB (WP5): the TitleBar page. Replace with the state matrix and the live demo (phase-3-widgets.md section 8.3); keep the
+// exported names: TitleBarPage and DemoTitleBar.
+import { PageHeader } from "../parts/page-header.slint";
+import { Theme } from "@nuk/tokens.slint";
+
+export global DemoTitleBar { }
+
+export component TitleBarPage inherits Rectangle {
+    VerticalLayout {
+        alignment: start;
+        padding: Theme.t.space.xl;
+        PageHeader {
+            title: "TitleBar";
+            subtitle: "In progress (WP5).";
+        }
+    }
+}

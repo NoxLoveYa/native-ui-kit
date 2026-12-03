@@ -11,6 +11,7 @@
     "danger": "#d32f3f", "warn": "#a85f00", "focus": "#0b7f75",
     "fill-hover": "#0000000a", "fill-pressed": "#00000014",
     "scrollbar-thumb": "#00000026", "scrollbar-thumb-hover": "#00000040",
+    "track": "#0000001f", "field": "#ffffffb3", "on-danger": "#ffffff",
     "radius": { "control": 10, "surface": 14, "inner": 6, "pill": true },
     "space": { "xxs": 2, "xs": 4, "s": 8, "m": 12, "l": 16, "xl": 20, "xxl": 28 },
     "size": { "control": 32, "control-small": 28, "row": 32, "titlebar": 44, "caption-button": 46, "icon": 16, "icon-small": 12 },
@@ -23,18 +24,18 @@
       "quality": "full",
       "legibility": { "backdrop": "#000000", "mode": "enforce" },
       "noise": 0.015,
-      "rim": { "width": 1.5, "inner": "#ffffffcc", "mid": "#ffffff4d", "end": "#ffffff00", "outer": "#0000001f" },
-      "specular": { "intensity": 0.5, "angle": 315, "spread": 50, "back": 0.3, "color": "#ffffff" },
+      "rim": { "width": 1.5, "inner": "#1b2b4a38", "mid": "#1b2b4a1f", "end": "#1b2b4a00", "outer": "#0000001f" },
+      "specular": { "intensity": 0.8, "angle": 315, "spread": 50, "back": 0.3, "color": "#ffffff" },
       "lens": { "refraction": 0.55, "depth": 14, "fringe": 0.25 },
       "shadow": { "color": "#0000002e", "blur": 24, "offset-y": 8, "spread": 0 },
       "glow": { "color": "#00000000", "blur": 0, "offset-y": 0, "spread": 0 },
       "scrim": "#0000003d",
       "levels": {
         "regular": { "blur": 8,  "tint": "#f6f8fbcc", "sheen": 0.06 },
-        "thick":   { "blur": 12, "tint": "#f6f8fbe0", "sheen": 0.05 },
-        "lite":    { "blur": 0,  "tint": "#ffffff59", "sheen": 0.05 },
-        "clear":   { "blur": 1,  "tint": "#ffffff24", "sheen": 0.08 },
-        "solid":   { "blur": 0,  "tint": "#f6f8fbff", "sheen": 0.0 }
+        "thick":   { "blur": 12, "tint": "#f6f8fbe0", "sheen": 0.05, "specular": { "intensity": 0.56 } },
+        "lite":    { "blur": 0,  "tint": "#ffffff59", "sheen": 0.05, "specular": { "intensity": 0.24 } },
+        "clear":   { "blur": 1,  "tint": "#ffffff24", "sheen": 0.08, "specular": { "intensity": 0.8 } },
+        "solid":   { "blur": 0,  "tint": "#f6f8fbff", "sheen": 0.0,  "specular": { "intensity": 0 } }
       }
     }
   }
