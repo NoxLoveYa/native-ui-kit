@@ -582,6 +582,8 @@ impl App {
                 self.log("fallback", json!({ "wanted": wanted.to_string(), "used": used.to_string() }));
                 self.refresh_lists();
             }
+            // `Previewed` (the theme editor's live preview) is the editor page's own report (WP4).
+            _ => {}
         }
     }
 

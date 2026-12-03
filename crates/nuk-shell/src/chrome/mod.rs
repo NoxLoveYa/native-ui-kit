@@ -451,22 +451,31 @@ impl Chrome {
     }
 
     /// Subscribe to a [`ThemeStore`](nuk::theme::ThemeStore): the backdrop, the dark/light tint and the caption
-    /// metrics follow every `Applied` event, and take effect now.
+    /// metrics follow what the window shows, and take effect now: every `Applied` event (the selection, also when a
+    /// preview ends and the selection is shown again) and every `Previewed` one (the theme editor's live preview, which
+    /// restyles the windows that follow the selection, backdrop included).
+    ///
+    /// When the platform cannot do transparency this chrome draws no backdrop, so the store is told (it composes `bg`
+    /// opaque for every theme: `ThemeStore::set_effective_backdrop`).
     ///
     /// The store keeps a handle to this chrome weakly, and this call keeps a handle to the store (the app's
     /// `ThemeStore` lives as long as the app anyway).
     pub fn follow_theme(&self, store: &nuk::theme::ThemeStore) {
+        if !nuk::platform::Platform::transparent_ok() {
+            store.set_effective_backdrop(Some(nuk::theme::WindowBackdrop::None));
+        }
         let weak = Rc::downgrade(&self.shared);
         let handle = store.clone();
         let apply = move || {
             let Some(shared) = weak.upgrade() else { return };
+            // What the windows that follow the selection show now: the draft while one is previewed.
             let resolved = handle.resolved();
-            let size = handle.kit().size;
+            let size = resolved.slint.size.clone();
             Chrome { shared }.apply_theme(resolved.backdrop.into(), resolved.mode == nuk::theme::Mode::Dark, size.caption_button, size.titlebar);
         };
         apply();
         store.on_changed(move |ev| {
-            if matches!(ev, nuk::theme::ThemeEvent::Applied { .. }) {
+            if matches!(ev, nuk::theme::ThemeEvent::Applied { .. } | nuk::theme::ThemeEvent::Previewed { .. }) {
                 apply();
             }
         });
@@ -533,4 +542,48 @@ fn install_inner(
         }
     }
     Chrome { shared }
+}
+
+#[cfg(test)]
+mod follow_tests {
+    use super::*;
+    use nuk::theme::edit::{EditPhase, EditValue, MetaEdit, ThemeEditor};
+    use nuk::theme::{Mode, Persist, ThemeId, ThemeStore, ThemeStoreConfig, UserDir};
+
+    struct NoHost;
+
+    impl Host for NoHost {
+        fn with_window(&self, _f: &mut dyn FnMut(&slint::Window)) {}
+        fn set_state(&self, _s: ChromeState) {}
+    }
+
+    /// Each window's backdrop follows what the window shows: the theme editor's live preview switches it, and the end of
+    /// the preview brings the selected theme's back.
+    #[test]
+    fn the_backdrop_follows_a_preview_and_comes_back() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cfg = ThemeStoreConfig::new("dev.nuk.tests").user_dir(UserDir::Custom(tmp.path().join("themes"))).persist(Persist::None);
+        let store = ThemeStore::new(cfg).unwrap();
+        let chrome = Chrome { shared: new_shared(Box::new(NoHost), ChromeOptions::default()) };
+        chrome.follow_theme(&store);
+        assert_eq!((chrome.shared.backdrop.get(), chrome.shared.dark.get()), (Backdrop::Mica, true));
+
+        let editor = ThemeEditor::new(&store).unwrap();
+        editor.duplicate(&ThemeId::builtin("liquid-dark")).unwrap(); // opens the copy: the preview is on
+        assert_eq!(chrome.shared.backdrop.get(), Backdrop::Mica);
+        editor.set("kit.window-backdrop", EditValue::Text("acrylic".into()), EditPhase::Commit).unwrap();
+        assert_eq!(chrome.shared.backdrop.get(), Backdrop::Acrylic, "Previewed switches the backdrop");
+        editor.set("kit.window-backdrop", EditValue::Text("none".into()), EditPhase::Commit).unwrap();
+        assert_eq!(chrome.shared.backdrop.get(), Backdrop::None);
+        editor.set_meta(MetaEdit::Mode(Mode::Light)).unwrap();
+        assert!(!chrome.shared.dark.get(), "and the dark tint follows the draft's mode");
+        assert_eq!(store.selected().as_str(), "builtin:liquid-dark", "the selection never moved");
+
+        editor.set_preview(false);
+        assert_eq!((chrome.shared.backdrop.get(), chrome.shared.dark.get()), (Backdrop::Mica, true), "the end of a preview restores the selection's");
+        editor.set_preview(true);
+        assert_eq!(chrome.shared.backdrop.get(), Backdrop::None);
+        editor.close();
+        assert_eq!((chrome.shared.backdrop.get(), chrome.shared.dark.get()), (Backdrop::Mica, true));
+    }
 }

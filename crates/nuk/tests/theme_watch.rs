@@ -169,7 +169,7 @@ fn drop_edit_break_recover_delete() {
                     run.failure.get_or_insert(format!("apply took {elapsed:?}"));
                 }
             }
-            ThemeEvent::ListChanged => {}
+            _ => {}
         }
         s.check(matches!(ev, ThemeEvent::Applied { .. }));
     });

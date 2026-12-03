@@ -22,6 +22,8 @@ mod files;
 mod watch;
 
 #[cfg(test)]
+mod hooks_tests;
+#[cfg(test)]
 mod mock;
 #[cfg(test)]
 mod tests;
@@ -37,7 +39,7 @@ use serde_json::{Map, Value};
 use slint::ComponentHandle;
 use std::cell::RefCell;
 use std::collections::hash_map::DefaultHasher;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::fmt;
 use std::hash::{Hash, Hasher};
 use std::path::PathBuf;
@@ -193,12 +195,14 @@ pub struct Diagnostic {
     pub message: String,
 }
 
-/// What [`ThemeStore::on_changed`] reports.
+/// What [`ThemeStore::on_changed`] reports. More variants may come: match with a `_` arm.
 #[derive(Clone, Debug, PartialEq)]
+#[non_exhaustive]
 pub enum ThemeEvent {
     /// A theme appeared, changed, broke or disappeared.
     ListChanged,
-    /// Tokens were applied to the attached windows (also re-applies of an edited file).
+    /// Tokens were applied to the attached windows (also re-applies of an edited file). Also sent when a preview
+    /// ends: the selection is shown again.
     Applied {
         /// The selected theme.
         id: ThemeId,
@@ -211,6 +215,15 @@ pub enum ThemeEvent {
         wanted: ThemeId,
         /// The theme in use.
         used: ThemeId,
+    },
+    /// A draft is shown instead of the selection (the theme editor's live preview). It is not a selection: the
+    /// selection and the persisted file are unchanged, so never persist on it. The windows that follow the selection,
+    /// and the ones fixed to `id`, show the draft; [`ThemeStore::resolved`] reports what they show.
+    Previewed {
+        /// The theme the draft belongs to.
+        id: ThemeId,
+        /// How long the apply took.
+        elapsed: Duration,
     },
 }
 
@@ -491,6 +504,16 @@ impl Entry {
     }
 }
 
+/// How `apply_files` treats a batch.
+#[derive(Default)]
+struct FilesOpts {
+    /// The editor's own write ([`ThemeStore::write_through`]): not a new file for `NewFilePolicy::Select`, and the
+    /// stale-echo rule does not apply to it.
+    write_through: bool,
+    /// A rename in the batch: the selection and the fixed windows follow it before the files are taken.
+    rename: Option<(ThemeId, ThemeId)>,
+}
+
 /// A user theme source: a file (or a string) as it was read.
 ///
 /// `Send`, so the watch worker can build it: it reads the file, hashes it and parses it
@@ -690,6 +713,59 @@ impl Compiler<'_> {
 
 type Listener = Rc<RefCell<Box<dyn FnMut(&ThemeEvent)>>>;
 
+/// A draft that the windows show instead of the selection (the theme editor's live preview). Held by the store, set
+/// with [`ThemeStore::set_preview`]; the selection and the persisted file never change because of it.
+#[derive(Clone, Debug)]
+#[cfg_attr(not(feature = "theme-edit"), allow(dead_code))]
+pub(crate) struct Preview {
+    /// The theme the draft belongs to: windows fixed to it show the draft too.
+    pub(crate) id: ThemeId,
+    /// The draft's tokens (merged and normalized, as a `Loaded` holds them).
+    pub(crate) kit: KitTokens,
+    /// The draft's merged `app` section, colours still strings.
+    pub(crate) app: Value,
+    pub(crate) mode: Mode,
+    /// Stem of the built-in at the end of the draft's `extends` chain (for the app defaults).
+    pub(crate) root: String,
+}
+
+/// What a theme extends, as the editor needs it: the merged result of the base theme.
+#[derive(Clone, Debug)]
+#[cfg_attr(not(feature = "theme-edit"), allow(dead_code))]
+pub(crate) struct BaseView {
+    /// The base's merged `kit` (not normalized: what a child merges over).
+    pub(crate) kit_merged: Value,
+    /// The base's merged `app` section.
+    pub(crate) app: Value,
+    /// Hops from the base to a built-in (0 for a built-in). A theme that extends it is one deeper.
+    pub(crate) depth: usize,
+    /// Stem of the built-in at the end of the chain.
+    pub(crate) root: String,
+    /// The base, then what it extends, up to the built-in: id and display name.
+    pub(crate) chain: Vec<(ThemeId, String)>,
+}
+
+/// A theme file as the store parsed it (sanitized overlay), for the editor.
+#[derive(Clone, Debug)]
+#[cfg_attr(not(feature = "theme-edit"), allow(dead_code))]
+pub(crate) struct DocView {
+    pub(crate) name: String,
+    pub(crate) mode: Mode,
+    /// What the file extends (the default built-in of the mode when it says nothing); `None` for a built-in.
+    pub(crate) extends: Option<ThemeId>,
+    /// The sanitized `kit` overlay (the whole file for a built-in).
+    pub(crate) kit: Map<String, Value>,
+    /// The raw `app` section.
+    pub(crate) app: Map<String, Value>,
+    /// Hash of the text it was read from (0 for a built-in).
+    pub(crate) hash: u64,
+    /// The file, for a user theme that comes from one.
+    pub(crate) path: Option<PathBuf>,
+}
+
+/// How many hashes of the editor's own writes the store remembers per file (see `drop_echoes`).
+const RECENT_WRITES: usize = 4;
+
 pub(crate) struct Inner {
     cfg: ThemeStoreConfig,
     app_defaults: Vec<(String, Value)>,
@@ -713,9 +789,69 @@ pub(crate) struct Inner {
     startup_fallback: Option<ThemeEvent>,
     /// The tokens of the first built-in theme: what `kit()` returns if the selection ever has none.
     fallback_kit: KitTokens,
+    /// The draft the windows show instead of the selection ([`ThemeStore::set_preview`]).
+    preview: Option<Preview>,
+    /// The `app`-section problems the last preview apply found (the preview has no entry to carry them).
+    preview_warnings: Vec<Diagnostic>,
+    /// The window material the windows really have, when it is not the theme's own (`Chrome` without a backdrop).
+    backdrop_override: Option<WindowBackdrop>,
+    /// The hashes of the files the editor wrote through ([`ThemeStore::write_through`]), newest last, by lowercase
+    /// stem: a watcher batch that carries an older one of them is a stale echo.
+    recent_writes: HashMap<String, VecDeque<u64>>,
 }
 
 impl Inner {
+    /// The theme build behind `id`: a built-in's, or a user theme's from the cache (`None` for a theme without one).
+    fn built_of(&self, id: &ThemeId) -> Option<Rc<Built>> {
+        if id.is_builtin() {
+            return self.builtin_built.iter().find(|(b, _)| b == id).map(|(_, b)| b.clone());
+        }
+        self.build_cache.get(&id.stem().to_lowercase()).map(|c| c.built.clone())
+    }
+
+    /// A user theme was renamed (its file too): the selection, the windows fixed to it, the preview and the configured
+    /// default theme now mean `new`. `true` when the selection followed.
+    fn rename_theme(&mut self, old: &ThemeId, new: &ThemeId) -> bool {
+        let selection = &self.selected == old;
+        if selection {
+            self.selected = new.clone();
+        }
+        for t in &mut self.targets {
+            if t.fixed.as_ref() == Some(old) {
+                t.fixed = Some(new.clone());
+            }
+            if t.shown.as_ref() == Some(old) {
+                t.shown = Some(new.clone());
+            }
+        }
+        if let Some(p) = &mut self.preview
+            && &p.id == old
+        {
+            p.id = new.clone();
+        }
+        if self.cfg.default_theme.parse::<ThemeId>().ok().as_ref() == Some(old) {
+            self.cfg.default_theme = new.to_string();
+        }
+        selection
+    }
+
+    /// What `id` extends: `None` for a built-in or an unknown theme, else the id its header names (the default built-in
+    /// of its mode when it names none, or a string that is not an id).
+    fn extends_of(&self, id: &ThemeId) -> Option<ThemeId> {
+        if id.is_builtin() {
+            return None;
+        }
+        let src = self.user_sources.get(&id.stem().to_lowercase())?;
+        let h = src.parsed.as_ref().as_ref().ok()?;
+        Some(match &h.extends {
+            Some(s) => s.parse::<ThemeId>().ok()?,
+            None => ThemeId::builtin(match h.mode {
+                Mode::Dark => "liquid-dark",
+                Mode::Light => "liquid-light",
+            }),
+        })
+    }
+
     fn find(&self, id: &ThemeId) -> Option<&Entry> {
         self.builtins.iter().chain(self.user.iter()).find(|e| &e.id == id)
     }
@@ -821,6 +957,15 @@ impl Inner {
             .ok()
             .filter(|id| self.usable(id))
             .unwrap_or_else(|| ThemeId::builtin("liquid-dark"))
+    }
+}
+
+/// The same file: Windows paths differ only by letter case when they come from the editor and from the watcher.
+fn same_path(a: &Option<PathBuf>, b: &Option<PathBuf>) -> bool {
+    match (a, b) {
+        (None, None) => true,
+        (Some(a), Some(b)) => a == b || a.to_string_lossy().eq_ignore_ascii_case(&b.to_string_lossy()),
+        _ => false,
     }
 }
 
@@ -963,6 +1108,10 @@ impl ThemeStore {
             listeners: Vec::new(),
             startup_fallback: None,
             fallback_kit,
+            preview: None,
+            preview_warnings: Vec::new(),
+            backdrop_override: None,
+            recent_writes: HashMap::new(),
         };
 
         #[cfg(feature = "theme-files")]
@@ -1028,7 +1177,8 @@ impl ThemeStore {
             i.targets.push(Target { key, fixed: fixed.clone(), shown: fixed.clone(), imp: imp.clone() });
             key
         };
-        let id = fixed.clone().unwrap_or_else(|| self.selected());
+        // A window that follows the selection starts with what the others show: the draft, while one is previewed.
+        let id = fixed.clone().unwrap_or_else(|| self.follow_id());
         let applied = self.prepare(&id, Some(&*imp)).and_then(|p| match imp.apply(&p.kit, &p.app) {
             Some(r) => r.map(|()| p.list_changed),
             None => Ok(p.list_changed),
@@ -1212,14 +1362,77 @@ impl ThemeStore {
     /// the calling thread, reusing every theme whose text and base did not change, then: emits `ListChanged`;
     /// with `NewFilePolicy::Select` selects a new, non-broken theme; re-applies when the selected theme's
     /// tokens changed; keeps the last good tokens when it broke; falls back to the default when it disappeared.
+    ///
+    /// A watcher batch (a delta) is first cleaned of echoes of the editor's own writes ([`ThemeStore::write_through`]):
+    /// an upsert that carries the bytes the store already has, or older bytes of a file that was written through
+    /// since, and a removal of a file the store no longer lists, are dropped. A batch left empty returns without an
+    /// event. A rescan (`Replace`, `reload()`) is never filtered.
     pub(crate) fn apply_user_files(&self, change: UserFilesChange) {
-        let (old_ids, old_selected, selected_id, old_fixed) = {
+        self.apply_files(change, FilesOpts::default());
+    }
+
+    /// Drop the echoes from a delta (see [`apply_user_files`](Self::apply_user_files)); `(upserts, removed)` left.
+    ///
+    /// - An upsert whose `(path, hash)` equals the store's source for that stem: the store already has these bytes.
+    /// - A watcher upsert whose hash is one of the last [`RECENT_WRITES`] written through for that stem but not the
+    ///   newest: two saves within the debounce, and the watcher reports the first. The watcher reads at flush time,
+    ///   so its last batch carries the newest bytes.
+    /// - A watcher upsert that is accepted is a change from outside: it forgets the remembered hashes of its stem, so
+    ///   an outside edit back to older bytes is not taken for an echo.
+    /// - A removal of a stem the store does not list (the echo of the editor's own delete or rename).
+    fn drop_echoes(&self, upserts: Vec<UserFile>, removed: Vec<String>, write_through: bool) -> (Vec<UserFile>, Vec<String>) {
+        let mut i = self.inner.borrow_mut();
+        let mut kept = Vec::with_capacity(upserts.len());
+        for f in upserts {
+            let key = f.stem.to_lowercase();
+            if i.user_sources.get(&key).is_some_and(|s| s.hash == f.hash && same_path(&s.path, &f.path)) {
+                continue;
+            }
+            if !write_through {
+                let ring = i.recent_writes.get(&key);
+                if ring.is_some_and(|r| r.contains(&f.hash) && r.back() != Some(&f.hash)) {
+                    continue;
+                }
+                i.recent_writes.remove(&key);
+            }
+            kept.push(f);
+        }
+        let removed: Vec<String> = removed
+            .into_iter()
+            .filter(|s| {
+                let key = s.to_lowercase();
+                let listed = i.user_sources.contains_key(&key);
+                if listed {
+                    i.recent_writes.remove(&key);
+                }
+                listed
+            })
+            .collect();
+        (kept, removed)
+    }
+
+    fn apply_files(&self, change: UserFilesChange, opts: FilesOpts) {
+        let change = match change {
+            UserFilesChange::Delta { upserts, removed } => {
+                let (upserts, removed) = self.drop_echoes(upserts, removed, opts.write_through);
+                if upserts.is_empty() && removed.is_empty() {
+                    return;
+                }
+                UserFilesChange::Delta { upserts, removed }
+            }
+            #[cfg(any(test, feature = "theme-files"))]
+            replace @ UserFilesChange::Replace(_) => replace,
+        };
+
+        let (old_ids, old_selected, selected_id, old_fixed, selection_renamed) = {
             let mut i = self.inner.borrow_mut();
             let old_ids: Vec<ThemeId> = i.user.iter().map(|e| e.id.clone()).collect();
-            let selected_id = i.selected.clone();
-            let old_selected = i.find(&selected_id).and_then(|e| e.loaded.clone());
-            // The tokens behind every window fixed to a theme (None: the theme is gone or has none).
+            // What the selection showed, and what every window fixed to a theme shows (None: the theme is gone or
+            // has none), before anything moves.
+            let old_selected = i.find(&i.selected).and_then(|e| e.loaded.clone());
             let old_fixed = i.fixed_tokens();
+            let selection_renamed = opts.rename.as_ref().is_some_and(|(old, new)| i.rename_theme(old, new));
+            let selected_id = i.selected.clone();
             i.set_sources(change);
             i.rebuild_user();
             // The selected theme is gone: point at the default before any event goes out, so a listener of
@@ -1228,12 +1441,24 @@ impl ThemeStore {
             if i.find(&selected_id).is_none() {
                 i.selected = i.default_id();
             }
-            (old_ids, old_selected, selected_id, old_fixed)
+            (old_ids, old_selected, selected_id, old_fixed, selection_renamed)
         };
+
+        // The selection followed a rename: the persisted file must name the new theme too (only when it named the old
+        // one: a selection that was never persisted stays so).
+        #[cfg(feature = "theme-files")]
+        if let (true, Some((old, new))) = (selection_renamed, &opts.rename) {
+            let i = self.inner.borrow();
+            if i.cfg.persist == Persist::KitFile && files::read_persisted(&i.cfg).as_ref() == Some(old) {
+                files::write_persisted(&i.cfg, new);
+            }
+        }
+        #[cfg(not(feature = "theme-files"))]
+        let _ = selection_renamed;
 
         self.emit(&ThemeEvent::ListChanged);
 
-        if self.inner.borrow().cfg.new_file_policy == NewFilePolicy::Select {
+        if !opts.write_through && self.inner.borrow().cfg.new_file_policy == NewFilePolicy::Select {
             let newest = {
                 let i = self.inner.borrow();
                 i.user.iter().filter(|e| !old_ids.contains(&e.id) && e.usable()).map(|e| e.id.clone()).next_back()
@@ -1282,13 +1507,21 @@ impl ThemeStore {
     /// selection and what [`resolved`](Self::resolved) reports), persist it when `explicit`, and announce it.
     /// On failure nothing is committed and nothing is persisted, and the windows get the previous selection
     /// back.
+    ///
+    /// An explicit selection ends a preview (the draft gives way to the choice); when it fails the preview is back.
+    /// While a preview is set, any other switch re-applies the preview and says `Previewed`, not `Applied`.
     fn switch_to(&self, id: &ThemeId, explicit: bool) -> Result<(), ApplyError> {
         let previous = self.selected();
+        let saved_preview = if explicit { self.inner.borrow_mut().preview.take() } else { None };
         let done = match self.apply_all(id) {
             Ok(done) => done,
             Err(e) => {
                 eprintln!("nuk: {e}");
-                if &previous != id && let Err(again) = self.apply_all(&previous) {
+                let had_preview = saved_preview.is_some();
+                if had_preview {
+                    self.inner.borrow_mut().preview = saved_preview;
+                }
+                if (&previous != id || had_preview) && let Err(again) = self.apply_all(&previous) {
                     eprintln!("nuk: cannot put `{previous}` back: {again}");
                 }
                 return Err(e);
@@ -1301,7 +1534,11 @@ impl ThemeStore {
         if done.list_changed {
             self.emit(&ThemeEvent::ListChanged);
         }
-        self.emit(&ThemeEvent::Applied { id: id.clone(), elapsed: done.elapsed });
+        let previewed = self.inner.borrow().preview.as_ref().map(|p| p.id.clone());
+        self.emit(&match previewed {
+            Some(id) => ThemeEvent::Previewed { id, elapsed: done.elapsed },
+            None => ThemeEvent::Applied { id: id.clone(), elapsed: done.elapsed },
+        });
         Ok(())
     }
 
@@ -1321,23 +1558,40 @@ impl ThemeStore {
     }
 
     /// Resolve the theme `id`, check the app section against a target, and build the two JSON values.
+    ///
+    /// While a draft is previewed, the theme it belongs to is the draft: `id == preview.id` resolves the draft's tokens,
+    /// not the file's, and the problems the target finds in its `app` section go to the preview, not to the theme.
+    ///
+    /// A window material that is not the theme's own ([`ThemeStore::set_effective_backdrop`]) replaces
+    /// `window-backdrop` before the resolver sees the tokens, so every rule of the material (the opaque page of `none`)
+    /// holds for the material the windows really have.
     fn prepare(&self, id: &ThemeId, checker: Option<&dyn AnyTarget>) -> Result<Prepared, ApplyError> {
-        let (kit, mode, mut app, mut defaults, overrides, ceiling) = {
+        let (mut kit, mode, mut app, mut defaults, overrides, ceiling, previewed) = {
             let i = self.inner.borrow();
-            let e = i.find(id).ok_or_else(|| ApplyError::new("", format!("unknown theme `{id}`")))?;
-            let l = e.loaded.as_ref().ok_or_else(|| ApplyError::new("", format!("theme `{id}` has no usable tokens")))?;
-            (l.kit.clone(), e.mode, l.app.clone(), app_root(&i.app_defaults, &l.root, e.mode), i.overrides, i.quality_ceiling)
+            let (kit, mode, app, root, previewed) = match i.preview.as_ref().filter(|p| &p.id == id) {
+                Some(p) => (p.kit.clone(), p.mode, p.app.clone(), p.root.clone(), true),
+                None => {
+                    let e = i.find(id).ok_or_else(|| ApplyError::new("", format!("unknown theme `{id}`")))?;
+                    let l = e.loaded.as_ref().ok_or_else(|| ApplyError::new("", format!("theme `{id}` has no usable tokens")))?;
+                    (l.kit.clone(), e.mode, l.app.clone(), l.root.clone(), false)
+                }
+            };
+            (kit, mode, app, app_root(&i.app_defaults, &root, mode), i.overrides, i.quality_ceiling, previewed)
         };
+        if let Some(material) = self.inner.borrow().backdrop_override {
+            kit.window_backdrop = material;
+        }
         let resolved = resolve_with(&kit, mode, &overrides, ceiling);
         let kit_json = serde_json::to_value(&resolved.slint).map_err(|e| ApplyError::new("", e.to_string()))?;
         parse::convert_app_colours(&mut app);
 
         let mut list_changed = false;
-        if let Some(failures) = checker.and_then(|t| t.check_app(&app)).filter(|f| !f.is_empty()) {
+        let failures = checker.and_then(|t| t.check_app(&app)).unwrap_or_default();
+        let mut diags = Vec::new();
+        if !failures.is_empty() {
             // A key the app's Slint struct rejects falls back to the app's own registered default, never to
             // what a base theme says: the base may carry the same bad value.
             parse::convert_app_colours(&mut defaults);
-            let mut diags = Vec::new();
             for (path, message) in failures {
                 let top = path.split(['.', '[']).next().unwrap_or("").to_string();
                 if let Some(map) = app.as_object_mut().filter(|_| !top.is_empty()) {
@@ -1348,44 +1602,62 @@ impl ThemeStore {
                 }
                 diags.push((format!("app.{path}"), format!("{message}; using the app default")));
             }
-            let mut i = self.inner.borrow_mut();
-            if let Some(e) = i.find_mut(id) {
-                let file = match &e.origin {
-                    Origin::User(p) => Some(p.clone()),
-                    _ => None,
-                };
-                for (path, message) in diags {
-                    let d = Diagnostic { severity: Severity::Warning, theme: id.clone(), file: file.clone(), path, message };
-                    if !e.diagnostics.contains(&d) {
-                        e.diagnostics.push(d);
-                        list_changed = true;
-                    }
+        }
+        let mut i = self.inner.borrow_mut();
+        let file = match i.find(id).map(|e| &e.origin) {
+            Some(Origin::User(p)) => Some(p.clone()),
+            _ => None,
+        };
+        let diagnostic = |(path, message)| Diagnostic { severity: Severity::Warning, theme: id.clone(), file: file.clone(), path, message };
+        if previewed {
+            // Replaced, not added to: each preview apply is one complete answer.
+            let list: Vec<Diagnostic> = diags.into_iter().map(diagnostic).collect();
+            if i.preview_warnings != list {
+                i.preview_warnings = list;
+                list_changed = true;
+            }
+        } else if let Some(e) = i.find_mut(id) {
+            for d in diags.into_iter().map(diagnostic) {
+                if !e.diagnostics.contains(&d) {
+                    e.diagnostics.push(d);
+                    list_changed = true;
                 }
             }
         }
+        drop(i);
         Ok(Prepared { resolved, kit: kit_json, app, list_changed })
+    }
+
+    /// The theme the windows that follow the selection show: the previewed draft's, else the selection.
+    fn follow_id(&self) -> ThemeId {
+        let i = self.inner.borrow();
+        i.preview.as_ref().map_or_else(|| i.selected.clone(), |p| p.id.clone())
     }
 
     /// Apply `selected` to every attached window that follows the selection, and each fixed window's own theme.
     ///
-    /// Only a failure on `selected` is fatal (`Err`, nothing committed). A window fixed to a theme that is gone
-    /// is logged and pointed at the default theme, and the other windows carry on. On success the selection
+    /// While a draft is previewed, the windows that follow the selection (and the ones fixed to the draft's theme) show
+    /// the draft, and `resolved` is what they show; `selected` is still committed as the selection.
+    ///
+    /// Only a failure on what the followers show is fatal (`Err`, nothing committed). A window fixed to a theme that is
+    /// gone is logged and pointed at the default theme, and the other windows carry on. On success the selection
     /// and `resolved` are committed before this returns, so a listener that runs afterwards sees them.
     fn apply_all(&self, selected: &ThemeId) -> Result<Done, ApplyError> {
         let start = Instant::now();
-        let (targets, default) = {
+        let (targets, default, shown) = {
             let mut i = self.inner.borrow_mut();
             // Dead windows go first: the first live one checks the app section.
             i.targets.retain(|t| t.imp.alive());
-            (i.targets.clone(), i.default_id())
+            let shown = i.preview.as_ref().map_or_else(|| selected.clone(), |p| p.id.clone());
+            (i.targets.clone(), i.default_id(), shown)
         };
         let checker = targets.first().map(|t| t.imp.clone());
 
         let mut prepared: Vec<(ThemeId, Prepared)> = Vec::new();
         let mut list_changed = false;
-        let sel = self.prepare(selected, checker.as_deref())?;
+        let sel = self.prepare(&shown, checker.as_deref())?;
         list_changed |= sel.list_changed;
-        prepared.push((selected.clone(), sel));
+        prepared.push((shown.clone(), sel));
 
         // The theme each window shows: its fixed one, if it can still be prepared, else the default.
         let mut shows: Vec<(u64, ThemeId)> = Vec::new();
@@ -1425,7 +1697,7 @@ impl ThemeStore {
         let mut first_err: Option<ApplyError> = None;
         for t in &targets {
             let id = match &t.fixed {
-                None => selected,
+                None => &shown,
                 Some(_) => match shows.iter().find(|(k, _)| *k == t.key) {
                     Some((_, id)) => id,
                     None => continue,
@@ -1434,8 +1706,8 @@ impl ThemeStore {
             let Some((_, p)) = prepared.iter().find(|(pid, _)| pid == id) else { continue };
             match t.imp.apply(&p.kit, &p.app) {
                 None => gone.push(t.key),
-                // Only the selected theme matters to the caller; a fixed window's failure is that window's.
-                Some(Err(e)) if t.fixed.is_none() || id == selected => {
+                // Only what the followers show matters to the caller; a fixed window's failure is that window's.
+                Some(Err(e)) if t.fixed.is_none() || id == &shown => {
                     first_err.get_or_insert(e);
                 }
                 Some(Err(e)) => eprintln!("nuk: {e}"),
@@ -1443,7 +1715,7 @@ impl ThemeStore {
             }
         }
 
-        let resolved = prepared.into_iter().find(|(id, _)| id == selected).map(|(_, p)| p.resolved);
+        let resolved = prepared.into_iter().find(|(id, _)| id == &shown).map(|(_, p)| p.resolved);
         {
             let mut i = self.inner.borrow_mut();
             i.targets.retain(|t| !gone.contains(&t.key));
@@ -1465,6 +1737,180 @@ impl ThemeStore {
             Some(e) => Err(e),
             None => Ok(Done { elapsed: start.elapsed(), list_changed }),
         }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// The window material the windows really have, and the hooks of the theme editor.
+// ---------------------------------------------------------------------------------------------
+
+impl ThemeStore {
+    /// Tell the store which window material the windows really have, when it is not the theme's own `window-backdrop`:
+    /// `nuk-shell`'s `Chrome` draws no backdrop when the platform cannot do transparency, so a translucent `bg` would
+    /// sit on an undefined window. With `Some(material)` every theme is resolved as if it asked for `material`
+    /// (`Some(WindowBackdrop::None)` composes `bg` opaque, whatever the theme says); [`Resolved::backdrop`] and
+    /// [`Resolved::page`] report it. `None` goes back to each theme's own. Re-applies the selection at once when the
+    /// value changes.
+    pub fn set_effective_backdrop(&self, material: Option<WindowBackdrop>) {
+        {
+            let mut i = self.inner.borrow_mut();
+            if i.backdrop_override == material {
+                return;
+            }
+            i.backdrop_override = material;
+        }
+        let _ = self.apply_and_announce();
+    }
+
+    /// The override of [`set_effective_backdrop`](Self::set_effective_backdrop) (`None`: each theme's own material).
+    pub fn effective_backdrop(&self) -> Option<WindowBackdrop> {
+        self.inner.borrow().backdrop_override
+    }
+
+    /// What the theme `id` is, merged: the base a theme that extends `id` merges over (see [`BaseView`]). `Err` with
+    /// the reason when the theme is unknown or broken.
+    #[cfg_attr(not(feature = "theme-edit"), allow(dead_code))]
+    pub(crate) fn base_view(&self, id: &ThemeId) -> Result<BaseView, String> {
+        let i = self.inner.borrow();
+        let entry = i.find(id).ok_or_else(|| format!("unknown theme `{id}`"))?;
+        if !entry.usable() {
+            return Err(format!("theme `{id}` is broken"));
+        }
+        let built = i.built_of(id).ok_or_else(|| format!("theme `{id}` has no build"))?;
+        let base = built.base.as_ref().ok_or_else(|| format!("theme `{id}` is broken"))?;
+        let mut chain = Vec::new();
+        let mut cur = Some(id.clone());
+        while let Some(c) = cur.take() {
+            if chain.len() > parse::MAX_EXTENDS_DEPTH + 1 {
+                break;
+            }
+            let name = i.find(&c).map_or_else(|| c.to_string(), |e| e.name.clone());
+            cur = i.extends_of(&c);
+            chain.push((c, name));
+        }
+        Ok(BaseView { kit_merged: base.kit.clone(), app: base.app.clone(), depth: built.depth, root: built.root.clone(), chain })
+    }
+
+    /// The hash of the text the store holds for the user theme file `stem` (any letter case); `None` when it lists none.
+    #[cfg_attr(not(feature = "theme-edit"), allow(dead_code))]
+    pub(crate) fn source_hash(&self, stem: &str) -> Option<u64> {
+        self.inner.borrow().user_sources.get(&stem.to_lowercase()).map(|s| s.hash)
+    }
+
+    /// The sanitized `kit` overlay of a theme (what its own file sets; the whole file for a built-in): provenance for
+    /// "inherited from". `None` for an unknown or unreadable theme.
+    #[allow(dead_code)]
+    pub(crate) fn overlay_of(&self, id: &ThemeId) -> Option<Map<String, Value>> {
+        self.doc_of(id).map(|d| d.kit)
+    }
+
+    /// A theme file as the store parsed it (see [`DocView`]). `None` for an unknown theme, or one whose file could not
+    /// be read.
+    #[cfg_attr(not(feature = "theme-edit"), allow(dead_code))]
+    pub(crate) fn doc_of(&self, id: &ThemeId) -> Option<DocView> {
+        let i = self.inner.borrow();
+        if id.is_builtin() {
+            let (_, text) = BUILTINS.iter().find(|(s, _)| ThemeId::builtin(s) == *id)?;
+            let h = parse::parse_header(text).ok()?;
+            return Some(DocView { name: h.name, mode: h.mode, extends: None, kit: h.kit, app: h.app, hash: 0, path: None });
+        }
+        let src = i.user_sources.get(&id.stem().to_lowercase())?;
+        let h = src.parsed.as_ref().as_ref().ok()?;
+        let extends = i.extends_of(id).unwrap_or_else(|| {
+            ThemeId::builtin(match h.mode {
+                Mode::Dark => "liquid-dark",
+                Mode::Light => "liquid-light",
+            })
+        });
+        Some(DocView {
+            name: h.name.clone(),
+            mode: h.mode,
+            extends: Some(extends),
+            kit: h.kit.clone(),
+            app: h.app.clone(),
+            hash: src.hash,
+            path: src.path.clone(),
+        })
+    }
+
+    /// The user themes that extend `id`: only the direct ones, or every one that is built on it.
+    #[cfg_attr(not(feature = "theme-edit"), allow(dead_code))]
+    pub(crate) fn dependants(&self, id: &ThemeId, direct_only: bool) -> Vec<ThemeId> {
+        let i = self.inner.borrow();
+        let mut found: Vec<ThemeId> = Vec::new();
+        let mut frontier = vec![id.clone()];
+        while let Some(cur) = frontier.pop() {
+            for e in &i.user {
+                if e.id != *id && !found.contains(&e.id) && i.extends_of(&e.id).as_ref() == Some(&cur) {
+                    found.push(e.id.clone());
+                    frontier.push(e.id.clone());
+                }
+            }
+            if direct_only {
+                break;
+            }
+        }
+        found
+    }
+
+    /// Hops from the theme `id` to a built-in (0 for a built-in); `None` for a theme without a build.
+    #[cfg_attr(not(feature = "theme-edit"), allow(dead_code))]
+    pub(crate) fn depth_of(&self, id: &ThemeId) -> Option<usize> {
+        self.inner.borrow().built_of(id).map(|b| b.depth)
+    }
+
+    /// The app registered defaults: user themes' `app` keys are checked against them.
+    #[cfg_attr(not(feature = "theme-edit"), allow(dead_code))]
+    pub(crate) fn app_strict(&self) -> bool {
+        !self.inner.borrow().app_defaults.is_empty()
+    }
+
+    /// The `app`-section problems the last preview apply found.
+    #[cfg_attr(not(feature = "theme-edit"), allow(dead_code))]
+    pub(crate) fn preview_diagnostics(&self) -> Vec<Diagnostic> {
+        self.inner.borrow().preview_warnings.clone()
+    }
+
+    /// Show a draft instead of the selection on every window that follows it (and on the windows fixed to the draft's
+    /// theme), at once; `None` ends the preview and shows the selection again. The selection, the persisted file and
+    /// [`selected`](Self::selected) do not change. Sends [`ThemeEvent::Previewed`] (or [`ThemeEvent::Applied`] for the
+    /// end of a preview). A failure leaves the previous preview (or none) in place.
+    #[cfg_attr(not(feature = "theme-edit"), allow(dead_code))]
+    pub(crate) fn set_preview(&self, p: Option<Preview>) -> Result<(), ApplyError> {
+        let previous = {
+            let mut i = self.inner.borrow_mut();
+            if p.is_none() {
+                i.preview_warnings.clear();
+            }
+            std::mem::replace(&mut i.preview, p)
+        };
+        let applied = self.apply_and_announce();
+        if applied.is_err() {
+            self.inner.borrow_mut().preview = previous;
+            let _ = self.apply_all(&self.selected());
+        }
+        applied
+    }
+
+    /// The editor wrote theme files itself: take them into the store now, so the new tokens show without waiting for
+    /// the watcher. `upserts` are the files as written, `removed` the stems whose files the editor deleted, `rename`
+    /// the one theme that changed its id: the selection, the windows fixed to it, the preview and the persisted
+    /// selection (when it held the old id) follow it, and no `Fallback` is sent. One batch, so the store never sees a half
+    /// state; a file that is not a new file for `NewFilePolicy::Select`. The hashes are remembered, so the watcher's later
+    /// batch with the same bytes changes nothing and sends nothing (see `apply_user_files`).
+    #[cfg_attr(not(feature = "theme-edit"), allow(dead_code))]
+    pub(crate) fn write_through(&self, upserts: Vec<UserFile>, removed: Vec<String>, rename: Option<(ThemeId, ThemeId)>) {
+        {
+            let mut i = self.inner.borrow_mut();
+            for f in &upserts {
+                let ring = i.recent_writes.entry(f.stem.to_lowercase()).or_default();
+                ring.push_back(f.hash);
+                while ring.len() > RECENT_WRITES {
+                    ring.pop_front();
+                }
+            }
+        }
+        self.apply_files(UserFilesChange::Delta { upserts, removed }, FilesOpts { write_through: true, rename });
     }
 }
 

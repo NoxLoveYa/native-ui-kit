@@ -39,6 +39,9 @@ rfd = { workspace = true, optional = true }
 [dev-dependencies]
 # `CommandLineToArgvW`, which the autostart quoting test parses with.
 windows = { workspace = true, features = ["Win32_UI_Shell"] }
+# The chrome follows the theme editor's live preview: the test drives it with the real edit model (no new package).
+nuk = { workspace = true, features = ["theme-edit"] }
+tempfile = { workspace = true }
 
 [[example]]
 name = "chrome"

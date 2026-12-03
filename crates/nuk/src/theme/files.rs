@@ -28,6 +28,13 @@ const LOCK_VIOLATION: i32 = 33;
 // Locations.
 // ---------------------------------------------------------------------------------------------
 
+/// Point `%APPDATA%` at a folder for the current test thread (`None`: the real one). For tests of other modules, such
+/// as the theme editor's, that need the persisted selection.
+#[cfg(test)]
+pub(crate) fn override_appdata(dir: Option<PathBuf>) {
+    tests::APPDATA_OVERRIDE.with(|o| *o.borrow_mut() = dir);
+}
+
 /// `%APPDATA%`, or the test override.
 fn appdata() -> Option<PathBuf> {
     #[cfg(test)]
@@ -188,6 +195,96 @@ pub(crate) fn scan_dir(dir: &Path) -> Vec<UserFile> {
         eprintln!("nuk: cannot prepare the theme folder {}: {e}", dir.display());
     }
     scan(dir)
+}
+
+// ---------------------------------------------------------------------------------------------
+// Writing theme files (the theme editor; phase-4-themes-editor.md §7.2, §7.4).
+// ---------------------------------------------------------------------------------------------
+
+/// Why a theme file could not be written or removed.
+#[cfg(feature = "theme-edit")]
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum WriteError {
+    /// Another process holds the file (a sharing or lock violation that stayed after the retry).
+    Busy,
+    /// Any other I/O error, as text.
+    Io(String),
+}
+
+/// `<dir>\<stem>.json`. `stem` is built by the editor (`slug`), or is the stem of a file the store listed: it has
+/// no path separator.
+#[cfg(feature = "theme-edit")]
+pub(crate) fn theme_file(dir: &Path, stem: &str) -> PathBuf {
+    dir.join(format!("{stem}.json"))
+}
+
+/// The number of theme files in `dir` (`*.json` except `schema.json`; regular files only): what the watcher's
+/// 64-file cap counts.
+#[cfg(feature = "theme-edit")]
+pub(crate) fn count_theme_files(dir: &Path) -> usize {
+    fs::read_dir(dir)
+        .map(|entries| {
+            entries
+                .filter_map(Result::ok)
+                .filter(|e| e.file_type().is_ok_and(|t| t.is_file()))
+                .filter(|e| is_theme_path(&e.path()))
+                .count()
+        })
+        .unwrap_or(0)
+}
+
+/// `true` when `<stem>.json` exists in `dir` under any letter case (Windows file names are case-insensitive).
+#[cfg(feature = "theme-edit")]
+pub(crate) fn theme_file_exists(dir: &Path, stem: &str) -> bool {
+    let want = format!("{stem}.json").to_lowercase();
+    fs::read_dir(dir).is_ok_and(|entries| {
+        entries.filter_map(Result::ok).any(|e| e.file_name().to_string_lossy().to_lowercase() == want)
+    })
+}
+
+/// Write `text` to `path` atomically: a stale `<name>.tmp` from a crash is removed, the text goes into
+/// `<name>.tmp` next to it (not a theme path, so the watcher ignores it), and `rename` replaces the target. A sharing
+/// violation on the rename is retried once after 100 ms; then the temp file is removed and the error is returned, and
+/// the old file is as it was.
+#[cfg(feature = "theme-edit")]
+pub(crate) fn write_atomic(path: &Path, text: &str) -> Result<(), WriteError> {
+    use std::io::Write;
+    let name = path.file_name().ok_or_else(|| WriteError::Io("no file name".into()))?;
+    let mut tmp_name = name.to_os_string();
+    tmp_name.push(".tmp");
+    let tmp = path.with_file_name(tmp_name);
+    let io = |e: io::Error| if is_busy(&e) { WriteError::Busy } else { WriteError::Io(e.to_string()) };
+
+    let _ = fs::remove_file(&tmp);
+    let written = fs::File::create(&tmp).and_then(|mut f| {
+        f.write_all(text.as_bytes())?;
+        f.flush()?;
+        f.sync_all()
+    });
+    if let Err(e) = written {
+        let _ = fs::remove_file(&tmp);
+        return Err(io(e));
+    }
+    let mut renamed = fs::rename(&tmp, path);
+    if renamed.as_ref().is_err_and(is_busy) {
+        std::thread::sleep(Duration::from_millis(100));
+        renamed = fs::rename(&tmp, path);
+    }
+    renamed.map_err(|e| {
+        let _ = fs::remove_file(&tmp);
+        io(e)
+    })
+}
+
+/// Remove a theme file. A file that is already gone is not an error.
+#[cfg(feature = "theme-edit")]
+pub(crate) fn remove_file(path: &Path) -> Result<(), WriteError> {
+    match fs::remove_file(path) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(e) if is_busy(&e) => Err(WriteError::Busy),
+        Err(e) => Err(WriteError::Io(e.to_string())),
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
