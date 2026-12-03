@@ -18,10 +18,12 @@ export component TabsProbe inherits Window {
     out property <bool> after-focus: after.has-focus;
     public function focus-before() { before.focus(); }
     public function focus-after() { after.focus(); }
+    public function focus-bar() { tabs.focus(); }
 
     VerticalLayout {
         before := Button { text: "Before"; }
         tabs := Tabs {
+            focus-id: "probe-tabs";
             tabs: [
                 { id: "live", label: "Live", icon: Icons.live },
                 { id: "latency", label: "Latency", icon: Icons.latency },

@@ -5,7 +5,8 @@ use super::{Check, Entry, advance, centre, chord, ensure, find, key, settle, typ
 use i_slint_backend_testing::{AccessibleLiveness, AccessibleRole, ElementHandle};
 use nuk_tests::ui::ReorderProbe;
 use slint::platform::{Key, PointerEventButton, WindowEvent};
-use slint::{ComponentHandle, LogicalPosition, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, LogicalPosition, Model, ModelRc, SharedString, VecModel};
+use std::rc::Rc;
 
 pub fn checks() -> Vec<Entry> {
     vec![
@@ -91,11 +92,62 @@ fn rl1_math() -> Check {
     ensure(es(120.0) < es(130.0) && es(130.0) < 0.0, || "the speed must grow towards the edge".into())
 }
 
+/// The probe with a real model behind it: `moved` moves it with `nuk::reorder::move_in`, as an app does, so the rows are
+/// recreated and re-indexed the way they are in use (a probe that leaves its model alone hides the focus hand-off).
+fn probe_real() -> Result<(ReorderProbe, Rc<VecModel<SharedString>>), String> {
+    let ui = ReorderProbe::new().map_err(|e| e.to_string())?;
+    ui.show().map_err(|e| e.to_string())?;
+    let model = Rc::new(VecModel::from(ROWS.iter().map(|s| SharedString::from(*s)).collect::<Vec<_>>()));
+    ui.set_rows(ModelRc::from(model.clone()));
+    let for_move = model.clone();
+    ui.on_model_moved(move |from, to| nuk::reorder::move_in(&for_move, from as usize, to as usize));
+    settle();
+    Ok((ui, model))
+}
+
+/// The rows of a changed model are rebuilt on the next frame, and the moved row takes the focus when it is: let that frame
+/// (and the change handlers it starts) pass.
+fn rows_rebuilt(ui: &ReorderProbe) {
+    advance(20);
+    // a walk over the tree builds the rows that are due (a window that is not drawn does it only when asked)
+    let _ = find(ui, "Filters");
+    advance(20);
+    settle();
+}
+
+/// The model's order as one string: "Denoise,Gate,EQ,Limiter".
+fn order(model: &VecModel<SharedString>) -> String {
+    model.iter().map(|s| s.to_string()).collect::<Vec<_>>().join(",")
+}
+
+/// Click the grip of the row `name`, which stands at step `step` (1-based) of the four.
+fn click_named(ui: &ReorderProbe, name: &str, step: usize) -> Check {
+    find(ui, &format!("Move {name}, step {step} of 4")).ok_or_else(|| format!("no grip of {name} at step {step}"))?.mock_single_click(PointerEventButton::Left);
+    settle();
+    ensure(ui.get_focused_label() == name, || format!("a click on the grip of {name}: the focus is on {:?}", ui.get_focused_label()))
+}
+
+/// The real focus is on the grip of `name`, proved the way a user would: Space lifts exactly that row, at `step`. (The
+/// probe's `focused-label` is cleared first and the hand-off given time: it reports a stale row as readily as the right one.)
+fn lifts_now(ui: &ReorderProbe, name: &str, step: usize) -> Check {
+    ui.set_focused_label("".into());
+    advance(20);
+    settle();
+    type_text(ui, " ");
+    settle();
+    let want = format!("Lifted {name}, step {step} of 4.");
+    ensure(ui.get_announcement().starts_with(&want), || format!("Space did not lift {name}: {:?} (focus on {:?})", ui.get_announcement(), ui.get_focused_label()))?;
+    key(ui, Key::Escape);
+    settle();
+    ensure(ui.get_mode() == 0, || "Escape did not end the check lift".into())
+}
+
 /// RL2: Space on the grip lifts the row (the list says how to move it), Down twice moves the gap, Space drops it:
-/// `moved(1, 3)`, said as "Gate moved to step 4.", and the grip of the row at the new place has the focus.
+/// `moved(1, 3)`, said as "Gate moved to step 4.", the model really moves, and the focus is on the grip of the moved row
+/// at its new place (Space lifts it again: the focus did not land on a neighbour while the list re-indexed).
 fn rl2_keyboard() -> Check {
-    let ui = probe()?;
-    click_grip(&ui, 1)?;
+    let (ui, model) = probe_real()?;
+    click_named(&ui, "Gate", 2)?;
     ensure(ui.get_mode() == 0, || "a click lifted the row".into())?;
     key(&ui, Key::Return);
     settle();
@@ -128,16 +180,20 @@ fn rl2_keyboard() -> Check {
     })?;
     ensure(ui.get_mode() == 0, || "the session did not end after the drop".into())?;
     ensure(ui.get_announcement() == "Gate moved to step 4.", || format!("drop announcement {:?}", ui.get_announcement()))?;
+    ensure(order(&model) == "Denoise,EQ,Limiter,Gate", || format!("the model after the drop: {}", order(&model)))?;
+    rows_rebuilt(&ui);
     ensure(ui.get_grip_focus() == 3, || format!("the focus is on grip {}, expected the grip at the new place (3)", ui.get_grip_focus()))?;
+    // The real focus: Space must lift "Gate" at step 4.
+    lifts_now(&ui, "Gate", 4).map_err(|e| format!("after the keyboard drop: {e}"))?;
 
     // lift and drop where it was: nothing moves
     let mut n = ui.get_moves();
-    click_grip(&ui, 2)?;
+    click_named(&ui, "EQ", 2)?;
     type_text(&ui, " ");
     settle();
     type_text(&ui, " ");
     settle();
-    ensure(ui.get_moves() == n && ui.get_announcement() == "EQ stays at step 3.", || format!("drop in place: {} moves, {:?}", ui.get_moves(), ui.get_announcement()))?;
+    ensure(ui.get_moves() == n && ui.get_announcement() == "EQ stays at step 2.", || format!("drop in place: {} moves, {:?}", ui.get_moves(), ui.get_announcement()))?;
     // Home and End
     type_text(&ui, " ");
     settle();
@@ -147,7 +203,9 @@ fn rl2_keyboard() -> Check {
     type_text(&ui, " ");
     settle();
     n += 1;
-    ensure(ui.get_moves() == n && ui.get_last_from() == 2 && ui.get_last_to() == 0, || format!("Home then drop: ({}, {})", ui.get_last_from(), ui.get_last_to()))
+    ensure(ui.get_moves() == n && ui.get_last_from() == 1 && ui.get_last_to() == 0, || format!("Home then drop: ({}, {})", ui.get_last_from(), ui.get_last_to()))?;
+    ensure(order(&model) == "EQ,Denoise,Limiter,Gate", || format!("the model after Home: {}", order(&model)))?;
+    lifts_now(&ui, "EQ", 1).map_err(|e| format!("after the drop at the top: {e}"))
 }
 
 /// RL3: Escape cancels with "Move cancelled."; Tab cancels and the focus goes on; the grip losing the focus cancels. No `moved`.
@@ -187,33 +245,44 @@ fn rl3_cancel() -> Check {
 /// RL4: Alt+Down and Alt+Up with the focus anywhere in a row (here its grip) move it one step; the first row cannot go up
 /// and the last cannot go down.
 fn rl4_alt() -> Check {
-    let ui = probe()?;
-    click_grip(&ui, 0)?;
+    let (ui, model) = probe_real()?;
+    click_named(&ui, "Denoise", 1)?;
     chord(&ui, &[Key::Alt], Key::DownArrow);
     settle();
     ensure(ui.get_moves() == 1 && ui.get_last_from() == 0 && ui.get_last_to() == 1, || {
         format!("Alt+Down: {} x ({}, {})", ui.get_moves(), ui.get_last_from(), ui.get_last_to())
     })?;
+    ensure(order(&model) == "Gate,Denoise,EQ,Limiter", || format!("the model after Alt+Down: {}", order(&model)))?;
+    rows_rebuilt(&ui);
     ensure(ui.get_announcement() == "Denoise moved to step 2.", || format!("announcement {:?}", ui.get_announcement()))?;
     ensure(ui.get_grip_focus() == 1, || format!("the focus is on grip {}, expected the row's new place (1)", ui.get_grip_focus()))?;
-    chord(&ui, &[Key::Alt], Key::UpArrow);
-    settle();
-    ensure(ui.get_moves() == 2 && ui.get_last_from() == 1 && ui.get_last_to() == 0, || {
-        format!("Alt+Up: {} x ({}, {})", ui.get_moves(), ui.get_last_from(), ui.get_last_to())
-    })?;
-    // the ends
-    click_grip(&ui, 0)?;
-    chord(&ui, &[Key::Alt], Key::UpArrow);
-    settle();
-    ensure(ui.get_moves() == 2, || "Alt+Up on the first row moved it".into())?;
-    click_grip(&ui, 3)?;
+    // The real focus is on the moved row (Space lifts it), not on the row that took its old place.
+    lifts_now(&ui, "Denoise", 2).map_err(|e| format!("after Alt+Down: {e}"))?;
+    // A second Alt+Down at once keeps moving the same row.
     chord(&ui, &[Key::Alt], Key::DownArrow);
     settle();
-    ensure(ui.get_moves() == 2, || "Alt+Down on the last row moved it".into())?;
+    ensure(order(&model) == "Gate,EQ,Denoise,Limiter", || format!("a second Alt+Down: {}", order(&model)))?;
+    lifts_now(&ui, "Denoise", 3).map_err(|e| format!("after the second Alt+Down: {e}"))?;
+    chord(&ui, &[Key::Alt], Key::UpArrow);
+    settle();
+    ensure(ui.get_moves() == 3 && ui.get_last_from() == 2 && ui.get_last_to() == 1, || {
+        format!("Alt+Up: {} x ({}, {})", ui.get_moves(), ui.get_last_from(), ui.get_last_to())
+    })?;
+    ensure(order(&model) == "Gate,Denoise,EQ,Limiter", || format!("the model after Alt+Up: {}", order(&model)))?;
+    lifts_now(&ui, "Denoise", 2).map_err(|e| format!("after Alt+Up: {e}"))?;
+    // the ends
+    click_named(&ui, "Gate", 1)?;
+    chord(&ui, &[Key::Alt], Key::UpArrow);
+    settle();
+    ensure(ui.get_moves() == 3, || "Alt+Up on the first row moved it".into())?;
+    click_named(&ui, "Limiter", 4)?;
+    chord(&ui, &[Key::Alt], Key::DownArrow);
+    settle();
+    ensure(ui.get_moves() == 3, || "Alt+Down on the last row moved it".into())?;
     // a plain Down arrow is not a move
     key(&ui, Key::DownArrow);
     settle();
-    ensure(ui.get_moves() == 2 && ui.get_mode() == 0, || "a plain arrow key moved a row".into())
+    ensure(ui.get_moves() == 3 && ui.get_mode() == 0, || "a plain arrow key moved a row".into())
 }
 
 fn pointer(ui: &ReorderProbe, x: f32, y: f32) {
@@ -375,5 +444,9 @@ fn rl7_a11y() -> Check {
     ui.set_rows(ModelRc::new(VecModel::from(vec![SharedString::from("Only")])));
     settle();
     let g = find(&ui, "Move Only, step 1 of 1").ok_or("no grip for the single row")?;
-    ensure(g.accessible_enabled() == Some(false), || "the grip of a single row must be disabled".into())
+    ensure(g.accessible_enabled() == Some(false), || "the grip of a single row must be disabled".into())?;
+    // and a screen reader's default action on it does nothing (AU5: it lifted the row)
+    g.invoke_accessible_default_action();
+    settle();
+    ensure(ui.get_mode() == 0, || format!("the default action of a disabled grip lifted the row: mode {}", ui.get_mode()))
 }

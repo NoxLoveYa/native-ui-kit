@@ -14,7 +14,26 @@ pub fn checks() -> Vec<Entry> {
         ("F1", "focus-visible: Tab shows it, a click does not, a key brings it back", f1_focus_visible),
         ("F2", "KitFocus.request focuses the widget with that focus-id and acks", f2_request),
         ("F3", "FocusReturn: the opener, else the fallbacks after 16 ms", f3_focus_return),
+        ("F4", "a widget that cannot take the focus does not ack, so FocusReturn goes on to its fallback", f4_opener_cannot_focus),
     ]
+}
+
+/// F4 (audit item 9): a widget asked for the focus that cannot take it (here a disabled opener) must not answer as if it
+/// had, or `FocusReturn` never tries its fallback. `Focusable` acks only when it has the focus after `focus()`; Slint
+/// 1.19.1 hands the focus to a `visible: false` widget as well (it only drops it when the widget turns invisible later), so
+/// that case cannot be told apart from inside the widget.
+fn f4_opener_cannot_focus() -> Check {
+    let ui = probe()?;
+    let focus = FocusReturn::attach(&ui);
+    ui.invoke_focus_a();
+    settle();
+    focus.push("gone");
+    focus.pop(&["c"]);
+    settle();
+    ensure(!ui.get_gone_focus(), || "a disabled button took the focus".into())?;
+    ensure(ui.get_acked() != "gone", || "a disabled button acked a request it could not take".into())?;
+    advance(16);
+    ensure(ui.get_c_focus(), || format!("the fallback was not tried: acked {:?}, c focus {}", ui.get_acked(), ui.get_c_focus()))
 }
 
 fn probe() -> Result<FocusProbe, String> {

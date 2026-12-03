@@ -9,8 +9,8 @@ export component MeterProbe inherits Window {
     out property <color> peak-warn: m2.peak-color;
     out property <color> peak-danger: m3.peak-color;
     out property <color> peak-custom: m4.peak-color;
-    out property <length> sweep-x: busy.segment-x;
     out property <length> busy-width: busy.width;
+    in-out property <float> own-value: 0.5;
 
     VerticalLayout {
         padding: 16px;
@@ -19,7 +19,7 @@ export component MeterProbe inherits Window {
         m1 := Meter { label: "In"; value: 0.5; peak: 0.2; warn-at: 0.67; danger-at: 0.85; value-text: "-12 dB"; }
         m2 := Meter { label: "Mid"; value: 0.5; peak: 0.7; warn-at: 0.67; danger-at: 0.85; value-text: "-20 dB"; }
         m3 := Meter { label: "Hot"; value: 0.9; peak: 0.95; warn-at: 0.67; danger-at: 0.85; value-text: "-3 dB"; }
-        m4 := Meter { label: "Own"; value: 0.5; peak: 0.9; warn-at: 0.67; danger-at: 0.85; danger-color: #123456; }
+        m4 := Meter { label: "Own"; value: root.own-value; peak: 0.9; warn-at: 0.67; danger-at: 0.85; danger-color: #123456; }
         MeterScale {
             ticks: [{ at: 0, label: "-60" }, { at: 0.5, label: "-30" }, { at: 1, label: "0" }];
         }

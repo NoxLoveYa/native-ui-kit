@@ -12,22 +12,7 @@
 // "skin plus behaviour": the cells' geometry depends on their labels and only the skin's layout knows it.
 import { Theme } from "tokens.slint";
 import { GlassSurface, Material } from "glass.slint";
-import { Focusable } from "focus.slint";
-
-// The ring of a focused segment, drawn inside it (a clip around the group would cut an outside ring). It does what
-// FocusRing's `inset` does; it is local because FocusRing's inset form negates a negative constant, and rustc warns
-// about the `- - 1` it makes in generated code (a warning that `-D warnings` turns into an error).
-component SegmentRing inherits Rectangle {
-    in property <bool> show;
-
-    width: 100%;
-    height: 100%;
-    visible: root.show;
-    border-radius: self.height / 2;
-    border-width: Theme.t.focus-ring.width;
-    border-color: Theme.t.focus;
-    background: transparent;
-}
+import { FocusRing, Focusable } from "focus.slint";
 
 export struct SegmentItem { value: string, label: string, tooltip: string, state-only: bool }
 
@@ -58,7 +43,12 @@ export component SegmentedSkin inherits Rectangle {
     private property <int> focus-target: -1;
     private property <int> focus-seq: 0;
     private property <length> pill: root.height / 2;
+    // The radius of a segment and of the thumb: the track's less its 2 px padding.
+    private property <length> segment-radius: Theme.t.radius.pill ? root.pill - 2px : Theme.t.radius.inner;
 
+    // `focus()` on the group: this scope takes the focus and hands it to the Tab-stop segment (the segments are cells of
+    // a `for`, which a `forward-focus` cannot name).
+    forward-focus: entry;
     height: 28px;
     min-width: row.min-width;
     preferred-width: row.preferred-width;
@@ -135,6 +125,17 @@ export component SegmentedSkin inherits Rectangle {
         }
     }
 
+    // Never a Tab stop and not clicked: only `focus()` puts the focus here, and it moves on at once.
+    entry := FocusScope {
+        enabled: root.interactive && root.enabled && root.tab-index >= 0;
+        focus-on-tab-navigation: false;
+        focus-on-click: false;
+        focus-gained(reason) => {
+            root.focus-target = root.tab-index;
+            root.focus-seq += 1;
+        }
+    }
+
     GlassSurface {
         material: root.material == Material.auto ? Material.lite : root.material;
         radius: Theme.t.radius.pill ? root.pill : Theme.t.radius.control;
@@ -160,12 +161,12 @@ export component SegmentedSkin inherits Rectangle {
 
         GlassSurface {
             material: Material.lite;
-            radius: Theme.t.radius.pill ? root.pill - 2px : Theme.t.radius.inner;
+            radius: root.segment-radius;
             elevated: false;
             raised: true;
         }
         Rectangle {
-            border-radius: Theme.t.radius.pill ? root.pill - 2px : Theme.t.radius.inner;
+            border-radius: root.segment-radius;
             background: Theme.t.thumb;
             border-width: 1px;
             border-color: Theme.t.dim;
@@ -294,9 +295,18 @@ export component SegmentedSkin inherits Rectangle {
                         root.choose(i, false);
                     }
                 }
-                SegmentRing { show: fsc.focus-visible; }
+                // Inside the segment: a clip around the group would cut an outside ring.
+                FocusRing {
+                    show: fsc.focus-visible;
+                    inset: true;
+                    shape-radius: root.segment-radius;
+                }
             }
-            if !root.interactive: SegmentRing { show: root.focus-visible && cell.checked && root.enabled; }
+            if !root.interactive: FocusRing {
+                show: root.focus-visible && cell.checked && root.enabled;
+                inset: true;
+                shape-radius: root.segment-radius;
+            }
         }
     }
 }
@@ -317,6 +327,7 @@ export component Segmented inherits Rectangle {
     // The user chose a segment (not when the choice is the value already).
     callback selected(string);
 
+    forward-focus: skin;
     height: skin.height;
     min-width: skin.min-width;
     preferred-width: skin.preferred-width;

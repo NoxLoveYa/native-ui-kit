@@ -16,7 +16,28 @@ pub fn checks() -> Vec<Entry> {
         ("DI6", "closing gives the focus back to the opener; opened and closed are reported", di6_return),
         ("DI7", "a group named by the title and described by the text; the body renders", di7_roles),
         ("DI8", "Escape and Cancel close, then `cancelled` once; accept does not close; busy blocks Escape and Cancel", di8_close),
+        ("DI9", "a held Enter that opened the dialog does not accept it through the primary button", di9_held_enter),
     ]
+}
+
+/// DI9: the dialog is opened by Enter on its opener and the focus goes to the primary button; the Enter is still down, and
+/// its auto-repeats must not accept. A fresh Enter does.
+fn di9_held_enter() -> Check {
+    let ui = probe()?;
+    ui.set_primary_first(true);
+    settle();
+    ui.invoke_focus_opener();
+    settle();
+    press(&ui, Key::Return);
+    advance(50);
+    ensure(ui.get_open() && ui.get_primary_focus(), || format!("setup: open {} primary-focus {}", ui.get_open(), ui.get_primary_focus()))?;
+    for _ in 0..3 {
+        ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressRepeated { text: Key::Return.into() });
+        settle();
+    }
+    ensure(ui.get_accepted_count() == 0, || format!("a held Enter accepted the dialog {} times", ui.get_accepted_count()))?;
+    press(&ui, Key::Return);
+    ensure(ui.get_accepted_count() == 1, || format!("a fresh Enter: accepted {} times, expected 1", ui.get_accepted_count()))
 }
 
 fn probe() -> Result<DialogProbe, String> {

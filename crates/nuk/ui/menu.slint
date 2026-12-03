@@ -206,7 +206,11 @@ component MenuList inherits Focusable {
             return accept;
         }
         if (event.text == Key.Return || event.text == " ") {
-            root.choose(root.active);
+            // Not on auto-repeat: Enter that opened the menu is still down when the list takes the focus, and its
+            // repeats must not activate the first item.
+            if (!event.repeat) {
+                root.choose(root.active);
+            }
             return accept;
         }
         // Tab closes the menu (native menus do); Slint gives the focus back to the anchor. (Shift+Tab the same.)

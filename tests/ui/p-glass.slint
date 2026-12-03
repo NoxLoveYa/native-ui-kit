@@ -2,6 +2,7 @@
 // GlassSurface interface compiles and instantiates. The checks read the tokens through `Theme.t` of the window.
 import { Theme } from "@nuk/tokens.slint";
 import { GlassSurface, GlassScrim, GlassTone, GlassEdges, Material } from "@nuk/glass.slint";
+import { Button, ButtonKind } from "@nuk/button.slint";
 
 export component GlassProbe inherits Window {
     width: 400px;
@@ -24,4 +25,30 @@ export component GlassProbe inherits Window {
     GlassSurface { x: 280px; y: 60px; width: 60px; height: 40px; selected: true; }
     GlassSurface { x: 0px; y: 120px; width: 120px; height: 44px; radius: 0px; edges: GlassEdges.bottom; elevated: false; material: Material.lite; }
     GlassScrim { x: 140px; y: 120px; width: 60px; height: 40px; }
+}
+
+// G4: the cost of one surface, in elements: an elevated surface, a flat one, and a ghost and a standard Button (the ghost
+// has no surface to build).
+export component GlassCostElevated inherits Window {
+    width: 100px;
+    height: 60px;
+    GlassSurface { material: Material.regular; elevated: true; }
+}
+
+export component GlassCostFlat inherits Window {
+    width: 100px;
+    height: 60px;
+    GlassSurface { material: Material.regular; elevated: false; }
+}
+
+export component GlassCostGhost inherits Window {
+    width: 100px;
+    height: 60px;
+    Button { text: "Ghost"; kind: ButtonKind.ghost; }
+}
+
+export component GlassCostStandard inherits Window {
+    width: 100px;
+    height: 60px;
+    Button { text: "Standard"; }
 }

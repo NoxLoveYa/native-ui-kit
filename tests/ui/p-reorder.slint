@@ -15,6 +15,10 @@ export component ReorderProbe inherits Window {
     // The most height the list takes; RL8 lowers it so that the list scrolls.
     in-out property <length> list-max: 1000px;
     out property <string> announcement: list.announcement;
+    // The same `moved`, for a check that moves the model with `nuk::reorder::move_in` (RL2 and RL4 do).
+    callback model-moved(int, int);
+    // The label of the row whose grip has the focus ("": none). By name, because the index of a row moves with the model.
+    in-out property <string> focused-label;
     out property <int> mode: list.state.mode == ReorderMode.idle ? 0 : list.state.mode == ReorderMode.pointer ? 1 : 2;
     out property <int> gap: list.state.gap;
     out property <int> from: list.state.from;
@@ -43,6 +47,7 @@ export component ReorderProbe inherits Window {
                 root.last-from = a;
                 root.last-to = b;
                 root.moves += 1;
+                root.model-moved(a, b);
             }
             for name[i] in root.rows: ReorderRow {
                 state <=> list.state;
@@ -53,6 +58,11 @@ export component ReorderProbe inherits Window {
                         root.grip-focus = i;
                     } else if (root.grip-focus == i) {
                         root.grip-focus = -1;
+                    }
+                    if (self.grip-focus) {
+                        root.focused-label = name;
+                    } else if (root.focused-label == name) {
+                        root.focused-label = "";
                     }
                 }
                 Rectangle {

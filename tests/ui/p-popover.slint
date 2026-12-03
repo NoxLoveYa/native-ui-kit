@@ -28,6 +28,8 @@ export component PopoverProbe inherits Window {
     in-out property <int> opened;
     in-out property <int> closed;
     in-out property <int> inside-clicks;
+    // The clicks of the bare button outside the popover (PO3: the press that closes the popup must not reach it).
+    in-out property <int> outside-clicks;
     in-out property <bool> first-focus;
     in-out property <bool> last-focus;
     out property <bool> open: pop.open;
@@ -67,6 +69,6 @@ export component PopoverProbe inherits Window {
                 }
             }
         }
-        outside := Button { x: 20px; y: 340px; width: 80px; text: "Outside"; }
+        outside := Button { x: 20px; y: 340px; width: 80px; text: "Outside"; clicked => { root.outside-clicks += 1; } }
     }
 }

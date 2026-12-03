@@ -138,6 +138,8 @@ export component TitleBar inherits Rectangle {
             font-weight: Theme.t.font.weight-medium;
             vertical-alignment: center;
             overflow: elide;
+            // The bar is already named by the title (`accessible-label` above): the Text would be read twice.
+            accessible-role: none;
         }
         // The app's content: one root element (usually a HorizontalLayout) that fills the space between the
         // title and the caption buttons. A child with its own height centres itself:
@@ -156,14 +158,14 @@ export component TitleBar inherits Rectangle {
         HorizontalLayout {
             spacing: 0px;
             if root.show-minimize: CaptionButton {
-                label: "Minimize";
+                label: @tr("Minimize");
                 glyph: "M 0 5.5 H 10";
                 activated => {
                     WindowChrome.minimize();
                 }
             }
             if WindowChrome.maximizable: CaptionButton {
-                label: WindowChrome.maximized ? "Restore" : "Maximize";
+                label: WindowChrome.maximized ? @tr("Restore") : @tr("Maximize");
                 glyph: WindowChrome.maximized ? "M 2.5 2.5 v -2 h 7 v 7 h -2 M 0.5 2.5 h 7 v 7 h -7 z" : "M 0.5 0.5 h 9 v 9 h -9 z";
                 ext-hover: WindowChrome.max-hover;
                 ext-pressed: WindowChrome.max-pressed;
@@ -172,7 +174,7 @@ export component TitleBar inherits Rectangle {
                 }
             }
             CaptionButton {
-                label: "Close";
+                label: @tr("Close");
                 glyph: "M 0 0 l 10 10 M 10 0 l -10 10";
                 is-close: true;
                 activated => {

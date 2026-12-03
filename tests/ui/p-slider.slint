@@ -7,6 +7,8 @@ export component SliderProbe inherits Window {
     height: 220px;
     in-out property <float> gain: 12;
     in-out property <float> mix: 0.5;
+    // SL6: the gain slider can be disabled while it has the focus.
+    in-out property <bool> gain-enabled: true;
     in-out property <int> changes;
     in-out property <float> last-changed;
     in-out property <int> releases;
@@ -26,6 +28,7 @@ export component SliderProbe inherits Window {
         alignment: start;
         gain-slider := Slider {
             label: "Gain";
+            enabled: root.gain-enabled;
             description: "Input gain";
             unit: "dB";
             minimum: -20;

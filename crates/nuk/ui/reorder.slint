@@ -34,6 +34,9 @@ export struct ReorderState {
     count: int,
     // The accessible name of the row being moved (the ghost and the announcements say it).
     label: string,
+    // The key of that row (`ReorderRow.key`): after a move only the row with this key takes the focus, whatever index
+    // the rows still hold while the list re-indexes.
+    key: string,
     // The pointer's y while dragging, and the y of the drop line, both in window coordinates.
     pointer-y: length,
     line-y: length,
@@ -42,7 +45,8 @@ export struct ReorderState {
     // A row bumps one of these to end the session; the list reacts.
     drop-seq: int,
     cancel-seq: int,
-    // After a move the row at this index takes the focus on its grip, and resets it to -1 (-1: none).
+    // After a move the row with the key `key` at this index takes the focus on its grip (a moment later, from a timer in the
+    // row), and resets it to -1 (-1: none).
     focus-index: int,
 }
 
@@ -88,6 +92,9 @@ export component ReorderRow inherits Rectangle {
     in property <int> index;
     // The accessible name of the row, and what the ghost and the announcements call it.
     in property <string> label;
+    // Tells the row apart from its neighbours after a move (the label by default: give a unique `key` when two rows
+    // may have the same label).
+    in property <string> key: root.label;
     in property <bool> show-grip: true;
     // The grip is a Tab stop (Better-Cam keeps it out; the kit includes it so the widget is keyboard-operable alone).
     in property <bool> grip-focusable: true;
@@ -117,7 +124,10 @@ export component ReorderRow inherits Rectangle {
     private property <bool> line-here:
         root.state.mode != ReorderMode.idle && (root.state.gap == root.index || (root.state.gap == root.state.count && root.index == root.state.count - 1));
     private property <length> line-at: root.line-here ? (root.state.gap == root.index ? root.ay : root.ay + root.height) : 0px;
-    private property <int> focus-request: root.state.focus-index;
+    // After a move this row is the one that takes the focus: the index AND the key match (while the list re-indexes, the
+    // row that still holds the new index is a neighbour). The timer below does it a moment later, when the row is in the
+    // window: a row that the model change recreated cannot take the focus in its own `init`.
+    private property <bool> wants-focus: root.state.focus-index >= 0 && root.state.focus-index == root.index && root.state.key == root.key && root.show-grip && root.grip-focusable;
     private property <bool> grip-on: root.show-grip && root.state.count > 1;
 
     function quick(d: int) {
@@ -126,18 +136,21 @@ export component ReorderRow inherits Rectangle {
             return;
         }
         root.state.label = root.label;
+        root.state.key = root.key;
         root.state.from = root.index;
         root.state.gap = ReorderMath.gap-for(root.index, to);
         root.state.drop-seq += 1;
     }
     function lift() {
         root.state.label = root.label;
+        root.state.key = root.key;
         root.state.from = root.index;
         root.state.gap = root.index;
         root.state.mode = ReorderMode.keyboard;
     }
     function begin-drag() {
         root.state.label = root.label;
+        root.state.key = root.key;
         root.state.from = root.index;
         root.state.gap = root.index;
         root.state.mode = ReorderMode.pointer;
@@ -146,19 +159,6 @@ export component ReorderRow inherits Rectangle {
         if (root.line-here) {
             root.state.line-y = root.line-at;
         }
-    }
-    function take-focus() {
-        if (root.state.focus-index >= 0 && root.state.focus-index == root.index && root.show-grip && root.grip-focusable) {
-            grip.focus();
-            root.state.focus-index = -1;
-        }
-    }
-
-    init => {
-        root.take-focus();
-    }
-    changed focus-request => {
-        root.take-focus();
     }
     changed pick => {
         if (root.pick >= 0) {
@@ -174,6 +174,16 @@ export component ReorderRow inherits Rectangle {
 
     preferred-height: layout.preferred-height;
     min-height: layout.min-height;
+
+    // Runs only while this row waits for the focus after a move, and stops itself (the request is consumed).
+    Timer {
+        interval: 1ms;
+        running: root.wants-focus;
+        triggered => {
+            grip.focus();
+            root.state.focus-index = -1;
+        }
+    }
 
     // The keys of the whole row: Alt+Up and Alt+Down from any control inside it (the grip and the app's content hand
     // over the keys they do not use).
@@ -234,7 +244,9 @@ export component ReorderRow inherits Rectangle {
                                     accessible-label: @tr("Move {}, step {} of {}", root.label, root.index + 1, root.state.count);
                                     accessible-enabled: root.grip-on;
                                     accessible-action-default => {
-                                        root.lift();
+                                        if (root.grip-on) {
+                                            root.lift();
+                                        }
                                     }
                                     changed has-focus => {
                                         if (!self.has-focus && root.state.mode == ReorderMode.keyboard && root.state.from == root.index) {
@@ -336,7 +348,7 @@ export component ReorderList inherits Rectangle {
     // The accessible name of the list ("Filters").
     in property <string> label;
     in-out property <ReorderState> state: {
-        mode: ReorderMode.idle, from: -1, gap: -1, count: 0, label: "", pointer-y: 0px, line-y: 0px, tick: 0,
+        mode: ReorderMode.idle, from: -1, gap: -1, count: 0, label: "", key: "", pointer-y: 0px, line-y: 0px, tick: 0,
         drop-seq: 0, cancel-seq: 0, focus-index: -1,
     };
     // The gap between the rows.

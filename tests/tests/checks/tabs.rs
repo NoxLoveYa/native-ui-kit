@@ -1,8 +1,8 @@
 //! TA1 to TA3: Tabs.
 
-use super::{Check, Entry, ensure, find, find_role, key, settle};
+use super::{Check, Entry, advance, ensure, find, find_role, key, settle};
 use i_slint_backend_testing::AccessibleRole;
-use nuk_tests::ui::TabsProbe;
+use nuk_tests::ui::{KitFocus, TabsProbe};
 use slint::ComponentHandle;
 use slint::platform::{Key, PointerEventButton};
 
@@ -11,7 +11,25 @@ pub fn checks() -> Vec<Entry> {
         ("TA1", "Right and Left wrap, Home and End, changed, the focus follows", ta1_keys),
         ("TA2", "only the current tab is a Tab stop", ta2_roving),
         ("TA3", "roles, item selected, index and count, the panel", ta3_a11y),
+        ("TA4", "focus() and a KitFocus request put the focus on the Tab-stop tab", ta4_focus),
     ]
+}
+
+/// TA4 (audit, spec section 4.4 and 4.9): `focus()` on the bar did nothing; it lands on the current tab, and so does a
+/// `KitFocus.request` by the bar's `focus-id`.
+fn ta4_focus() -> Check {
+    let ui = probe()?;
+    ui.set_current("firmware".into());
+    settle();
+    ui.invoke_focus_bar();
+    advance(20);
+    ensure(ui.get_bar_focus() && ui.get_focused() == 2, || format!("focus() on the bar: focused {}, expected the current tab (2)", ui.get_focused()))?;
+    ensure(ui.get_changes() == 0 && ui.get_current() == "firmware", || "focus() changed the current tab".into())?;
+    ui.invoke_focus_before();
+    settle();
+    ui.global::<KitFocus>().invoke_request("probe-tabs".into());
+    advance(20);
+    ensure(ui.get_bar_focus() && ui.get_focused() == 2, || format!("a KitFocus request: focused {}", ui.get_focused()))
 }
 
 fn probe() -> Result<TabsProbe, String> {
@@ -74,7 +92,30 @@ fn ta2_roving() -> Check {
     })?;
     key(&ui, Key::Tab);
     settle();
-    ensure(ui.get_after_focus(), || "the next Tab did not reach the control after the bar".into())
+    ensure(ui.get_after_focus(), || "the next Tab did not reach the control after the bar".into())?;
+
+    // `current` names no tab (audit AU8): the bar is still reachable, at its first tab, and focus() lands there too
+    ui.set_current("".into());
+    settle();
+    ui.invoke_focus_before();
+    settle();
+    key(&ui, Key::Tab);
+    settle();
+    ensure(ui.get_bar_focus() && ui.get_focused() == 0, || {
+        format!("current matches no tab: Tab skipped the bar (focused {}, settings {}, after {})", ui.get_focused(), ui.get_settings_focus(), ui.get_after_focus())
+    })?;
+    key(&ui, Key::Tab);
+    settle();
+    ensure(!ui.get_bar_focus() && ui.get_settings_focus(), || "Tab did not leave the bar for Settings".into())?;
+    ui.invoke_focus_before();
+    settle();
+    ui.invoke_focus_bar();
+    advance(20);
+    ensure(ui.get_bar_focus() && ui.get_focused() == 0, || format!("current matches no tab: focus() landed on {}", ui.get_focused()))?;
+    // an arrow key then chooses a real tab
+    key(&ui, Key::RightArrow);
+    settle();
+    ensure(ui.get_current() == "latency" && ui.get_focused() == 1, || format!("Right from the first tab: current {:?} focused {}", ui.get_current(), ui.get_focused()))
 }
 
 /// TA3: the bar is a tab list named "Sections"; the tabs have role tab, are selectable, and say selected, index and count;

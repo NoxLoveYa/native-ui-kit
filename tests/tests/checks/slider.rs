@@ -13,7 +13,46 @@ pub fn checks() -> Vec<Entry> {
         ("SL3", "double-click resets when has-default", sl3_double_click),
         ("SL4", "value text, min/max/step, increment/decrement/set-value", sl4_a11y),
         ("SL5", "the value box keeps its width while the value changes (no tabular figures in Slint)", sl5_value_box),
+        ("SL6", "a disabled slider ignores keys and the accessibility actions", sl6_disabled),
     ]
+}
+
+/// SL6 (audit AU4): a disabled slider does not change: not through the actions a screen reader invokes (they reach a
+/// disabled element), and not through an arrow key that reaches a slider disabled while it has the focus (a FocusScope
+/// does not check `enabled`).
+fn sl6_disabled() -> Check {
+    let ui = probe()?;
+    let locked = find(&ui, "Locked").ok_or("no slider named Locked")?;
+    let before = locked.accessible_value();
+    locked.invoke_accessible_increment_action();
+    locked.invoke_accessible_decrement_action();
+    locked.set_accessible_value("5");
+    settle();
+    let after = find(&ui, "Locked").ok_or("no slider named Locked")?.accessible_value();
+    ensure(before == after, || format!("the disabled slider changed through an action: {before:?} -> {after:?}"))?;
+
+    ui.invoke_focus_gain();
+    settle();
+    ensure(ui.get_gain_focus(), || "the gain slider did not take the focus".into())?;
+    ui.set_gain_enabled(false);
+    settle();
+    let gain = ui.get_gain();
+    key(&ui, Key::RightArrow);
+    key(&ui, Key::End);
+    settle();
+    ensure(near(ui.get_gain(), gain) && ui.get_changes() == 0, || format!("an arrow key moved a disabled slider: {gain} -> {}", ui.get_gain()))?;
+    let el = find(&ui, "Gain").ok_or("no slider named Gain")?;
+    el.invoke_accessible_increment_action();
+    el.set_accessible_value("3");
+    settle();
+    ensure(near(ui.get_gain(), gain) && ui.get_changes() == 0 && ui.get_releases() == 0, || format!("an action moved the disabled gain slider: {gain} -> {}", ui.get_gain()))?;
+
+    // enabled again: it moves
+    ui.set_gain_enabled(true);
+    settle();
+    key(&ui, Key::RightArrow);
+    settle();
+    ensure(near(ui.get_gain(), gain + 1.0), || format!("the re-enabled slider did not move: {}", ui.get_gain()))
 }
 
 /// SL5 (review gap R5): the value column is as wide as the widest text the range can show, so it does not move with the

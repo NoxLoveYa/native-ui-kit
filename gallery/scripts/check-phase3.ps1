@@ -212,7 +212,7 @@ try {
     }
     Check "perf: p95(full) - p95(off) <= 1.0 ms on the typical page ($gateLabel)" ($gateDelta -le 1.0) "$(F $gateDelta) ms"
     Check "perf: the toast stayed on screen during the timed frames" $toastKept
-    "blurred surfaces on the typical page (default): 2 (the Settings popover and the toast); the cards, the segmented track and the title bar are lite (thin blur)"
+    "blurred surfaces on the typical page (default): 2 (the Settings popover and the toast); the cards, the segmented track and the title bar are lite (no backdrop blur: blur 0)"
 } finally {
     Stop-Gallery $p
 }

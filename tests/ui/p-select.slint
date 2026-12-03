@@ -11,6 +11,7 @@ export component SelectProbe inherits Window {
     in-out property <int> selected-count;
     in-out property <string> last-selected;
     in-out property <bool> none: false;
+    in-out property <bool> sel-enabled: true;
     out property <bool> open: sel.open;
     out property <int> active: sel.active-index;
     out property <int> focused-row: sel.focused-row;
@@ -39,6 +40,7 @@ export component SelectProbe inherits Window {
             y: 20px;
             width: 200px;
             label: "Noise model";
+            enabled: root.sel-enabled;
             options: root.none ? root.nothing : root.opts;
             value <=> root.value;
             selected(v) => {

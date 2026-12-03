@@ -21,7 +21,7 @@ Spike: a throwaway probe (deleted after the run) with a `PopupWindow` holding `@
 | Tooltip with a plain string | `Tooltip { text: root.tooltip; }` does **not compile**: "Cannot convert string to styled-text. Wrap the expression in `@markdown("\{...}")`". Not wired in WP1: whether an empty tooltip text shows an empty bubble cannot be tested without a pointer. `Button.tooltip` is the accessible description only. A later package can add `Tooltip { text: @markdown("\{root.tooltip}"); }` after a manual hover check. |
 | `accessible-role` must be a constant expression | So `Icon` cannot switch its role on `label` (deviation 3 below). |
 | `viewport-y` / `viewport-height` of `Flickable` | Deprecated in 1.19.1 (warning); `ScrollArea` uses `content-y` / `content-height`. |
-| Slint 1.19 has a builtin `element.ensure-visible(ScrollBehavior)` | `ScrollArea.ensure-visible(y, h)` **shadows** it (allowed, a compiler warning printed by every build script that compiles the kit: `'ensure-visible' shadows the builtin function`). Kept because the name is the contract of section 4.8. Wave 2 may also call the builtin on a row (`row.ensure-visible(ScrollBehavior.instant)`), which scrolls the enclosing `Flickable`. |
+| Slint 1.19 has a builtin `element.ensure-visible(ScrollBehavior)` | `ScrollArea.ensure-visible(y, h)` **shadowed** it (a compiler warning printed by every build script that compiled the kit: `'ensure-visible' shadows the builtin function`). *Audit follow-up: renamed `ScrollArea.reveal(y, h)` (the gallery's card page is the only caller; Select, Menu and ReorderList never used it), spec 4.8 corrected, the warning is gone.* Wave 2 may also call the builtin on a row (`row.ensure-visible(ScrollBehavior.instant)`), which scrolls the enclosing `Flickable`. |
 | A `Window` with `width` / `height` bindings cannot be resized | A probe that resizes the window (PO5) uses `preferred-width/height`. Same for any app window that wants a resize test. |
 | Element positions inside a popup | `ElementHandle::absolute_position()` of an element in a popup is **relative to the popup**, not the window. `Popover` therefore exposes `panel-x/-y/-width/-height` (the placement it asks for, in the anchor's coordinates) and PO4 reads those. Slint clamps the popup into the window afterwards. |
 | Reading an element that was inlined into a popup via `@children` from outside | A compile error ("inlined into a PopupWindow via @children"). A probe carries the state out with an element that lives in the popup and writes to the probe's own properties (`Echo` in `tests/ui/p-popover.slint`). Wave 2 (Select, Menu, Dialog) will meet the same rule. |
@@ -104,7 +104,7 @@ Traps found (will bite a widget author):
 
 - An animated `opacity` / `y` on the root of a component with `@children` below it breaks the children (use a wrapper).
 - `accessible-role` must be constant; `Tooltip` needs `@markdown`; `viewport-*` are `content-*`; `height` excludes `min-height` / `max-height`; elements inlined via `@children` into a popup cannot be read from outside the popup.
-- `ensure-visible` of `ScrollArea` prints a shadow warning (deviation above).
+- *Fixed:* `ScrollArea.ensure-visible` printed a shadow warning; it is now `reveal` (deviation above).
 
 Stub and registration slots (WP1 created them all; each package edits only its own):
 

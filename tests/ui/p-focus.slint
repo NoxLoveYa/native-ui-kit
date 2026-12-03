@@ -13,6 +13,7 @@ export component FocusProbe inherits Window {
     out property <bool> c-focus: c.has-focus;
     out property <bool> c-visible: c.focus-visible;
     out property <string> acked: KitFocus.last-acked;
+    out property <bool> gone-focus: gone.has-focus;
     in-out property <int> acks;
     public function focus-a() { a.focus(); }
 
@@ -27,5 +28,8 @@ export component FocusProbe inherits Window {
             accessible-role: button;
             accessible-label: "C";
         }
+        // F4: an opener that cannot take the focus (disabled): asked for it, it must not answer. (A `visible: false` one
+        // does take the focus in Slint 1.19.1: `focus()` does not look at visibility.)
+        gone := Button { text: "Gone"; focus-id: "gone"; enabled: false; }
     }
 }

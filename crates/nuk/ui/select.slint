@@ -261,7 +261,11 @@ component SelectList inherits Focusable {
             return accept;
         }
         if (event.text == Key.Return || event.text == " ") {
-            root.pick(root.active);
+            // Not on auto-repeat: Enter that opened the list is still down when the list takes the focus, and its
+            // repeats must not pick the first option.
+            if (!event.repeat) {
+                root.pick(root.active);
+            }
             return accept;
         }
         // Tab closes the list; Slint then gives the focus back to the trigger. (Shift+Tab the same.)
@@ -425,7 +429,7 @@ export component Select inherits Rectangle {
         pop.show();
     }
     function pick(i: int) {
-        if (i < 0 || i >= root.options.length || root.options[i].disabled) {
+        if (!root.enabled || i < 0 || i >= root.options.length || root.options[i].disabled) {
             return;
         }
         pop.close();

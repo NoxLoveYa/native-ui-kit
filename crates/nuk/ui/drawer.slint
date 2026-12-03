@@ -216,8 +216,23 @@ export component Drawer inherits Rectangle {
             self.running = false;
             root.shown = true;
             if (root.initial-focus-id != "") {
+                KitFocus.last-acked = "";
                 KitFocus.request(root.initial-focus-id);
+                verify.running = true;
             } else {
+                close-btn.focus();
+            }
+        }
+    }
+
+    // A tick after the request for `initial-focus-id`: when no widget answered (a wrong id, a widget that is hidden or
+    // disabled), the focus goes to the close button, so that it is inside the drawer and the Tab trap holds.
+    verify := Timer {
+        interval: 16ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            if (root.open && KitFocus.last-acked != root.initial-focus-id) {
                 close-btn.focus();
             }
         }

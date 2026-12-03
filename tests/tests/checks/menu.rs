@@ -13,7 +13,26 @@ pub fn checks() -> Vec<Entry> {
         ("MN3", "Enter and Space activate and close; the anchor has the focus", mn3_activate),
         ("MN4", "Escape and Tab close without activating; a click picks; outside closes", mn4_close),
         ("MN5", "roles: list, button items with index and count, text headings", mn5_roles),
+        ("MN6", "an auto-repeated Enter or Space does not activate in a menu opened by the keyboard", mn6_repeat),
     ]
+}
+
+/// MN6 (audit AU10): the Enter that opened the menu is still down when the list takes the focus; its auto-repeats must not
+/// activate the first item. A fresh press does.
+fn mn6_repeat() -> Check {
+    let ui = probe()?;
+    open_by_key(&ui)?;
+    for k in [Key::Return, Key::Return, Key::Space] {
+        ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressRepeated { text: k.into() });
+        settle();
+    }
+    ensure(ui.get_open() && ui.get_activated_count() == 0, || {
+        format!("a held key: open {} activated {} x ({:?})", ui.get_open(), ui.get_activated_count(), ui.get_last_id())
+    })?;
+    press(&ui, Key::Return);
+    ensure(!ui.get_open() && ui.get_activated_count() == 1 && ui.get_last_id() == "gate", || {
+        format!("a fresh Enter did not activate: open {} activated {} x ({:?})", ui.get_open(), ui.get_activated_count(), ui.get_last_id())
+    })
 }
 
 /// Entry indexes: 0 heading, 1 Noise gate, 2 separator, 3 Unavailable (disabled), 4 Compressor, 5 heading,

@@ -260,14 +260,16 @@ export component Focusable inherits FocusScope {
     // focus-gained(r): focus-visible = r != FocusReason.pointer-click
     // capture-key-pressed: any key while focused sets focus-visible = true, then reject (keyboard use shows the ring)
     // focus-lost: focus-visible = false
-    // changed of KitFocus.seq: if KitFocus.target == focus-id and enabled → self.focus(); KitFocus.acked(focus-id)
+    // changed of KitFocus.seq: if KitFocus.target == focus-id and enabled → self.focus(); if it has the focus now: KitFocus.ack(focus-id)
 }
 
 export global KitFocus {
     in-out property <string> target;  in-out property <int> seq;
-    in-out property <bool> text-editing;                  // set by TextField while it has the focus (Ctrl+Z belongs to it then)
-    out property <string> last-acked;
+    in-out property <bool> text-editing;                  // true while editors > 0: a text field has the focus (Ctrl+Z belongs to it then)
+    out property <int> editors;                           // how many text fields have the focus; TextField calls begin-edit() / end-edit()
+    in-out property <string> last-acked;                  // in-out: focus_glue! clears it before a request, so an answer is fresh
     public function request(id: string) { root.target = id; root.seq += 1; }
+    public function ack(id: string) { root.last-acked = id; root.acked(id); }
     callback acked(string);                               // Rust (FocusReturn) listens
 }
 ```
@@ -275,7 +277,9 @@ export global KitFocus {
 - **Ring:** 2 px `Theme.t.focus`, 2 px outside the shape (`focus-ring.width`, `focus-ring.offset`), following its radius (a capsule stays a capsule). Inside popups and lists the ring is **inset**, so a popup's clip never cuts it. Contrast: dark `#2ee6d6` and light `#0b7f75` meet 3:1 against both backgrounds [computed in Phase 2 §4.2]. Containers keep ≥ 4 px padding (`space.xs`) so a parent clip does not cut an outside ring; `ScrollArea` content has that padding.
 - **Focus-visible rule** = the browsers' `:focus-visible`: ring for Tab, programmatic, popup-return and window-activation focus; none for a pointer click until the next key press.
 - **Where the accessible properties go:** on the `Focusable` itself (the focus item), so Narrator reads the role and name of what has focus.
-- **`forward-focus`** on every widget root points at its `Focusable`, so `widget.focus()` works.
+- **`text-editing` is a counter** (`editors`), not a flag written by each field: two fields that lose and gain the focus in one turn give the right answer in either order. Every text field counts, read-only ones too (Ctrl+Z belongs to the focused field, TO5).
+- **Acks:** a widget answers a `KitFocus` request (`ack`) only when it is enabled and has the focus after `focus()`. (Slint 1.19.1 hands the focus to a `visible: false` widget as well, so a hidden opener still answers.) `Drawer` checks `last-acked` 16 ms after its `initial-focus-id` request and falls back to its close button.
+- **`forward-focus`** on every widget root points at its `Focusable`, so `widget.focus()` works. Where the focus item is one of several repeated elements (`Segmented`, `Tabs`) the root forwards to a small entry `FocusScope` (not a Tab stop) whose `focus-gained` hands the focus to the Tab-stop segment or tab; `Segmented.focus-id` and `Tabs.focus-id` name that Tab stop (the checked segment, the current tab; the first when none is).
 
 **Focus return.** `PopupWindow` already returns the focus to the opener (S3). The kit helper covers the rest: the docked Drawer, a Dialog opened from the tray (no opener), and an opener that disappeared.
 
@@ -420,7 +424,7 @@ Use: `Icon { source: Icons.undo; }`. Apps may pass their own `@image-url(...)`. 
 
 ### 4.8 `ScrollArea` (`scroll.slint`, WP1)
 
-A `Flickable` with a themed overlay thumb (`scrollbar-thumb`, `scrollbar-thumb-hover`, 6 px wide, 3 px from the edge, shown on hover or while scrolling), `in property <length> max-height`, `public function ensure-visible(y: length, h: length)` (moves the viewport the least amount so the band is visible; used by Select, Menu, ReorderList). Content padding `space.xs`, so outside focus rings are not cut.
+A `Flickable` with a themed overlay thumb (`scrollbar-thumb`, `scrollbar-thumb-hover`, 6 px wide, 3 px from the edge, shown on hover or while scrolling), `in property <length> max-height`, `in property <bool> interactive` (false: a pointer drag does not pan the content; ReorderList needs it), `public function reveal(y: length, h: length)` (moves the viewport the least amount so the band is visible; the gallery's card page uses it) and `public function scroll-by(d: length)` (ReorderList's edge scroll). Not named `ensure-visible`: that is a builtin of every element in Slint 1.19, which Select and Menu call on their active row (it scrolls the enclosing `Flickable`); ReorderList scrolls through `scroll-by`. Content padding `space.xs`, so outside focus rings are not cut.
 
 ### 4.9 Conventions every widget follows
 
@@ -897,7 +901,7 @@ export component Drawer {                       // fills the app's stage (the ar
 
 ```slint
 export enum ReorderMode { idle, pointer, keyboard }
-export struct ReorderState { mode: ReorderMode, from: int, gap: int, count: int, label: string,
+export struct ReorderState { mode: ReorderMode, from: int, gap: int, count: int, label: string, key: string,
                              pointer-y: length, line-y: length, tick: int, drop-seq: int, cancel-seq: int, focus-index: int }
 export global ReorderMath {                     // the pure logic of BC chainDrag.ts
     pure public function final-index(from: int, k: int) -> int;     // k > from ? k − 1 : k
@@ -936,7 +940,7 @@ pub fn move_in<T: Clone + 'static>(model: &slint::VecModel<T>, from: usize, to: 
 | Pointer | press on the grip, move ≥ 4 px → drag (`DRAG_THRESHOLD`). Each row computes the gap when the pointer is over it (above/below its own midpoint, from its `absolute-position`), so rows may have any height. A 2 px `accent` drop line at the gap (dim when the drop does nothing); the dragged row fades to 0.4; a regular-glass ghost pill with the label follows the pointer. Near the list's top/bottom 56 px the list scrolls up to 18 px per 16 ms (`Timer`). Release → `moved(from, final)` if it changed. Escape cancels. |
 | Keyboard, lift | on the grip: Space/Enter lift; Up/Down/Home/End move the gap (`keyboard-gap`); Space/Enter drop; Escape cancels; Tab cancels and moves on; focus leaving the grip cancels (BC `useChainDrag.ts`) |
 | Keyboard, quick move | Alt+Up / Alt+Down anywhere in a row moves it one step (BC `onCardKeyDown`) |
-| Focus | grip: Tab stop when `grip-focusable` (BC keeps it out; the kit includes it so every widget is keyboard-operable; owner may turn it off), outside ring. After a move, the row at the new index focuses its grip (`focus-index`) |
+| Focus | grip: Tab stop when `grip-focusable` (BC keeps it out; the kit includes it so every widget is keyboard-operable; owner may turn it off), outside ring. After a move, the moved row (the row with the index `focus-index` AND the key `key` of the lifted row; `ReorderRow.key` is its label by default) focuses its grip from a short timer |
 | Announcements | a hidden `text` with `accessible-live-region: polite`: "Lifted {label}, step {n} of {N}. Up and down arrows move it, Space drops it, Escape cancels." / "Step {k} of {N}." / "{label} moved to step {k}." / "{label} stays at step {n}." / "Move cancelled." (BC, `@tr`) |
 | A11y | list: role `list`, label. Rows: role `list-item`, `item-index`, `item-count`, label. Grip: role `button`, label "Move {label}, step {n} of {N}", enabled when count > 1 |
 | Material | rows: flat (the app's content brings its own); ghost: regular, elevated |
@@ -1115,6 +1119,8 @@ Harness as Phase 2 (`init_no_event_loop`, `PASS`/`FAIL`/`SKIP` lines, exit 1 on 
 | tabs (WP5) | TA1 Right/Left wrap, Home/End; `changed`; focus follows. TA2 only the current tab is a Tab stop. TA3 roles and item selected/index/count; TabPanel role. |
 | title-bar (WP5) | P4 (Phase 2) still passes; TB1 role window-title-bar with the title as label. |
 | reorder-list (WP5) | RL1 `ReorderMath` table (the BC `chainDrag.test.ts` cases). RL2 keyboard lift, Down ×2, Space → `moved(1, 3)`; announcements text. RL3 Escape and Tab cancel. RL4 Alt+Down on a row → `moved(i, i+1)`; ends are no-ops. RL5 `mock_drag` of the grip over the next row's lower half → `moved`. RL6 `move_in` (Rust unit test). RL7 roles; grip label. |
+
+Added by the Phase 3 audit follow-up (each fails without its fix; the audit's scratch probes AU3 to AU11 are ported into the families): RL2 and RL4 now move a real `VecModel` with `nuk::reorder::move_in` and prove the focus by pressing Space; RL7 also checks that a disabled grip's default action does not lift; SL6 and TF6 (a disabled slider, a read-only or disabled field, ignore the accessibility actions and keys); SE9, MN6, B2 and DI9 (an auto-repeated Enter or Space does not pick, activate, click or accept); SE10 (a disabled Select picks nothing); TO3 (also the focus on Undo holds), TO5 (Ctrl+Z in a real focused read-only `TextField`) and TO10 (an Undo that goes away with the focus does not hold later toasts); TA2 (`current` matches no tab) and TA4, SG4 (`focus()` and a `KitFocus` request reach the Tab-stop tab or segment); DR4 (docked: Tab leaves through Done, no trap) and DR7 (a wrong `initial-focus-id` falls back to the close button); F4 (a widget that cannot take the focus does not ack); G4 (the item budget of a surface and of a ghost Button, read from the generated code); PO3 (the press that closes a popup does not click the button under it) and PO4 (where the popup really lands, by pressing at its edges); TB1 (the title is one accessible node); ME1/ME3 (the sweep read from the element, the percentage value).
 
 Rust unit tests: `nuk` resolver (quality ladder, overrides, new tokens in `LEAVES`/schema/both themes: the Phase 2 drift tests cover them), `nuk::focus`, `nuk::toast`, `nuk::reorder`, the gallery's new control-command parser cases.
 

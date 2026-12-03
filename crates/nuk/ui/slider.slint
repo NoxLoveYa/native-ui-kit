@@ -133,7 +133,12 @@ export component Slider inherits Rectangle {
         }
     }
     // A key step or an accessibility action: a change that ends at once.
+    // Not while disabled: a key reaches a FocusScope that was disabled while it had the focus, and an accessibility
+    // action reaches a disabled element too.
     function nudge(to: float) {
+        if (!root.enabled) {
+            return;
+        }
         let before = root.value;
         root.move-to(to);
         if (root.value != before) {

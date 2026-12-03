@@ -11,9 +11,39 @@ pub fn checks() -> Vec<Entry> {
         ("G1", "new tokens and S-D values in the Theme.t default", g1_defaults),
         ("G2", "S-D values arrive in both themes, with the level overrides", g2_sd_values),
         ("G3", "glass off/reduced through the store, read back from Theme.t", g3_quality_ladder),
+        ("G4", "a flat surface builds no shadow, and a ghost Button builds no glass surface", g4_cost),
     ]
 }
 
+/// The number of items in the root item tree of the component `name` of `ui/probe.slint`, read from the code the Slint
+/// compiler generated (`const ITEM_TREE: [ItemTreeNode; N]`). It is what an instance builds up front, hidden items
+/// included; an `if` is one node here and its content is built only while it holds. (The testing backend's element
+/// search skips hidden items, so it cannot count them.)
+fn root_items(generated: &str, name: &str) -> Result<usize, String> {
+    let marker = format!("struct Inner{name} ");
+    let at = generated.find(&marker).ok_or_else(|| format!("no `{marker}` in the generated code"))?;
+    let rest = &generated[at..];
+    let tree = rest.find("const ITEM_TREE").ok_or("no ITEM_TREE after it")?;
+    let digits: String = rest[tree..].chars().skip_while(|c| *c != ';').skip(1).skip_while(|c| c.is_whitespace()).take_while(char::is_ascii_digit).collect();
+    digits.parse().map_err(|_| format!("the size of the item tree of {name} is not a number ({digits:?})"))
+}
+
+/// G4: the cost of what is not drawn. A surface with `elevated: false` must not build the shadow (four clipped strips and
+/// the corner notches, a dozen items); a ghost Button has no glass surface, so it must not build one.
+fn g4_cost() -> Check {
+    let generated = std::fs::read_to_string(env!("SLINT_INCLUDE_GENERATED")).map_err(|e| e.to_string())?;
+    let mut n = std::collections::BTreeMap::new();
+    for name in ["GlassCostElevated", "GlassCostFlat", "GlassCostGhost", "GlassCostStandard"] {
+        let items = root_items(&generated, name)?;
+        println!("# G4 {name}: {items} items in the root tree");
+        n.insert(name, items);
+    }
+    // Before the change both surfaces and both buttons held the same 41 and 56 items (the shadow and the ghost's surface
+    // were `visible: false`, not absent). Budgets: the root tree of a surface is its layers without the shadow (the
+    // shadow is an `if` that builds its 17 items only while it is needed), and a ghost Button has no surface items.
+    ensure(n["GlassCostFlat"] <= 30, || format!("a surface builds {} items up front (budget 30): the shadow is not an `if`", n["GlassCostFlat"]))?;
+    ensure(n["GlassCostGhost"] <= 30, || format!("a ghost button builds {} items up front (budget 30): its glass surface is not an `if`", n["GlassCostGhost"]))
+}
 fn store() -> Result<ThemeStore, String> {
     ThemeStore::new(
         ThemeStoreConfig::new("dev.nuk.tests")

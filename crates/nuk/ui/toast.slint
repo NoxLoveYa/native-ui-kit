@@ -110,7 +110,9 @@ export component Toast inherits Rectangle {
             row := HorizontalLayout {
                 padding: Theme.t.space.s;
                 padding-left: Theme.t.space.l;
-                spacing: Theme.t.space.m;
+                // No `spacing`: a hidden Undo (no undo offered) would still leave a gap in the layout. The gap before each
+                // button is in its slot instead.
+                spacing: 0px;
 
                 Text {
                     horizontal-stretch: 1;
@@ -125,10 +127,15 @@ export component Toast inherits Rectangle {
                     accessible-label: KitToast.text;
                     accessible-live-region: AccessibleLiveness.polite;
                 }
-                if KitToast.can-undo: Rectangle {
-                    width: undo.preferred-width;
+                // Hidden, not removed: a Button destroyed while it has the focus never reports the loss, and `undo-focus`
+                // would hold every later toast. Hidden and disabled it is out of the Tab order and the accessibility tree.
+                Rectangle {
+                    visible: KitToast.can-undo;
+                    width: KitToast.can-undo ? Theme.t.space.m + undo.preferred-width : 0px;
                     undo := Button {
+                        x: Theme.t.space.m;
                         y: (parent.height - self.height) / 2;
+                        enabled: KitToast.can-undo;
                         text: @tr("Undo");
                         icon: Icons.undo;
                         kind: ButtonKind.ghost;
@@ -143,8 +150,9 @@ export component Toast inherits Rectangle {
                     }
                 }
                 Rectangle {
-                    width: dismiss.preferred-width;
+                    width: Theme.t.space.m + dismiss.preferred-width;
                     dismiss := Button {
+                        x: Theme.t.space.m;
                         y: (parent.height - self.height) / 2;
                         icon: Icons.close;
                         label: @tr("Dismiss");

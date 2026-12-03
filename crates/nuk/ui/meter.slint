@@ -21,7 +21,7 @@ export component Meter inherits Rectangle {
     in property <color> warn-color: Theme.t.warn;
     in property <color> danger-color: Theme.t.danger;
     in property <string> label;
-    // "-12 dB"; also the accessible value.
+    // "-12 dB"; also the accessible value (round it: the accessibility tree follows each change of the text).
     in property <string> value-text;
     in property <length> label-width: 28px;
     in property <length> value-width: 52px;
@@ -40,13 +40,25 @@ export component Meter inherits Rectangle {
     private property <float> w: Math.clamp(root.warn-at, 0, 1);
     private property <float> d: Math.clamp(root.danger-at, 0, 1);
     private property <length> tw: bar.width;
+    // What a screen reader is told. A meter is fed at 30 Hz; `a11y-value` is written only when the TEXT changes (the
+    // percentage fallback is whole percents, so most frames change nothing), so the accessibility tree is not rebuilt
+    // for every frame. An app that sets `value-text` should round it (whole dB) for the same reason.
+    private property <string> said: root.value-text != "" ? root.value-text : "\{Math.round(root.v * 100)}%";
+    private property <string> a11y-value;
 
     height: 16px;
     accessible-role: progress-indicator;
     accessible-label: root.label;
-    accessible-value: root.value-text != "" ? root.value-text : "\{Math.round(root.v * 100)}%";
+    accessible-value: root.a11y-value;
     accessible-value-minimum: 0;
     accessible-value-maximum: 1;
+
+    init => {
+        root.a11y-value = root.said;
+    }
+    changed said => {
+        root.a11y-value = root.said;
+    }
 
     HorizontalLayout {
         spacing: root.gap;
@@ -176,7 +188,6 @@ export component MeterScale inherits Rectangle {
 component Sweep inherits Rectangle {
     in property <length> track-width;
     in property <color> fill;
-    callback moved(length);
 
     // 0..2 over one 2200 ms period; the bar is going out in the first half and coming back in the second.
     private property <float> phase: Math.mod(animation-tick() / 1ms, 2200) / 1100;
@@ -186,12 +197,6 @@ component Sweep inherits Rectangle {
     height: 100%;
     x: root.track-width * 0.7 * root.triangle * root.triangle * (3 - 2 * root.triangle);
     background: root.fill;
-    init => {
-        root.moved(self.x);
-    }
-    changed x => {
-        root.moved(self.x);
-    }
 }
 
 export component ProgressBar inherits Rectangle {
@@ -200,8 +205,6 @@ export component ProgressBar inherits Rectangle {
     in property <bool> indeterminate;
     in property <string> label;
     in property <length> bar-height: 4px;
-    // Where the sliding segment is now (tests read it).
-    out property <length> segment-x;
 
     // The animation also stops when the OS says "no animation": a still segment stands in.
     private property <bool> animated: Theme.t.motion.fast > 0ms;
@@ -226,9 +229,6 @@ export component ProgressBar inherits Rectangle {
     if root.indeterminate && root.animated: Sweep {
         track-width: root.width;
         fill: Theme.t.accent;
-        moved(x) => {
-            root.segment-x = x;
-        }
     }
     if root.indeterminate && !root.animated: Rectangle {
         x: parent.width * 0.35;

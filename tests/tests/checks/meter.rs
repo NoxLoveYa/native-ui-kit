@@ -37,7 +37,14 @@ fn me1_meter() -> Check {
     ensure(ui.get_peak_custom() == color(0x123456ff), || format!("a custom danger colour: {:?}", ui.get_peak_custom()))?;
     // no value text given: the fraction as a percentage
     let own = find(&ui, "Own").ok_or("no meter named Own")?;
-    ensure(own.accessible_value().as_deref() == Some("50%"), || format!("fallback value {:?}", own.accessible_value()))
+    ensure(own.accessible_value().as_deref() == Some("50%"), || format!("fallback value {:?}", own.accessible_value()))?;
+    // it follows the value in whole percents (the tree is rewritten when the text changes, not at every frame)
+    ui.set_own_value(0.502);
+    settle();
+    ensure(own.accessible_value().as_deref() == Some("50%"), || format!("a change inside the percent: {:?}", own.accessible_value()))?;
+    ui.set_own_value(0.61);
+    settle();
+    ensure(own.accessible_value().as_deref() == Some("61%"), || format!("after 0.61: {:?}", own.accessible_value()))
 }
 
 /// ME2.
@@ -54,18 +61,29 @@ fn me2_progress() -> Check {
 }
 
 /// ME3: the segment goes from 0 to 70 % of the bar and back (a period of 2200 ms), staying inside; it moves between
-/// samples, so it is animated.
+/// samples, so it is animated. Read from the geometry of the segment element (the bar keeps no `changed` handler on it:
+/// one would redraw a hidden bar at every frame).
 fn me3_sweep() -> Check {
     let ui = probe()?;
     let w = ui.get_busy_width();
     ensure(w > 100.0, || format!("the bar is {w} px wide"))?;
     settle();
+    let bar_x = find(&ui, "Working").ok_or("no progress bar named Working")?.absolute_position().x;
+    let segment = || {
+        testing::ElementQuery::from_root(&ui)
+            .match_inherits("Sweep")
+            .find_first()
+            .map(|e| (e.absolute_position().x - bar_x, e.size().width))
+            .ok_or_else(|| "no segment element (Sweep) in the indeterminate bar".to_string())
+    };
+    let (x0, sw) = segment()?;
+    ensure((sw - w * 0.3).abs() < 1.0, || format!("the segment is {sw} px wide, expected 30 % of {w}"))?;
     let (mut lo, mut hi, mut moved) = (f32::MAX, f32::MIN, false);
-    let mut last = ui.get_sweep_x();
+    let mut last = x0;
     // two periods, sampled every 50 ms
     for _ in 0..44 {
         advance(50);
-        let x = ui.get_sweep_x();
+        let (x, _) = segment()?;
         ensure(x >= -0.5 && x <= w * 0.7 + 0.5, || format!("the segment left its range: {x} (bar {w})"))?;
         moved |= (x - last).abs() > 0.01;
         lo = lo.min(x);

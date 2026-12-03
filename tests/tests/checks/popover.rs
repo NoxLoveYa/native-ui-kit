@@ -66,7 +66,13 @@ fn po3_outside() -> Check {
     ensure(ui.get_open(), || "show() did not open it".into())?;
     click_at(&ui, 40.0, 355.0);
     settle();
-    ensure(!ui.get_open(), || "a click outside did not close it".into())
+    ensure(!ui.get_open(), || "a click outside did not close it".into())?;
+    // `only` closes: the button under that press (the probe's "Outside", at 20..100 x 340..372) was not clicked
+    ensure(ui.get_outside_clicks() == 0, || format!("the press that closed the popup also clicked the button under it ({} x)", ui.get_outside_clicks()))?;
+    // control: with the popup closed the same spot does click that button (the press really was on it)
+    click_at(&ui, 40.0, 355.0);
+    settle();
+    ensure(ui.get_outside_clicks() == 1, || format!("the button at the pressed spot is not there: {} clicks", ui.get_outside_clicks()))
 }
 
 /// PO4: the panel is asked 6 px under the anchor, left-aligned; `align: end` makes the right edges equal; `flip` near
@@ -91,6 +97,8 @@ fn po4_placement() -> Check {
     ensure(ui.get_panel_height() > 40.0, || format!("the panel is {} high: the content did not size it", ui.get_panel_height()))?;
     ui.invoke_toggle();
     settle();
+    // and where it lands in the window: 6 px under the anchor (200, 20, 120 x 32), left edges equal
+    placed(&ui, 200.0, 58.0).map_err(|e| format!("default placement: {e}"))?;
 
     // end alignment: the right edges are equal
     ui.set_use_end(true);
@@ -98,6 +106,7 @@ fn po4_placement() -> Check {
     ensure(near(ui.get_panel_x() + ui.get_panel_width(), 120.0), || {
         format!("right edge {} != the anchor's width 120", ui.get_panel_x() + ui.get_panel_width())
     })?;
+    placed(&ui, 320.0 - ui.get_panel_width(), 58.0).map_err(|e| format!("end alignment: {e}"))?;
     ui.set_use_end(false);
 
     // near the bottom: without flip there is little room, so the room floor applies; with flip it opens upward
@@ -105,14 +114,45 @@ fn po4_placement() -> Check {
     settle();
     ensure(near(ui.get_room(), 120.0), || format!("room near the bottom = {}, expected the floor 120", ui.get_room()))?;
     ensure(ui.get_panel_y() > 0.0, || "without flip the panel opens downward".into())?;
+    // Slint keeps a popup inside the window: asked at y 378 it is pushed up until its bottom is the window's (400)
+    placed(&ui, 200.0, 400.0 - ui.get_panel_height()).map_err(|e| format!("near the bottom, no flip: {e}"))?;
     ui.set_use_flip(true);
     settle();
     ensure(near(ui.get_room(), 326.0), || format!("room upward = {}, expected 340 - 14 = 326", ui.get_room()))?;
     ensure(near(ui.get_panel_y() + ui.get_panel_height(), -6.0), || {
         format!("panel bottom = {}, expected 6 px above the anchor (-6)", ui.get_panel_y() + ui.get_panel_height())
-    })
+    })?;
+    placed(&ui, 200.0, 334.0 - ui.get_panel_height()).map_err(|e| format!("flipped: {e}"))
 }
 
+/// Where the popup really lands, which the Popover's own `panel-x` and `panel-y` do not say (Slint places and clamps it
+/// afterwards): open it and press 3 px inside two of its corners (it stays open), then 4 px outside each of its four
+/// sides (a press outside closes it). `(x, y)` is the expected top left, in window coordinates; the size is the one the
+/// Popover asked for.
+fn placed(ui: &PopoverProbe, x: f32, y: f32) -> Check {
+    let (w, h) = (ui.get_panel_width(), ui.get_panel_height());
+    let open = |ui: &PopoverProbe| -> Check {
+        ui.invoke_show();
+        settle();
+        advance(400);
+        ensure(ui.get_open(), || "show() did not open it".into())
+    };
+    for (px, py) in [(x + 3.0, y + 3.0), (x + w - 3.0, y + h - 3.0)] {
+        open(ui)?;
+        click_at(ui, px, py);
+        settle();
+        ensure(ui.get_open(), || format!("a press at ({px}, {py}) closed it: the popup is not at ({x}, {y}) {w} x {h}"))?;
+        ui.invoke_toggle();
+        settle();
+    }
+    for (side, px, py) in [("left", x - 4.0, y + h / 2.0), ("right", x + w + 4.0, y + h / 2.0), ("top", x + w / 2.0, y - 4.0), ("bottom", x + w / 2.0, y + h + 4.0)] {
+        open(ui)?;
+        click_at(ui, px, py);
+        settle();
+        ensure(!ui.get_open(), || format!("a press 4 px outside its {side} side, at ({px}, {py}), did not close it: the popup reaches there, it is not at ({x}, {y}) {w} x {h}"))?;
+    }
+    Ok(())
+}
 /// PO5: a `KitWindow.height` change (the window is resized) closes the popup, which Slint does not do by itself.
 fn po5_resize() -> Check {
     let ui = probe()?;

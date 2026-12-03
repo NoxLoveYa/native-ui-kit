@@ -14,7 +14,32 @@ pub fn checks() -> Vec<Entry> {
         ("DR4", "overlay: Tab from Done lands on Close, Shift+Tab from Close on Done (the sentinel hop)", dr4_trap),
         ("DR5", "reserved-width: 460 docked and open, 0 overlay or closed", dr5_reserved),
         ("DR6", "role, labels and the focus-in target", dr6_roles),
+        ("DR7", "a wrong initial-focus-id falls back to the close button, and the overlay trap holds", dr7_wrong_initial),
     ]
+}
+
+/// DR7 (audit item 8): `initial-focus-id` names no widget; nobody answers the request, so the focus would stay behind the
+/// overlay and the sentinels would never engage. The close button takes it a tick later.
+fn dr7_wrong_initial() -> Check {
+    let ui = probe()?;
+    resize(&ui, 800.0);
+    ui.set_wrong_initial(true);
+    ui.invoke_focus_opener();
+    settle();
+    ensure(ui.get_opener_focus(), || "setup: the opener did not take the focus".into())?;
+    open(&ui)?;
+    ensure(ui.get_is_overlay(), || "expected an overlay at 800 px".into())?;
+    // `open` jumps the mock clock by 400 ms at once; the verifying timer starts inside that jump and needs its own 16 ms
+    advance(20);
+    ensure(ui.get_close_focus() && !ui.get_opener_focus(), || {
+        format!("a wrong initial-focus-id: close {} opener {}; the focus must be on the close button", ui.get_close_focus(), ui.get_opener_focus())
+    })?;
+    // the trap is on: from Done, Tab goes to Close
+    press(&ui, Key::Tab);
+    press(&ui, Key::Tab);
+    ensure(ui.get_done_focus(), || "Tab, Tab from Close did not reach Done".into())?;
+    press(&ui, Key::Tab);
+    ensure(ui.get_close_focus() && !ui.get_opener_focus(), || "the Tab trap does not hold after the fallback".into())
 }
 
 fn probe() -> Result<DrawerProbe, String> {
@@ -129,7 +154,29 @@ fn dr4_trap() -> Check {
     ui.invoke_focus_opener();
     settle();
     press(&ui, Key::Tab);
-    ensure(!ui.get_close_focus() && !ui.get_done_focus() && !ui.get_body_focus(), || "a closed drawer took the focus".into())
+    ensure(!ui.get_close_focus() && !ui.get_done_focus() && !ui.get_body_focus(), || "a closed drawer took the focus".into())?;
+
+    // docked: no trap. Tab goes Close, Body action, Done, and from Done it LEAVES the drawer (the sentinels are not stops,
+    // so it does not hop back to Close)
+    resize(&ui, 1000.0);
+    open(&ui)?;
+    ensure(!ui.get_is_overlay() && ui.get_close_focus(), || {
+        format!("docked: overlay {} close-focus {}", ui.get_is_overlay(), ui.get_close_focus())
+    })?;
+    press(&ui, Key::Tab);
+    ensure(ui.get_body_focus(), || "docked: Tab from Close did not reach the body button".into())?;
+    press(&ui, Key::Tab);
+    ensure(ui.get_done_focus(), || "docked: Tab from the body button did not reach Done".into())?;
+    press(&ui, Key::Tab);
+    ensure(!ui.get_done_focus() && !ui.get_close_focus() && !ui.get_body_focus(), || {
+        format!("docked: Tab from Done must leave the drawer (close {} body {} done {})", ui.get_close_focus(), ui.get_body_focus(), ui.get_done_focus())
+    })?;
+    ensure(ui.get_opener_focus(), || "docked: Tab from Done must go on to the next control (the opener, the first in the window)".into())?;
+    // and Shift+Tab from the opener comes back in at Done: nothing sits in between
+    press(&ui, Key::Backtab);
+    ensure(ui.get_done_focus(), || {
+        format!("docked: Shift+Tab from the first control did not wrap to Done (close {} body {} done {})", ui.get_close_focus(), ui.get_body_focus(), ui.get_done_focus())
+    })
 }
 
 /// DR5: `reserved-width` is the panel width while docked and open, 0 for an overlay and while closed.

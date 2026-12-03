@@ -1,8 +1,8 @@
 //! SG1 to SG3: Segmented.
 
-use super::{Check, Entry, chord, click_at, ensure, find, find_role, key, settle};
+use super::{Check, Entry, advance, chord, click_at, ensure, find, find_role, key, settle};
 use i_slint_backend_testing as testing;
-use nuk_tests::ui::SegmentedProbe;
+use nuk_tests::ui::{KitFocus, SegmentedProbe};
 use slint::ComponentHandle;
 use slint::platform::Key;
 
@@ -11,7 +11,35 @@ pub fn checks() -> Vec<Entry> {
         ("SG1", "arrows move the choice with the focus, wrap and skip state-only; selected only on change", sg1_arrows),
         ("SG2", "only one segment is a Tab stop: the checked one (else the first choosable)", sg2_roving),
         ("SG3", "roles radio-group and radio-button, checked, enabled, description, position", sg3_a11y),
+        ("SG4", "focus() and a KitFocus request put the focus on the Tab-stop segment", sg4_focus),
     ]
+}
+
+/// SG4 (audit, spec section 4.4 and 4.9): `focus()` on the group did nothing; it must land on the Tab-stop segment (the
+/// checked one, else the first choosable), and so must a `KitFocus.request` by the group's `focus-id`.
+fn sg4_focus() -> Check {
+    let ui = probe()?;
+    ui.set_mode("high".into());
+    settle();
+    ui.invoke_focus_seg();
+    advance(20);
+    ensure(ui.get_seg_focus() && ui.get_focused_index() == 3, || {
+        format!("focus() on the group: group focus {} index {}, expected the checked segment 3", ui.get_seg_focus(), ui.get_focused_index())
+    })?;
+    ensure(ui.get_picks() == 0, || "focus() chose a segment".into())?;
+    ui.invoke_focus_before();
+    settle();
+    ui.global::<KitFocus>().invoke_request("probe-seg".into());
+    advance(20);
+    ensure(ui.get_seg_focus() && ui.get_focused_index() == 3, || format!("a KitFocus request: group focus {} index {}", ui.get_seg_focus(), ui.get_focused_index()))?;
+    // the state-only segment is checked: the first choosable one takes it
+    ui.set_mode("custom".into());
+    settle();
+    ui.invoke_focus_before();
+    settle();
+    ui.invoke_focus_seg();
+    advance(20);
+    ensure(ui.get_seg_focus() && ui.get_focused_index() == 0, || format!("with Custom checked, focus() landed on {}", ui.get_focused_index()))
 }
 
 fn probe() -> Result<SegmentedProbe, String> {

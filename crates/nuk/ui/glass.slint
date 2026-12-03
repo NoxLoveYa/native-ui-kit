@@ -97,9 +97,9 @@ export component GlassSurface inherits Rectangle {
     }
 
     // 2. outside shadow: drawn after the base, so the blur never reads it, and clipped to the strips outside the box,
-    // so nothing lands on the glass itself.
-    Rectangle {
-        visible: root.outside-shadow;
+    // so nothing lands on the glass itself. An `if`, not `visible`: a surface that is flat (`elevated: false`, every
+    // button) or opaque enough for the plain shadow does not build the 17 elements of the strips and the notches.
+    if root.outside-shadow: Rectangle {
         // top (full width, so it also covers the corners)
         Rectangle {
             x: -root.ext;
@@ -208,9 +208,8 @@ export component GlassSurface inherits Rectangle {
         }
     }
 
-    // 3. noise: a zero-mean dither tile, clipped to the shape, on blurred levels only.
-    Rectangle {
-        visible: root.lv.blur > 0 && Theme.t.glass.noise > 0;
+    // 3. noise: a zero-mean dither tile, clipped to the shape, on blurred levels only (not built on the others).
+    if root.lv.blur > 0 && Theme.t.glass.noise > 0: Rectangle {
         border-radius: root.radius;
         clip: true;
         Image {

@@ -30,6 +30,9 @@ fn tb1_role() -> Check {
     // the title's own Text has the same label, so the bar is found by its role
     let bar = find_role(&ui, testing::AccessibleRole::WindowTitleBar).ok_or("no element with the role window-title-bar")?;
     ensure(bar.accessible_label().as_deref() == Some("Probe title"), || format!("label {:?}", bar.accessible_label()))?;
+    // the title is the bar's name; the visible Text is not a second node that a screen reader reads again
+    let named = testing::ElementQuery::from_root(&ui).match_accessible_label("Probe title").find_all().len();
+    ensure(named == 1, || format!("{named} accessible nodes carry the title; the bar alone should"))?;
     for name in ["Minimize", "Maximize", "Close"] {
         let b = find(&ui, name).ok_or_else(|| format!("no {name} button"))?;
         ensure(b.accessible_role() == Some(testing::AccessibleRole::Button), || format!("{name}: role {:?}", b.accessible_role()))?;

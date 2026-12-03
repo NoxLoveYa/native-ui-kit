@@ -16,6 +16,9 @@ export component SegmentedProbe inherits Window {
     public function focus-before() {
         before.focus();
     }
+    public function focus-seg() {
+        seg.focus();
+    }
 
     VerticalLayout {
         padding: 16px;
@@ -24,6 +27,7 @@ export component SegmentedProbe inherits Window {
         before := Button { text: "Before"; }
         seg := Segmented {
             label: "Mode";
+            focus-id: "probe-seg";
             description: "How levels are matched";
             items: [
                 { value: "auto", label: "Auto", tooltip: "Pick automatically", state-only: false },

@@ -12,6 +12,8 @@ export component DrawerProbe inherits Window {
     // 0 auto, 1 docked, 2 overlay
     in-out property <int> mode-code;
     in-out property <bool> use-initial;
+    // DR7: `initial-focus-id` that no widget has.
+    in-out property <bool> wrong-initial;
     in-out property <int> opener-clicks;
     in-out property <int> closed-count;
     in-out property <int> body-clicks;
@@ -41,7 +43,7 @@ export component DrawerProbe inherits Window {
                 mode: root.mode-code == 1 ? DrawerMode.docked : root.mode-code == 2 ? DrawerMode.overlay : DrawerMode.auto;
                 footer-note: "Saved as you go";
                 opener-focus-id: "probe-opener";
-                initial-focus-id: root.use-initial ? "probe-body" : "";
+                initial-focus-id: root.wrong-initial ? "no-such-widget" : root.use-initial ? "probe-body" : "";
                 closed => { root.closed-count += 1; }
                 body-btn := Button { text: "Body action"; focus-id: "probe-body"; clicked => { root.body-clicks += 1; } }
             }

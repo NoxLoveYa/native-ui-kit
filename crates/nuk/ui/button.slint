@@ -43,8 +43,7 @@ export component ButtonSkin inherits Rectangle {
 
     // The surface: standard buttons are lite glass (lit when they are the centre of attention), primary and danger
     // take their colour. A ghost button has none.
-    GlassSurface {
-        visible: root.kind != ButtonKind.ghost;
+    if root.kind != ButtonKind.ghost: GlassSurface {
         material: Material.lite;
         radius: root.r;
         elevated: false;
@@ -173,7 +172,10 @@ export component Button inherits Rectangle {
         // Enter clicks on press; Space looks pressed on press and clicks on release (the Windows convention).
         key-pressed(event) => {
             if (event.text == Key.Return) {
-                root.click();
+                // Not on auto-repeat: a held Enter would click again, and confirm whatever the first click opened.
+                if (!event.repeat) {
+                    root.click();
+                }
                 return accept;
             }
             if (event.text == " ") {

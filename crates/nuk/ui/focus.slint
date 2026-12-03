@@ -115,7 +115,11 @@ export component Focusable inherits FocusScope {
     changed request-seq => {
         if (root.focus-id != "" && KitFocus.target == root.focus-id && root.enabled) {
             root.focus();
-            KitFocus.ack(root.focus-id);
+            // `focus()` on an element that cannot take it (hidden, say) moves the focus on to the next one, or nowhere:
+            // that is not an answer, and FocusReturn must go on to its fallback.
+            if (root.has-focus) {
+                KitFocus.ack(root.focus-id);
+            }
         }
     }
 }

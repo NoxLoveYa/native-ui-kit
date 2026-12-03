@@ -16,7 +16,7 @@ Status: December 3, 2026. Spec: `phase-3-widgets.md` (section 5.9 to 5.11, 6, 7,
 Not mine, seen in the same runs (reported to the orchestrator):
 
 - **I1 FAILS**: the icon `sliders` is in the test binary. `tests/ui/p-menu.slint` (WP3) and `tests/ui/p-tabs.slint` (WP5) use `Icons.sliders`. WP4's probes use `link`, `up`, `down`, `close`, `undo` only.
-- **`-D warnings` and clippy fail on `double_negations`** in the generated code (`((- - 1f64))`): `FocusRing { inset: true }` in `menu.slint:93` and `select.slint:185` (WP3) makes `x: -root.grow` of WP1's `focus.slint` a constant `-(-1px)`. `tabs.slint:72` already works around it with `inset: root.width > -1px`. The fix belongs in `focus.slint` (`x: root.inset ? 1px : -(offset + width)`, not a negation of a constant). With `-A double_negations` the workspace build and clippy (also `--features test-control`) are clean.
+- *Fixed: `focus.slint` now has `x: 0px - root.grow`, `FocusRing { inset: true }` is used by Select, Menu, Tabs and Segmented, and the workspace builds clean under `-D warnings`.* **`-D warnings` and clippy failed on `double_negations`** in the generated code (`((- - 1f64))`): `FocusRing { inset: true }` in `menu.slint:93` and `select.slint:185` (WP3) makes `x: -root.grow` of WP1's `focus.slint` a constant `-(-1px)`. `tabs.slint:72` already works around it with `inset: root.width > -1px`. The fix belongs in `focus.slint` (`x: root.inset ? 1px : -(offset + width)`, not a negation of a constant). With `-A double_negations` the workspace build and clippy (also `--features test-control`) are clean.
 
 ## Deviations and decisions
 

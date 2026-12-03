@@ -4,6 +4,7 @@
 // `toast_glue!` is a trait impl and the check crate may not implement a trait for this type) and read it back.
 import { Button } from "@nuk/button.slint";
 import { Toast } from "@nuk/toast.slint";
+import { TextField } from "@nuk/text-field.slint";
 import { KitRoot, KitToast } from "@nuk/root.slint";
 
 export component ToastProbe inherits Window {
@@ -20,8 +21,11 @@ export component ToastProbe inherits Window {
     out property <length> toast-y: toast.y;
     out property <length> toast-width: toast.width;
     out property <length> toast-height: toast.height;
+    // TO5: a real read-only TextField, which has the focus and so owns Ctrl+Z.
+    out property <bool> notes-focus: notes.has-focus;
     in-out property <int> anchor-clicks;
     public function focus-anchor() { anchor.focus(); }
+    public function focus-notes() { notes.focus(); }
     forward-focus: anchor;
 
     KitRoot {
@@ -37,6 +41,8 @@ export component ToastProbe inherits Window {
             y: 200px;
             limit-width: 400px;
         }
+        // After the toast, so that the Tab order of the toast's buttons (Anchor, Other, Undo, Dismiss) stays as it is.
+        notes := TextField { label: "Notes"; read-only: true; text: "fixed"; x: 400px; y: 8px; width: 160px; }
     }
 }
 

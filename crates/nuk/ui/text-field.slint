@@ -98,7 +98,10 @@ export component TextField inherits Rectangle {
     changed request-seq => {
         if (root.focus-id != "" && KitFocus.target == root.focus-id && root.enabled) {
             ti.focus();
-            KitFocus.ack(root.focus-id);
+            // Answered only when the focus really came (see Focusable).
+            if (ti.has-focus) {
+                KitFocus.ack(root.focus-id);
+            }
         }
     }
 
@@ -123,8 +126,11 @@ export component TextField inherits Rectangle {
             accessible-enabled: root.enabled;
             accessible-value: ti.text;
             accessible-action-set-value(v) => {
-                ti.text = v;
-                root.edited(v);
+                // The same rule as typing: not into a read-only or a disabled field.
+                if (root.enabled && !root.read-only) {
+                    ti.text = v;
+                    root.edited(v);
+                }
             }
 
             skin := TextFieldSkin {

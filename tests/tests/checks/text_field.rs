@@ -13,7 +13,26 @@ pub fn checks() -> Vec<Entry> {
         ("TF3", "Escape clears with clear-on-escape and is accepted; otherwise it bubbles", tf3_escape),
         ("TF4", "role text-input, name, placeholder, description is the error or the hint, read-only", tf4_a11y),
         ("TF5", "KitFocus.text-editing follows the focus", tf5_text_editing),
+        ("TF6", "a read-only or disabled field ignores the set-value accessibility action", tf6_set_value_guard),
     ]
+}
+
+/// TF6 (audit AU9): set-value is the screen reader's way to type; a read-only or disabled field must refuse it as typing does.
+fn tf6_set_value_guard() -> Check {
+    let ui = probe()?;
+    for (label, was) in [("Notes", "fixed"), ("Frozen", "frozen")] {
+        let f = find(&ui, label).ok_or_else(|| format!("no field named {label}"))?;
+        ensure(f.accessible_value().as_deref() == Some(was), || format!("{label}: setup value {:?}", f.accessible_value()))?;
+        f.set_accessible_value("changed by a screen reader");
+        settle();
+        let now = find(&ui, label).ok_or_else(|| format!("no field named {label}"))?.accessible_value();
+        ensure(now.as_deref() == Some(was), || format!("{label} changed through set-value: {was:?} -> {now:?}"))?;
+    }
+    // and an editable field still takes it, and says so
+    let f1 = find(&ui, "Search settings").ok_or("no field named Search settings")?;
+    f1.set_accessible_value("ok");
+    settle();
+    ensure(ui.get_search() == "ok" && ui.get_edits() == 1, || format!("set-value on an editable field: {:?}, {} edits", ui.get_search(), ui.get_edits()))
 }
 
 fn probe() -> Result<TextFieldProbe, String> {

@@ -11,7 +11,7 @@ export component ScrollArea inherits Rectangle {
     in property <length> content-padding: Theme.t.space.xs;
     // The gap between the children.
     in property <length> content-spacing: 0px;
-    // false: a pointer drag does not pan the content (the wheel, `scroll-by` and `ensure-visible` still scroll). Needed
+    // false: a pointer drag does not pan the content (the wheel, `scroll-by` and `reveal` still scroll). Needed
     // when the content has its own drag, such as ReorderList's grips: a Flickable that can scroll takes a mouse drag
     // from a TouchArea inside it after 8 px.
     in property <bool> interactive: true;
@@ -31,9 +31,10 @@ export component ScrollArea inherits Rectangle {
     preferred-height: root.content-height;
     clip: true;
 
-    // Moves the viewport the least amount that shows the band [y, y + h) (content coordinates, padding included).
-    // Select and Menu use it to scroll the active row into view.
-    public function ensure-visible(y: length, h: length) {
+    // Moves the viewport the least amount that shows the band [y, y + h) (content coordinates, padding included). Not
+    // called `ensure-visible`: that is a builtin of every element in Slint 1.19 (Select and Menu use the builtin on their
+    // active row, which scrolls the enclosing Flickable).
+    public function reveal(y: length, h: length) {
         if (y < -fl.content-y) {
             fl.content-y = min(0px, max(fl.height - root.vh, -y));
         } else if (y + h > -fl.content-y + fl.height) {

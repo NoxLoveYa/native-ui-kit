@@ -50,11 +50,17 @@ fn b2_keys() -> Check {
     ensure(ui.get_clicks() == 1, || format!("Enter down: clicks = {}", ui.get_clicks()))?;
     ui.window().dispatch_event(WindowEvent::KeyReleased { text: Key::Return.into() });
     ensure(ui.get_clicks() == 1, || "Enter up clicked again".into())?;
+    // a held Enter: the auto-repeats do not click again (they would confirm a Dialog that the first click opened)
+    ui.window().dispatch_event(WindowEvent::KeyPressed { text: Key::Return.into() });
+    ui.window().dispatch_event(WindowEvent::KeyPressRepeated { text: Key::Return.into() });
+    ui.window().dispatch_event(WindowEvent::KeyPressRepeated { text: Key::Return.into() });
+    ui.window().dispatch_event(WindowEvent::KeyReleased { text: Key::Return.into() });
+    ensure(ui.get_clicks() == 2, || format!("a held Enter: clicks = {}, expected 2 (one per press, none per repeat)", ui.get_clicks()))?;
 
     ui.window().dispatch_event(WindowEvent::KeyPressed { text: " ".into() });
-    ensure(ui.get_clicks() == 1, || "Space down clicked".into())?;
+    ensure(ui.get_clicks() == 2, || "Space down clicked".into())?;
     ui.window().dispatch_event(WindowEvent::KeyReleased { text: " ".into() });
-    ensure(ui.get_clicks() == 2, || format!("Space up: clicks = {}", ui.get_clicks()))?;
+    ensure(ui.get_clicks() == 3, || format!("Space up: clicks = {}", ui.get_clicks()))?;
 
     // a key press shows the ring
     ensure(ui.get_plain_visible(), || "keys did not show the ring".into())

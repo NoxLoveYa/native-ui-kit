@@ -16,7 +16,70 @@ pub fn checks() -> Vec<Entry> {
         ("SE6", "hover makes an option active; a click picks", se6_pointer),
         ("SE7", "roles, value, expanded; list items selected, index, count", se7_roles),
         ("SE8", "an empty list says so, and Escape and Tab still work", se8_empty),
+        ("SE9", "an auto-repeated Enter or Space does not pick in a list opened by the keyboard", se9_repeat),
+        ("SE10", "a disabled Select takes neither choose() nor a pick", se10_disabled),
     ]
+}
+
+fn repeat(ui: &SelectProbe, k: Key) {
+    ui.window().dispatch_event(slint::platform::WindowEvent::KeyPressRepeated { text: k.into() });
+    settle();
+}
+
+/// SE9 (audit AU11): the Enter that opened the list is still down when the list takes the focus, and its auto-repeats
+/// must not pick the active option (and so must not close the list); a fresh press does.
+fn se9_repeat() -> Check {
+    let ui = probe()?;
+    ui.invoke_focus_trigger();
+    settle();
+    press(&ui, Key::Return);
+    advance(50);
+    ensure(ui.get_open(), || "setup: Enter did not open the list".into())?;
+    repeat(&ui, Key::Return);
+    repeat(&ui, Key::Return);
+    ensure(ui.get_open() && ui.get_selected_count() == 0, || {
+        format!("a held Enter: open {} selected {} x", ui.get_open(), ui.get_selected_count())
+    })?;
+    repeat(&ui, Key::Space);
+    ensure(ui.get_open() && ui.get_selected_count() == 0, || "a held Space picked".into())?;
+    type_text(&ui, " ");
+    settle();
+    ensure(!ui.get_open() && ui.get_selected_count() == 1, || {
+        format!("a fresh Space did not pick: open {} selected {} x", ui.get_open(), ui.get_selected_count())
+    })
+}
+
+/// SE10 (audit review item 10): a Select disabled while its list is open, or asked from code, picks nothing.
+fn se10_disabled() -> Check {
+    let ui = probe()?;
+    ui.set_sel_enabled(false);
+    settle();
+    ui.invoke_choose_value("c".into());
+    settle();
+    advance(50);
+    ensure(ui.get_selected_count() == 0 && ui.get_value() == "", || {
+        format!("choose() on a disabled Select picked: {:?} ({} x)", ui.get_value(), ui.get_selected_count())
+    })?;
+    ui.set_sel_enabled(true);
+    settle();
+    open_by_key(&ui)?;
+    press(&ui, Key::DownArrow);
+    ui.set_sel_enabled(false);
+    settle();
+    press(&ui, Key::Return);
+    advance(50);
+    ensure(ui.get_selected_count() == 0 && ui.get_value() == "", || {
+        format!("Enter in a list of a Select disabled meanwhile picked: {:?} ({} x)", ui.get_value(), ui.get_selected_count())
+    })?;
+    // control: enabled again, choose() picks
+    ui.set_sel_enabled(true);
+    settle();
+    ui.invoke_choose_value("d".into());
+    settle();
+    advance(50);
+    ensure(ui.get_value() == "d" && ui.get_selected_count() == 1, || {
+        format!("choose() on an enabled Select: {:?} ({} x)", ui.get_value(), ui.get_selected_count())
+    })
 }
 
 fn probe() -> Result<SelectProbe, String> {

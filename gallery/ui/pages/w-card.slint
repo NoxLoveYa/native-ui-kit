@@ -79,7 +79,7 @@ export component CardPage inherits Rectangle {
         interval: 80ms;
         running: root.applied != root.want;
         triggered => {
-            scroll.ensure-visible(root.want == "skins" ? 100000px : 0px, 1px);
+            scroll.reveal(root.want == "skins" ? 100000px : 0px, 1px);
             root.applied = root.want;
         }
     }

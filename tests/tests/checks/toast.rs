@@ -20,6 +20,7 @@ pub fn checks() -> Vec<Entry> {
         ("TO7", "the message is a polite live region; Undo and Dismiss are buttons", to7_a11y),
         ("TO8", "Dismiss by a click hides it, and the next toast still times out", to8_dismiss),
         ("TO9", "a bare `Toast { }` compiles and sits at the bottom centre of the window", to9_bare),
+        ("TO10", "an Undo that goes away with the focus does not hold later toasts", to10_undo_focus_gone),
     ]
 }
 
@@ -149,7 +150,25 @@ fn to3_hold() -> Check {
     advance(4279);
     ensure(ui.get_open(), || "no full restart after the focus left".into())?;
     advance(1);
-    ensure(!ui.get_open(), || "did not close after the focus left".into())
+    ensure(!ui.get_open(), || "did not close after the focus left".into())?;
+
+    // focus on Undo (Anchor, Other, Undo): holds as well, and the release starts over in full
+    q.show_with_undo("hold me", || {}); // 4280 ms
+    settle();
+    advance(1000);
+    key(&ui, Key::Tab);
+    key(&ui, Key::Tab);
+    settle();
+    ensure(ui.get_held(), || "the focus on Undo did not hold the toast".into())?;
+    advance(120_000);
+    ensure(ui.get_open(), || "the toast closed while its Undo button had the focus".into())?;
+    ui.invoke_focus_anchor();
+    settle();
+    ensure(!ui.get_held(), || "still held after the focus left Undo".into())?;
+    advance(4279);
+    ensure(ui.get_open(), || "no full restart after the focus left Undo".into())?;
+    advance(1);
+    ensure(!ui.get_open(), || "did not close after the focus left Undo".into())
 }
 
 /// TO4: the latest toast wins and runs its own time.
@@ -212,7 +231,61 @@ fn to5_undo() -> Check {
     settle();
     chord(&ui, &[Key::Control], "z");
     settle();
-    ensure(ran.get() == 1, || "Ctrl+Z did not work once the text field let go".into())
+    ensure(ran.get() == 1, || "Ctrl+Z did not work once the text field let go".into())?;
+
+    // a real, focused, read-only TextField owns Ctrl+Z as well (the flag is its focus, not its editability)
+    let (ran, undo) = counter();
+    q.show_with_undo("Removed Denoise", undo);
+    settle();
+    ui.invoke_focus_notes();
+    settle();
+    ensure(ui.get_notes_focus() && ui.global::<KitFocus>().get_text_editing(), || {
+        format!("setup: the read-only field has the focus {}, text-editing {}", ui.get_notes_focus(), ui.global::<KitFocus>().get_text_editing())
+    })?;
+    chord(&ui, &[Key::Control], "z");
+    settle();
+    ensure(ran.get() == 0, || "Ctrl+Z ran the undo while a read-only text field had the focus".into())?;
+    ui.invoke_focus_anchor();
+    settle();
+    chord(&ui, &[Key::Control], "z");
+    settle();
+    ensure(ran.get() == 1, || "Ctrl+Z did not work once the focus left the read-only field".into())
+}
+
+/// TO10 (audit AU3): Undo has the focus and goes away (a plain toast replaces its toast); the next undoable toast must
+/// still time out, not be held by the focus the destroyed button never reported losing.
+fn to10_undo_focus_gone() -> Check {
+    let (ui, q) = probe()?;
+    q.show_with_undo("Removed Denoise", || {});
+    settle();
+    key(&ui, Key::Tab); // Other
+    key(&ui, Key::Tab); // Undo
+    settle();
+    ensure(ui.get_held(), || "setup: the focus on Undo did not hold the toast".into())?;
+    q.show("Saved"); // Undo goes away while it has the focus
+    settle();
+    advance(20);
+    ensure(!ui.get_held(), || "a toast without an Undo is held by the Undo that went away".into())?;
+    advance(ToastQueue::duration_for("Saved").as_millis() as u64);
+    ensure(!ui.get_open(), || "the plain toast did not time out".into())?;
+    q.show_with_undo("Removed Gate", || {});
+    settle();
+    advance(20);
+    ensure(!ui.get_held(), || "the next undoable toast is held by a stale undo-focus".into())?;
+    advance(ToastQueue::duration_for("Removed Gate").as_millis() as u64);
+    ensure(!ui.get_open(), || "the next undoable toast never timed out".into())?;
+    // and the same after Undo was clicked
+    q.show_with_undo("Removed Gate", || {});
+    settle();
+    find(&ui, "Undo").ok_or("no Undo")?.mock_single_click(PointerEventButton::Left);
+    settle();
+    advance(20);
+    q.show_with_undo("Removed EQ", || {});
+    settle();
+    advance(20);
+    ensure(!ui.get_held(), || "the toast after an Undo click is held".into())?;
+    advance(ToastQueue::duration_for("Removed EQ").as_millis() as u64);
+    ensure(!ui.get_open(), || "the toast after an Undo click never timed out".into())
 }
 
 /// TO6: an undo is for the next Ctrl+Z, not for the toast on screen: it survives the toast, and the next `show` ends it.
