@@ -1,5 +1,380 @@
-// STUB (WP4): this file is replaced by the real widget. The exported names are final (phase-3-widgets.md section 4.1);
-// the body is empty so that check P0 compiles the whole kit.
+// Card, collapsible (phase-3-widgets.md section 5.10): a lite glass surface with a header and a body.
+//
+// The header is one button (the chevron, the icon, the title, a badge and, while the card is folded, a summary);
+// then, outside the button, an optional switch and a row of icon actions. Enter, Space and a click on the header
+// fold and unfold the body. The body is `@children`: a folded body is invisible and 0 high, so it is out of the Tab
+// order and the accessibility tree. Slint cannot put `@children` under an `if`, so an app puts heavy body content
+// behind its own `if card.expanded:` (DESIGN section 3b).
+//
+//   Card {
+//       title: @tr("Denoise");  has-switch: true;  switch-on <=> filter.enabled;  switch-label: @tr("Denoise enabled");
+//       actions: [{ id: "up", label: @tr("Move up"), icon: Icons.up }, { id: "remove", label: @tr("Remove"), icon: Icons.close }];
+//       action(id) => { … }
+//       VerticalLayout { … the parameters … }
+//   }
+//
+// The header switch is the card's own part (`CardSwitch`, the look of section 5.3): a kit family does not import
+// another family, and Switch is built in parallel by another package. WP6 may swap it for the real Switch.
+import { Theme } from "tokens.slint";
+import { GlassSurface, Material } from "glass.slint";
+import { FocusRing, Focusable } from "focus.slint";
+import { Icon, Icons } from "icon.slint";
+import { Button, ButtonKind, ButtonSize } from "button.slint";
+
 export struct CardAction { id: string, label: string, icon: image, disabled: bool }
-export component Card inherits Rectangle { }
-export component CardHeaderSkin inherits Rectangle { }
+
+// The chevron: points down when open, right when folded, and turns over `motion.fast`.
+component Chevron inherits Icon {
+    in property <bool> expanded;
+    in property <bool> faded;
+
+    source: Icons.chevron;
+    tint: Theme.t.dim;
+    opacity: root.faded ? 0.35 : 1;
+    transform-rotation: root.expanded ? 0deg : -90deg;
+    animate transform-rotation { duration: Theme.t.motion.fast; }
+}
+
+// The header button, drawn from plain flags (the gallery's state matrix uses it). It is only the part that folds the
+// card: the switch and the actions are not in it.
+export component CardHeaderSkin inherits Rectangle {
+    in property <string> title;
+    in property <image> icon;
+    in property <string> badge;
+    // Shown as given; the card passes it only while it is folded.
+    in property <string> summary;
+    in property <bool> summary-warn;
+    in property <bool> expanded: true;
+    // Not collapsible: no chevron, no hover.
+    in property <bool> collapsible: true;
+    // The chevron before the icon (Better-Mic) instead of at the right end (Scuf-Switch).
+    in property <bool> chevron-start: false;
+    in property <bool> hovered;
+    in property <bool> focus-visible;
+    // False for a locked card: the header does not react.
+    in property <bool> enabled: true;
+
+    private property <bool> live: root.collapsible && root.enabled;
+
+    min-height: Theme.t.size.control;
+    preferred-width: row.preferred-width;
+    border-radius: Theme.t.radius.inner;
+    background: root.hovered && root.live ? Theme.t.fill-hover : transparent;
+    animate background { duration: Theme.t.motion.fast; }
+
+    row := HorizontalLayout {
+        padding-left: Theme.t.space.s;
+        padding-right: Theme.t.space.s;
+        spacing: Theme.t.space.s;
+        alignment: stretch;
+
+        if root.chevron-start && root.collapsible: Rectangle {
+            width: Theme.t.size.icon;
+            Chevron {
+                y: (parent.height - self.height) / 2;
+                expanded: root.expanded;
+                faded: !root.enabled;
+            }
+        }
+        if root.icon.width > 0: Rectangle {
+            width: Theme.t.size.icon;
+            Icon {
+                y: (parent.height - self.height) / 2;
+                source: root.icon;
+                tint: root.hovered && root.live ? Theme.t.accent : Theme.t.dim;
+            }
+        }
+        Text {
+            // The title keeps (up to) 96 px when the header is tight: the summary and the empty space give way first.
+            min-width: min(self.preferred-width, 96px);
+            text: root.title;
+            color: root.hovered && root.live ? Theme.t.accent : Theme.t.text;
+            font-size: Theme.t.font.body;
+            font-weight: Theme.t.font.weight-semibold;
+            vertical-alignment: center;
+            overflow: elide;
+            accessible-role: none;
+            animate color { duration: Theme.t.motion.fast; }
+        }
+        if root.badge != "": Rectangle {
+            width: tag.preferred-width + 2 * Theme.t.space.s;
+            height: tag.preferred-height + 2 * Theme.t.space.xxs;
+            y: (parent.height - self.height) / 2;
+            border-radius: self.height / 2;
+            background: Theme.t.track;
+            tag := Text {
+                x: Theme.t.space.s;
+                y: Theme.t.space.xxs;
+                text: root.badge.to-uppercase();
+                color: Theme.t.dim;
+                font-size: Theme.t.font.caption;
+                font-weight: Theme.t.font.weight-semibold;
+                letter-spacing: Theme.t.font.label-tracking;
+                accessible-role: none;
+            }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+            min-width: 0px;
+        }
+        if root.summary != "": Text {
+            // Scuf-Switch caps it at 55 % of the header; a width that reads the header's own width is a binding
+            // loop in Slint, so the cap is a length.
+            max-width: 240px;
+            min-width: 0px;
+            text: root.summary;
+            color: root.summary-warn ? Theme.t.warn : Theme.t.faint;
+            font-size: Theme.t.font.small;
+            vertical-alignment: center;
+            horizontal-alignment: right;
+            overflow: elide;
+            accessible-role: none;
+        }
+        if !root.chevron-start && root.collapsible: Rectangle {
+            width: Theme.t.size.icon;
+            Chevron {
+                y: (parent.height - self.height) / 2;
+                expanded: root.expanded;
+                faded: !root.enabled;
+            }
+        }
+    }
+
+    FocusRing {
+        show: root.focus-visible && root.live;
+        shape-radius: Theme.t.radius.inner;
+    }
+}
+
+// A 32 by 18 capsule switch (section 5.3's look), for the card's header. Role switch, Space and Enter flip it.
+component CardSwitch inherits Rectangle {
+    in property <bool> checked;
+    in property <string> label;
+    in property <bool> enabled: true;
+    in property <string> focus-id;
+    callback toggled(bool);
+
+    forward-focus: fs;
+    // A 6 px invisible hit margin above and below the 18 px track.
+    width: 32px;
+    height: 30px;
+    opacity: root.enabled ? 1 : 0.45;
+
+    function flip() {
+        if (root.enabled) {
+            root.toggled(!root.checked);
+        }
+    }
+
+    track := Rectangle {
+        y: 6px;
+        height: 18px;
+        border-radius: self.height / 2;
+        background: root.checked ? Theme.t.accent-soft : Theme.t.track;
+        border-width: root.checked || (touch.has-hover && root.enabled) ? 1px : 0px;
+        border-color: Theme.t.accent;
+        animate background { duration: Theme.t.motion.fast; }
+
+        Rectangle {
+            x: 3px + (root.checked ? 14px : 0px);
+            y: 3px;
+            width: 12px;
+            height: 12px;
+            border-radius: 6px;
+            background: root.checked ? Theme.t.accent : Theme.t.dim;
+            animate x { duration: Theme.t.motion.fast; }
+            animate background { duration: Theme.t.motion.fast; }
+        }
+        FocusRing {
+            show: fs.focus-visible && root.enabled;
+            shape-radius: parent.height / 2;
+        }
+    }
+
+    fs := Focusable {
+        enabled: root.enabled;
+        focus-id: root.focus-id;
+        accessible-role: switch;
+        accessible-label: root.label;
+        accessible-enabled: root.enabled;
+        accessible-checkable: true;
+        accessible-checked: root.checked;
+        accessible-action-default => {
+            root.flip();
+        }
+        key-pressed(event) => {
+            if (!event.repeat && (event.text == Key.Return || event.text == " ")) {
+                root.flip();
+                return accept;
+            }
+            reject
+        }
+    }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        pointer-event(event) => {
+            if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
+                fs.focus-by-pointer();
+            }
+        }
+        clicked => {
+            root.flip();
+        }
+    }
+}
+
+export component Card inherits Rectangle {
+    in property <string> title;
+    in property <image> icon;
+    // A small tag after the title ("Bypassed", "Advanced").
+    in property <string> badge;
+    // Shown at the right of the header while the card is folded (Scuf-Switch); said as "warning: ..." when warn.
+    in property <string> summary;
+    in property <bool> summary-warn;
+    in-out property <bool> expanded: true;
+    in property <bool> collapsible: true;
+    // A locked card stays as it is and ignores the header (Scuf-Switch: a search keeps its groups open).
+    in property <bool> locked;
+    // The accent rim of the card that is on (liquid-glass section 2).
+    in property <bool> active;
+    in property <bool> has-switch;
+    in-out property <bool> switch-on;
+    // The switch's accessible name: "<title> enabled".
+    in property <string> switch-label;
+    // Trailing icon buttons after the switch (Move up, Move down, Remove).
+    in property <[CardAction]> actions;
+    in property <bool> chevron-start: false;
+    in property <string> focus-id;
+    // The header button has the focus.
+    out property <bool> has-focus: fs.has-focus;
+    // The focus came from the keyboard, not a click.
+    out property <bool> focus-visible: fs.focus-visible;
+    callback toggled(bool);
+    callback switched(bool);
+    callback action(string /* id */);
+
+    forward-focus: fs;
+    min-height: col.min-height;
+    preferred-height: col.preferred-height;
+    accessible-role: groupbox;
+    accessible-label: root.title;
+
+    // Fold or unfold from code (the "collapse all" command of an app); the same rules as a click.
+    public function toggle() {
+        if (root.collapsible && !root.locked) {
+            root.expanded = !root.expanded;
+            root.toggled(root.expanded);
+        }
+    }
+
+    GlassSurface {
+        material: Material.lite;
+        elevated: false;
+        radius: Theme.t.radius.surface;
+        selected: root.active;
+    }
+
+    col := VerticalLayout {
+        padding: Theme.t.space.s;
+        spacing: 0px;
+
+        HorizontalLayout {
+            spacing: Theme.t.space.xs;
+
+            Rectangle {
+                horizontal-stretch: 1;
+                min-width: 0px;
+                skin := CardHeaderSkin {
+                    title: root.title;
+                    icon: root.icon;
+                    badge: root.badge;
+                    summary: root.expanded ? "" : root.summary;
+                    summary-warn: root.summary-warn;
+                    expanded: root.expanded;
+                    collapsible: root.collapsible;
+                    chevron-start: root.chevron-start;
+                    hovered: touch.has-hover;
+                    focus-visible: fs.focus-visible;
+                    enabled: !root.locked;
+                }
+                // Under the TouchArea: a pointer press reaches the TouchArea first, which hands the focus over.
+                fs := Focusable {
+                    enabled: root.collapsible && !root.locked;
+                    focus-id: root.focus-id;
+                    accessible-role: button;
+                    accessible-label: root.title;
+                    accessible-description: root.summary == "" || root.expanded ? "" : (root.summary-warn ? @tr("warning: ") : "") + root.summary;
+                    accessible-enabled: !root.locked;
+                    accessible-expandable: root.collapsible;
+                    accessible-expanded: root.expanded;
+                    accessible-action-default => {
+                        root.toggle();
+                    }
+                    accessible-action-expand => {
+                        root.toggle();
+                    }
+                    key-pressed(event) => {
+                        if (!event.repeat && (event.text == Key.Return || event.text == " ")) {
+                            root.toggle();
+                            return accept;
+                        }
+                        reject
+                    }
+                }
+                touch := TouchArea {
+                    enabled: root.collapsible && !root.locked;
+                    mouse-cursor: pointer;
+                    pointer-event(event) => {
+                        if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
+                            fs.focus-by-pointer();
+                        }
+                    }
+                    clicked => {
+                        root.toggle();
+                    }
+                }
+            }
+            if root.has-switch: CardSwitch {
+                checked: root.switch-on;
+                label: root.switch-label != "" ? root.switch-label : root.title;
+                focus-id: root.focus-id == "" ? "" : root.focus-id + ":switch";
+                toggled(on) => {
+                    root.switch-on = on;
+                    root.switched(on);
+                }
+            }
+            for a[i] in root.actions: Rectangle {
+                width: btn.preferred-width;
+                btn := Button {
+                    y: (parent.height - self.height) / 2;
+                    icon: a.icon;
+                    label: a.label;
+                    size: ButtonSize.small;
+                    kind: ButtonKind.ghost;
+                    enabled: !a.disabled;
+                    clicked => {
+                        root.action(a.id);
+                    }
+                }
+            }
+        }
+
+        // A folded body is invisible and 0 high: out of the layout, the Tab order and the accessibility tree.
+        Rectangle {
+            visible: root.expanded;
+            min-height: root.expanded ? content.min-height : 0px;
+            preferred-height: content.preferred-height;
+            max-height: root.expanded ? 1000000px : 0px;
+
+            content := VerticalLayout {
+                padding-left: Theme.t.space.s;
+                padding-right: Theme.t.space.s;
+                padding-top: Theme.t.space.xs;
+                padding-bottom: Theme.t.space.s;
+                @children
+            }
+        }
+    }
+}

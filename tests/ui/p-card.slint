@@ -1,2 +1,78 @@
-// STUB (WP4): the probe window of the card checks. Replace with the real probe; keep the exported name.
-export component CardProbe inherits Window { }
+// Probe of the card checks (CA1 to CA5): a plain card with a body button, a locked card, a card with a switch and
+// actions, and a folded card, between two plain buttons (so Tab order can be read).
+import { Button } from "@nuk/button.slint";
+import { Card, CardAction } from "@nuk/card.slint";
+import { Icons } from "@nuk/icon.slint";
+
+export component CardProbe inherits Window {
+    preferred-width: 520px;
+    preferred-height: 560px;
+    in-out property <bool> plain-expanded: true;
+    in-out property <int> plain-toggles;
+    in-out property <bool> locked-expanded: true;
+    in-out property <int> locked-toggles;
+    in-out property <bool> full-on: true;
+    in-out property <int> full-switches;
+    in-out property <string> last-action;
+    in-out property <int> actions-count;
+    in-out property <bool> folded-expanded: false;
+    in-out property <int> body-clicks;
+    out property <bool> before-focus: before.has-focus;
+    out property <bool> after-focus: after.has-focus;
+    out property <bool> plain-focus: plain.has-focus;
+    out property <bool> plain-visible: plain.focus-visible;
+    out property <bool> folded-focus: folded.has-focus;
+    out property <bool> hidden-focus: hidden-body.has-focus;
+    out property <length> plain-height: plain.height;
+    out property <length> folded-height: folded.height;
+    public function focus-before() { before.focus(); }
+    public function focus-plain() { plain.focus(); }
+    public function toggle-plain() { plain.toggle(); }
+    public function focus-folded() { folded.focus(); }
+    forward-focus: before;
+
+    VerticalLayout {
+        padding: 8px;
+        spacing: 8px;
+        alignment: start;
+        before := Button { text: "Before"; }
+        plain := Card {
+            title: "Plain";
+            expanded <=> root.plain-expanded;
+            toggled(v) => { root.plain-toggles += 1; }
+            Button { text: "Body button"; clicked => { root.body-clicks += 1; } }
+        }
+        locked := Card {
+            title: "Locked";
+            locked: true;
+            expanded <=> root.locked-expanded;
+            toggled(v) => { root.locked-toggles += 1; }
+            Text { text: "locked body"; }
+        }
+        full := Card {
+            title: "Full";
+            icon: Icons.link;
+            badge: "Bypassed";
+            has-switch: true;
+            switch-on <=> root.full-on;
+            switch-label: "Full enabled";
+            summary: "A summary";
+            summary-warn: true;
+            actions: [
+                { id: "up", label: "Move up", icon: Icons.up },
+                { id: "down", label: "Move down", icon: Icons.down, disabled: true },
+                { id: "remove", label: "Remove", icon: Icons.close },
+            ];
+            switched(on) => { root.full-switches += 1; }
+            action(id) => { root.last-action = id; root.actions-count += 1; }
+            Text { text: "full body"; }
+        }
+        folded := Card {
+            title: "Folded";
+            summary: "Quiet summary";
+            expanded <=> root.folded-expanded;
+            hidden-body := Button { text: "Hidden button"; }
+        }
+        after := Button { text: "After"; }
+    }
+}

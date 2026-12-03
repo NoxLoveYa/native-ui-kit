@@ -23,8 +23,10 @@ export component FocusRing inherits Rectangle {
     visible: root.show;
 
     Rectangle {
-        x: -root.grow;
-        y: -root.grow;
+        // `0px - grow`, not `-grow`: with `inset: true` the constant folds to `-(-1px)`, which trips rustc's
+        // `double_negations` lint in the generated code.
+        x: 0px - root.grow;
+        y: 0px - root.grow;
         width: parent.width + 2 * root.grow;
         height: parent.height + 2 * root.grow;
         border-radius: root.inset ? max(root.shape-radius - 1px, 0px) : root.shape-radius + root.grow;

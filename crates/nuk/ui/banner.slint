@@ -1,4 +1,121 @@
-// STUB (WP4): this file is replaced by the real widget. The exported names are final (phase-3-widgets.md section 4.1);
-// the body is empty so that check P0 compiles the whole kit.
+// Banner (phase-3-widgets.md section 5.11): a page-level message with an optional action and a Dismiss button.
+//
+// Flat, not glass: semantic colour must read (liquid-glass section 2). A `surface` fill, a 1 px `line` border and a
+// 3 px edge on the left in the tone colour (`danger`, `warn`, and `accent` for info, success and busy).
+//
+// The banner itself is not a Tab stop; its action and Dismiss buttons are. The headline is a text node, a live
+// region: assertive for an error, polite for the rest (the references' role `alert` and `status`; Slint has neither
+// role). Content in `@children` goes under the text (Scuf-Switch's flash progress bar).
+//
+//   if Bridge.error != "": Banner {
+//       tone: BannerTone.error; title: Bridge.error; dismissible: true;
+//       dismissed => { Bridge.dismiss(); }
+//   }
+//
+// The live region speaks when the banner appears (it exists only while the app's `if` holds) or when its text
+// changes; whether Narrator speaks it is an owner check (notes WP4).
+import { Theme } from "tokens.slint";
+import { Button, ButtonKind } from "button.slint";
+import { Icons } from "icon.slint";
+
 export enum BannerTone { info, success, warn, error, busy }
-export component Banner inherits Rectangle { }
+
+export component Banner inherits Rectangle {
+    in property <BannerTone> tone: BannerTone.info;
+    in property <string> title;
+    in property <string> detail;
+    // Empty: no action button.
+    in property <string> action-text;
+    // The action is the primary button (accent) instead of a standard one.
+    in property <bool> action-primary: false;
+    in property <bool> dismissible: false;
+    callback action();
+    callback dismissed();
+
+    // The same as pressing the action button or Dismiss (nothing happens when the banner has none): for an app's own
+    // shortcut, and for the gallery's scripts.
+    public function trigger-action() {
+        if (root.action-text != "") {
+            root.action();
+        }
+    }
+    public function dismiss() {
+        if (root.dismissible) {
+            root.dismissed();
+        }
+    }
+
+    private property <color> edge:
+        root.tone == BannerTone.error ? Theme.t.danger :
+        root.tone == BannerTone.warn ? Theme.t.warn :
+        Theme.t.accent;
+
+    min-height: row.min-height;
+    preferred-height: row.preferred-height;
+    background: Theme.t.surface;
+    border-radius: Theme.t.radius.control;
+    border-width: 1px;
+    border-color: Theme.t.line;
+    clip: true;
+
+    Rectangle {
+        x: 0px;
+        width: 3px;
+        background: root.edge;
+    }
+
+    row := HorizontalLayout {
+        padding-left: Theme.t.space.m + 3px + Theme.t.space.xxs;
+        padding-right: Theme.t.space.m + Theme.t.space.xxs;
+        padding-top: Theme.t.space.s + 1px;
+        padding-bottom: Theme.t.space.s + 1px;
+        spacing: Theme.t.space.l;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: Theme.t.space.xxs;
+            Text {
+                text: root.title;
+                color: Theme.t.text;
+                font-size: Theme.t.font.body;
+                font-weight: root.tone == BannerTone.busy ? Theme.t.font.weight-medium : Theme.t.font.weight-semibold;
+                wrap: word-wrap;
+                accessible-role: text;
+                accessible-label: root.detail == "" ? root.title : root.title + ". " + root.detail;
+                accessible-live-region: root.tone == BannerTone.error ? AccessibleLiveness.assertive : AccessibleLiveness.polite;
+            }
+            if root.detail != "": Text {
+                text: root.detail;
+                color: Theme.t.dim;
+                font-size: Theme.t.font.small;
+                wrap: word-wrap;
+                accessible-role: none;
+            }
+            @children
+        }
+        if root.action-text != "": Rectangle {
+            width: action.preferred-width;
+            action := Button {
+                y: (parent.height - self.height) / 2;
+                text: root.action-text;
+                kind: root.action-primary ? ButtonKind.primary : ButtonKind.standard;
+                clicked => {
+                    root.action();
+                }
+            }
+        }
+        if root.dismissible: Rectangle {
+            width: dismiss.preferred-width;
+            dismiss := Button {
+                y: (parent.height - self.height) / 2;
+                icon: Icons.close;
+                label: @tr("Dismiss");
+                kind: ButtonKind.ghost;
+                clicked => {
+                    root.dismissed();
+                }
+            }
+        }
+    }
+}

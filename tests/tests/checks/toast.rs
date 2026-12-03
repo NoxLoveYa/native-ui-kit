@@ -1,8 +1,269 @@
-//! STUB (WP4): the checks of TO. Replace this file; keep `checks()`.
+//! TO1 to TO8: the toast (`ToastQueue` into the `KitToast` global of a probe window, the Toast widget, Ctrl+Z).
 
-use super::Entry;
+use super::{Check, Entry, advance, chord, ensure, find, key, settle};
+use i_slint_backend_testing as testing;
+use nuk::toast::{ToastQueue, ToastView};
+use nuk_tests::ui::{KitFocus, KitToast, ToastProbe};
+use slint::platform::{Key, PointerEventButton, WindowEvent};
+use slint::{ComponentHandle, LogicalPosition};
+use std::cell::Cell;
+use std::rc::Rc;
 
-/// Prints `SKIP` until WP4 builds the family.
 pub fn checks() -> Vec<Entry> {
-    vec![("TO", "TO: not built yet (WP4)", || Err("SKIP: WP4".into()))]
+    vec![
+        ("TO1", "duration_for is 4000 ms + 40 ms per character", to1_duration),
+        ("TO2", "show opens the toast; it closes at 4000 + 40 n ms to the millisecond", to2_timer),
+        ("TO3", "pointer or focus on the toast holds the timer; the release starts it over in full", to3_hold),
+        ("TO4", "a new show replaces the text, counts seq and restarts the timer", to4_replace),
+        ("TO5", "the Undo button and Ctrl+Z run the undo once; Ctrl+Z is not taken from a text field", to5_undo),
+        ("TO6", "the undo outlives the toast; the next show clears it", to6_undo_lifetime),
+        ("TO7", "the message is a polite live region; Undo and Dismiss are buttons", to7_a11y),
+        ("TO8", "Dismiss by a click hides it, and the next toast still times out", to8_dismiss),
+    ]
+}
+
+/// The probe window with a queue attached: what `toast_glue!` writes, spelled out (a trait impl for the generated
+/// type would be an orphan impl in a check crate).
+fn probe() -> Result<(ToastProbe, ToastQueue), String> {
+    let ui = ToastProbe::new().map_err(|e| e.to_string())?;
+    ui.show().map_err(|e| e.to_string())?;
+    let q = ToastQueue::new();
+    let (weak, for_actions) = (ui.as_weak(), ui.as_weak());
+    q.attach_with(
+        move |v: &ToastView| {
+            let Some(ui) = weak.upgrade() else { return false };
+            let t = ui.global::<KitToast>();
+            t.set_open(v.open);
+            t.set_text(v.text.as_str().into());
+            t.set_can_undo(v.can_undo);
+            t.set_seq(i32::try_from(v.seq).unwrap_or(i32::MAX));
+            true
+        },
+        move |a| {
+            let Some(ui) = for_actions.upgrade() else { return };
+            let t = ui.global::<KitToast>();
+            t.on_dismiss({
+                let a = a.clone();
+                move || a.dismiss()
+            });
+            t.on_undo({
+                let a = a.clone();
+                move || a.undo()
+            });
+            t.on_hold(move |on| a.hold(on));
+        },
+    );
+    ui.invoke_focus_anchor();
+    settle();
+    Ok((ui, q))
+}
+
+fn counter() -> (Rc<Cell<u32>>, impl FnOnce() + 'static) {
+    let n = Rc::new(Cell::new(0));
+    let n2 = n.clone();
+    (n, move || n2.set(n2.get() + 1))
+}
+
+/// The pointer at the middle of the toast.
+fn hover_toast(ui: &ToastProbe) {
+    let (x, y) = (ui.get_toast_x() + ui.get_toast_width() / 2.0, ui.get_toast_y() + ui.get_toast_height() / 2.0);
+    ui.window().dispatch_event(WindowEvent::PointerMoved { position: LogicalPosition::new(x, y) });
+    settle();
+}
+
+fn hover_away(ui: &ToastProbe) {
+    ui.window().dispatch_event(WindowEvent::PointerMoved { position: LogicalPosition::new(600.0, 20.0) });
+    settle();
+}
+
+/// TO1: the formula, in characters (not bytes).
+fn to1_duration() -> Check {
+    for (text, ms) in [("", 4000), ("abc", 4120), ("é€", 4080), (&"x".repeat(100), 8000)] {
+        let d = ToastQueue::duration_for(text).as_millis();
+        ensure(d == ms, || format!("{text:?}: {d} ms, expected {ms}"))?;
+    }
+    Ok(())
+}
+
+/// TO2: `show` reaches `KitToast`; the timer is 4000 + 40 n ms.
+fn to2_timer() -> Check {
+    let (ui, q) = probe()?;
+    ensure(!ui.get_open(), || "open before any toast".into())?;
+    q.show("Saved"); // 5 characters: 4200 ms
+    settle();
+    ensure(ui.get_open() && ui.get_text() == "Saved" && ui.get_seq() == 1, || {
+        format!("open {} text {:?} seq {}", ui.get_open(), ui.get_text(), ui.get_seq())
+    })?;
+    advance(4199);
+    ensure(ui.get_open(), || "closed 1 ms early".into())?;
+    advance(1);
+    ensure(!ui.get_open(), || "still open at 4200 ms".into())?;
+    ensure(!q.view().open, || "the queue disagrees".into())
+}
+
+/// TO3: the pointer over the toast, or the focus on a button of it, stops the timer; letting go starts it over.
+fn to3_hold() -> Check {
+    let (ui, q) = probe()?;
+    q.show("hold me"); // 7 characters: 4280 ms
+    settle();
+    advance(3000);
+    hover_toast(&ui);
+    ensure(ui.get_held(), || "the pointer over the toast did not hold it".into())?;
+    advance(120_000);
+    ensure(ui.get_open(), || "the toast closed while the pointer was on it".into())?;
+    hover_away(&ui);
+    ensure(!ui.get_held(), || "still held after the pointer left".into())?;
+    advance(4279);
+    ensure(ui.get_open(), || "the timer did not start over in full".into())?;
+    advance(1);
+    ensure(!ui.get_open(), || "did not close 4280 ms after the release".into())?;
+
+    // focus on Dismiss: Anchor, Other, then the toast's buttons in the window's order
+    q.show("hold me"); // no undo: the toast's only Tab stop is Dismiss
+    settle();
+    advance(1000);
+    key(&ui, Key::Tab);
+    key(&ui, Key::Tab);
+    settle();
+    ensure(ui.get_held(), || "the focus on Dismiss did not hold the toast".into())?;
+    advance(120_000);
+    ensure(ui.get_open(), || "the toast closed while its Dismiss button had the focus".into())?;
+    ui.invoke_focus_anchor();
+    settle();
+    ensure(!ui.get_held(), || "still held after the focus left".into())?;
+    advance(4279);
+    ensure(ui.get_open(), || "no full restart after the focus left".into())?;
+    advance(1);
+    ensure(!ui.get_open(), || "did not close after the focus left".into())
+}
+
+/// TO4: the latest toast wins and runs its own time.
+fn to4_replace() -> Check {
+    let (ui, q) = probe()?;
+    q.show("one");
+    settle();
+    advance(4000);
+    q.show("two"); // 3 characters: 4120 ms from now
+    settle();
+    ensure(ui.get_text() == "two" && ui.get_seq() == 2 && ui.get_open(), || {
+        format!("text {:?} seq {} open {}", ui.get_text(), ui.get_seq(), ui.get_open())
+    })?;
+    advance(4119);
+    ensure(ui.get_open(), || "the first toast's timer closed the second".into())?;
+    advance(1);
+    ensure(!ui.get_open(), || "the second toast did not close on its own time".into())?;
+    q.show("two");
+    settle();
+    ensure(ui.get_seq() == 3 && ui.get_open(), || "the same text must still count and reopen".into())
+}
+
+/// TO5: the Undo button, and Ctrl+Z from the focus anywhere in the window (not in a text field).
+fn to5_undo() -> Check {
+    let (ui, q) = probe()?;
+    let (ran, undo) = counter();
+    q.show_with_undo("Removed Denoise", undo);
+    settle();
+    ensure(ui.get_can_undo(), || "can-undo not set".into())?;
+    let button = find(&ui, "Undo").ok_or("no Undo button while an undo is offered")?;
+    ensure(button.accessible_description().as_deref() == Some("Undo (Ctrl+Z)"), || format!("description {:?}", button.accessible_description()))?;
+    button.mock_single_click(PointerEventButton::Left);
+    settle();
+    ensure(ran.get() == 1, || format!("the Undo button ran the undo {} times", ran.get()))?;
+    ensure(!ui.get_open() && !ui.get_can_undo(), || "the toast did not hide and clear the undo".into())?;
+
+    // Ctrl+Z with the focus on the anchor button: KitRoot's binding
+    let (ran, undo) = counter();
+    q.show_with_undo("Removed Denoise", undo);
+    settle();
+    ui.invoke_focus_anchor();
+    settle();
+    chord(&ui, &[Key::Control], "z");
+    settle();
+    ensure(ran.get() == 1, || format!("Ctrl+Z ran the undo {} times", ran.get()))?;
+    chord(&ui, &[Key::Control], "z");
+    settle();
+    ensure(ran.get() == 1, || "Ctrl+Z ran the undo a second time".into())?;
+
+    // not while a text field has the focus
+    let (ran, undo) = counter();
+    q.show_with_undo("Removed Denoise", undo);
+    settle();
+    ui.global::<KitFocus>().set_text_editing(true);
+    settle();
+    chord(&ui, &[Key::Control], "z");
+    settle();
+    ensure(ran.get() == 0, || "Ctrl+Z ran the undo while a text field was being edited".into())?;
+    ui.global::<KitFocus>().set_text_editing(false);
+    settle();
+    chord(&ui, &[Key::Control], "z");
+    settle();
+    ensure(ran.get() == 1, || "Ctrl+Z did not work once the text field let go".into())
+}
+
+/// TO6: an undo is for the next Ctrl+Z, not for the toast on screen: it survives the toast, and the next `show` ends it.
+fn to6_undo_lifetime() -> Check {
+    let (ui, q) = probe()?;
+    let (ran, undo) = counter();
+    q.show_with_undo("Removed Denoise", undo);
+    settle();
+    advance(ToastQueue::duration_for("Removed Denoise").as_millis() as u64);
+    ensure(!ui.get_open() && ui.get_can_undo(), || format!("after the timer: open {} can-undo {}", ui.get_open(), ui.get_can_undo()))?;
+    ensure(find(&ui, "Undo").is_none(), || "the Undo button stays on a hidden toast".into())?;
+    ui.invoke_focus_anchor();
+    chord(&ui, &[Key::Control], "z");
+    settle();
+    ensure(ran.get() == 1, || "Ctrl+Z after the toast went did not run the undo".into())?;
+
+    let (ran, undo) = counter();
+    q.show_with_undo("Removed Denoise", undo);
+    q.dismiss();
+    settle();
+    ensure(ui.get_can_undo() && !ui.get_open(), || "dismiss must keep the undo".into())?;
+    q.show("Saved");
+    settle();
+    ensure(!ui.get_can_undo(), || "the next show kept the undo".into())?;
+    chord(&ui, &[Key::Control], "z");
+    settle();
+    ensure(ran.get() == 0, || "an undo from before the next show still ran".into())?;
+    ensure(!q.undo(), || "the queue still had an undo".into())
+}
+
+/// TO7: roles and names: the message is a polite live text; Undo and Dismiss are buttons.
+fn to7_a11y() -> Check {
+    let (ui, q) = probe()?;
+    let (_, undo) = counter();
+    q.show_with_undo("Moved to step 2", undo);
+    settle();
+    let msg = find(&ui, "Moved to step 2").ok_or("no element carries the message")?;
+    ensure(msg.accessible_role() == Some(testing::AccessibleRole::Text), || format!("message role {:?}", msg.accessible_role()))?;
+    ensure(msg.accessible_live_region() == Some(testing::AccessibleLiveness::Polite), || {
+        format!("live region {:?}", msg.accessible_live_region())
+    })?;
+    let undo = find(&ui, "Undo").ok_or("no Undo")?;
+    let dismiss = find(&ui, "Dismiss").ok_or("no Dismiss")?;
+    ensure(undo.accessible_role() == Some(testing::AccessibleRole::Button), || "Undo is not a button".into())?;
+    ensure(dismiss.accessible_role() == Some(testing::AccessibleRole::Button), || "Dismiss is not a button".into())?;
+    ensure(undo.accessible_checkable() != Some(true), || "Undo says it is a toggle".into())?;
+    q.show("Saved");
+    settle();
+    ensure(find(&ui, "Undo").is_none(), || "Undo shows without an undo".into())?;
+    ensure(find(&ui, "Saved").is_some() && find(&ui, "Dismiss").is_some(), || "the next message is not in the tree".into())
+}
+
+/// TO8: Dismiss by a click hides the toast (the focus stays on the hidden button, which must not hold the next toast).
+fn to8_dismiss() -> Check {
+    let (ui, q) = probe()?;
+    q.show("First");
+    settle();
+    find(&ui, "Dismiss").ok_or("no Dismiss")?.mock_single_click(PointerEventButton::Left);
+    settle();
+    ensure(!ui.get_open() && !q.view().open, || "Dismiss did not hide the toast".into())?;
+    ensure(!ui.get_held(), || "a hidden toast is held".into())?;
+    q.show("Second"); // 6 characters: 4240 ms
+    settle();
+    ensure(!ui.get_held(), || "the new toast is held by the hidden button's focus".into())?;
+    advance(4239);
+    ensure(ui.get_open(), || "closed early".into())?;
+    advance(1);
+    ensure(!ui.get_open(), || "the toast after a Dismiss click never timed out".into())
 }

@@ -1,3 +1,154 @@
-// STUB (WP4): this file is replaced by the real widget. The exported names are final (phase-3-widgets.md section 4.1);
-// the body is empty so that check P0 compiles the whole kit.
-export component Toast inherits Rectangle { }
+// Toast (phase-3-widgets.md section 5.9): the message that says what just happened, with an optional Undo.
+//
+// The state is the `KitToast` global of root.slint; Rust's `nuk::toast::ToastQueue` writes it (through
+// `nuk::toast_glue!`), owns the timer and the undo, and takes the callbacks back. The widget only draws it and tells
+// Rust when the pointer or the focus is on it (`KitToast.hold`): the timer waits then, and starts over in full when
+// both are gone.
+//
+// An in-window element, not a popup: it must neither take the focus nor block clicks. The app places it where the
+// toast floats (Better-Mic: bottom centre above the footer; Scuf-Switch and Better-Cam: the footer's left) and puts
+// it LAST in the window's tree, so it draws on top and Undo and Dismiss come last in the Tab order. The toast does
+// not take the focus when it appears; Ctrl+Z (KitRoot) runs the Undo from anywhere except a text field.
+//
+//   Toast { x: (parent.width - self.width) / 2; y: parent.height - self.height - 48px; }
+//
+// The message is a text node and a polite live region (the references' `role=status`), so a screen reader says it
+// without the focus moving. Whether Narrator speaks it is an owner check (notes WP4).
+//
+// The Undo button is a ghost Button with `checked: true`: that is how `ButtonSkin` draws accent text on a ghost
+// button (Button has no accent kind); it is not a toggle (`accessible-checkable` stays false).
+import { Theme } from "tokens.slint";
+import { GlassSurface, Material } from "glass.slint";
+import { Button, ButtonKind } from "button.slint";
+import { Icons } from "icon.slint";
+import { KitToast } from "root.slint";
+
+export component Toast inherits Rectangle {
+    // The pointer is over the toast, or the focus is on one of its buttons.
+    out property <bool> held: KitToast.open && (touch.has-hover || (root.undo-focus && KitToast.can-undo) || root.dismiss-focus);
+
+    private property <bool> undo-focus;
+    private property <bool> dismiss-focus;
+    // False for one tick after a toast starts, so its fade and rise are animated from the start.
+    private property <bool> shown;
+    private property <bool> open: KitToast.open;
+    private property <int> seq: KitToast.seq;
+
+    visible: KitToast.open;
+    // The most the toast grows to is the builtin `max-width` (Better-Mic's 560, set it on the instance to change it;
+    // a component cannot declare a property of that name); longer text wraps to 3 lines, then ends in an ellipsis.
+    max-width: 560px;
+    width: min(root.max-width, row.preferred-width);
+    height: row.preferred-height;
+
+    changed held => {
+        KitToast.hold(root.held);
+    }
+    // A new toast forgot the hold in Rust; the pointer may still be there.
+    changed seq => {
+        root.restart();
+        if (root.held) {
+            KitToast.hold(true);
+        }
+    }
+    changed open => {
+        root.restart();
+    }
+    init => {
+        root.restart();
+    }
+
+    function restart() {
+        root.shown = false;
+        if (KitToast.open) {
+            kick.running = true;
+        }
+    }
+
+    // Starts the fade one tick after the toast appears; stops itself.
+    kick := Timer {
+        interval: 16ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.shown = true;
+        }
+    }
+
+    // The animation is on this wrapper, not on the root: the app places the root (x, y), and a Toast out of the
+    // app's hands must not fight the placement. In: opacity 0 to 1 and 8 px up over `motion.normal`; out: instant.
+    Rectangle {
+        y: root.shown ? 0px : 8px;
+        opacity: root.shown ? 1 : 0;
+        animate y {
+            duration: root.shown ? Theme.t.motion.normal : 0ms;
+            easing: ease-out;
+        }
+        animate opacity {
+            duration: root.shown ? Theme.t.motion.normal : 0ms;
+            easing: ease-out;
+        }
+
+        GlassSurface {
+            material: Material.regular;
+            elevated: true;
+            radius: Theme.t.radius.surface;
+        }
+
+        // Around the content, so the hover covers the buttons too (a TouchArea only tracks the hover of what is
+        // under it or inside it).
+        touch := TouchArea {
+            row := HorizontalLayout {
+                padding: Theme.t.space.s;
+                padding-left: Theme.t.space.l;
+                spacing: Theme.t.space.m;
+
+                Text {
+                    horizontal-stretch: 1;
+                    text: KitToast.text;
+                    color: Theme.t.text-on-glass;
+                    font-size: Theme.t.font.body;
+                    vertical-alignment: center;
+                    wrap: word-wrap;
+                    overflow: elide;
+                    max-lines: 3;
+                    accessible-role: text;
+                    accessible-label: KitToast.text;
+                    accessible-live-region: AccessibleLiveness.polite;
+                }
+                if KitToast.can-undo: Rectangle {
+                    width: undo.preferred-width;
+                    undo := Button {
+                        y: (parent.height - self.height) / 2;
+                        text: @tr("Undo");
+                        icon: Icons.undo;
+                        kind: ButtonKind.ghost;
+                        checked: true;
+                        tooltip: @tr("Undo (Ctrl+Z)");
+                        clicked => {
+                            KitToast.undo();
+                        }
+                        changed has-focus => {
+                            root.undo-focus = self.has-focus;
+                        }
+                    }
+                }
+                Rectangle {
+                    width: dismiss.preferred-width;
+                    dismiss := Button {
+                        y: (parent.height - self.height) / 2;
+                        icon: Icons.close;
+                        label: @tr("Dismiss");
+                        kind: ButtonKind.ghost;
+                        clicked => {
+                            KitToast.dismiss();
+                        }
+                        changed has-focus => {
+                            root.dismiss-focus = self.has-focus;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

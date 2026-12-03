@@ -1,14 +1,111 @@
-//! STUB (WP4): the demo of the Toast page (`Gallery.demo` states, `demo-cmd` commands, `demo-event` lines).
-//! Replace this file; keep the two functions.
+//! The Toast page: the gallery's one `ToastQueue`, attached to every window (the compare window shows the same toast).
+//! The page asks for a toast by demo state (`demo toast toast-undo`) or by its buttons; `demo-cmd toast ...` drives the
+//! queue directly. Events: `shown:<what>`, `undone:<text>`.
 
 use crate::app::App;
-use serde_json::Value;
+use crate::ui::{DemoToast, Gallery, GalleryWindow, KitToast};
+use nuk::toast::ToastQueue;
+use serde_json::{Value, json};
+use slint::ComponentHandle;
 use std::rc::Rc;
 
-/// Wire the page's callbacks into the window of `ui`. Called once per window.
-pub(crate) fn wire(_app: &Rc<App>, _ui: &crate::ui::GalleryWindow) {}
+thread_local! {
+    /// The gallery's toast queue (UI thread only).
+    static QUEUE: ToastQueue = ToastQueue::new();
+}
 
-/// `demo-cmd toast <args>`.
-pub(crate) fn command(_app: &Rc<App>, _args: &[&str]) -> Result<Value, String> {
-    Err("not implemented".into())
+/// What the `toast-long` state says: long enough for the 3-line clamp at 520 px.
+const LONG: &str = "The firmware update was written to the controller, the controller restarted, and it came back on a different \
+    COM port than before, so the bridge could not find it again until you unplug it and plug it back in, which also resets the pairing.";
+
+/// Attach every window to the queue; the main window's page also asks Rust for toasts (the compare window shows the
+/// same page, and would ask twice).
+pub(crate) fn wire(app: &Rc<App>, ui: &GalleryWindow) {
+    QUEUE.with(|q| q.attach(ui));
+    if ui.global::<Gallery>().get_fixed_theme() {
+        return;
+    }
+    let app = Rc::downgrade(app);
+    ui.global::<DemoToast>().on_request(move |state| {
+        if let Some(app) = app.upgrade() {
+            apply(&app, &state);
+        }
+    });
+}
+
+/// Show what a demo state or a button of the page asks for.
+fn apply(app: &Rc<App>, state: &str) {
+    match state {
+        "toast" => show(app, "Preset saved", false, "toast"),
+        "toast-undo" => show(app, "Removed Denoise from the chain", true, "toast-undo"),
+        "toast-long" => show(app, LONG, false, "toast-long"),
+        "dismiss" | "default" => QUEUE.with(|q| {
+            q.dismiss();
+            q.clear_undo();
+        }),
+        _ => {}
+    }
+}
+
+fn show(app: &Rc<App>, text: &str, undo: bool, what: &str) {
+    QUEUE.with(|q| {
+        if undo {
+            let app = Rc::downgrade(app);
+            let text = text.to_string();
+            q.show_with_undo(text.clone(), move || {
+                if let Some(app) = app.upgrade() {
+                    app.demo_event("toast", "undone", &text);
+                }
+            });
+        } else {
+            q.show(text);
+        }
+    });
+    app.demo_event("toast", "shown", what);
+}
+
+/// `demo-cmd toast show <text>`, `show-undo <text>`, `dismiss`, `undo`, `hold <on|off>`, `view`.
+pub(crate) fn command(app: &Rc<App>, args: &[&str]) -> Result<Value, String> {
+    match args {
+        ["show", text @ ..] if !text.is_empty() => {
+            QUEUE.with(|q| q.show(text.join(" ")));
+            app.demo_event("toast", "shown", &text.join(" "));
+            Ok(view())
+        }
+        ["show-undo", text @ ..] if !text.is_empty() => {
+            let text = text.join(" ");
+            let weak = Rc::downgrade(app);
+            let said = text.clone();
+            QUEUE.with(|q| {
+                q.show_with_undo(text.clone(), move || {
+                    if let Some(app) = weak.upgrade() {
+                        app.demo_event("toast", "undone", &said);
+                    }
+                });
+            });
+            app.demo_event("toast", "shown", &text);
+            Ok(view())
+        }
+        ["dismiss"] => {
+            QUEUE.with(ToastQueue::dismiss);
+            Ok(view())
+        }
+        ["undo"] => {
+            let ran = QUEUE.with(ToastQueue::undo);
+            Ok(json!({ "ran": ran, "toast": view() }))
+        }
+        // What the pointer or the focus on the toast does, through the window's own callback.
+        ["hold", on @ ("on" | "off")] => {
+            let ui = app.main_window().ok_or("no main window")?;
+            ui.global::<KitToast>().invoke_hold(*on == "on");
+            Ok(view())
+        }
+        ["view"] => Ok(view()),
+        _ => Err("toast: demo-cmd toast show <text> | show-undo <text> | dismiss | undo | hold <on|off> | view".into()),
+    }
+}
+
+fn view() -> Value {
+    let v = QUEUE.with(ToastQueue::view);
+    json!({ "open": v.open, "text": v.text, "can_undo": v.can_undo, "seq": v.seq })
 }

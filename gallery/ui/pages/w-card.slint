@@ -1,17 +1,267 @@
-// STUB (WP4): the Card page. Replace with the state matrix and the live demo (phase-3-widgets.md section 8.3); keep the
-// exported names: CardPage and DemoCard.
-import { PageHeader } from "../parts/page-header.slint";
+// Card: the header states (drawn with CardHeaderSkin, so a quiet window that cannot hover or focus still shows them),
+// then live cards: expanded, folded with a summary, a warning summary, active (accent rim), locked, with a switch
+// and actions. Demo states: default (live cards on top), skins (scrolled to the header states).
+// `demo-cmd card toggle <denoise|gate|output|warn|active|locked>`, `demo-cmd card collapse-all`, `expand-all`.
 import { Theme } from "@nuk/tokens.slint";
+import { Card, CardAction, CardHeaderSkin } from "@nuk/card.slint";
+import { Button, ButtonKind } from "@nuk/button.slint";
+import { Icons } from "@nuk/icon.slint";
+import { ScrollArea } from "@nuk/scroll.slint";
+import { PageHeader } from "../parts/page-header.slint";
+import { Gallery } from "../state.slint";
 
-export global DemoCard { }
+export global DemoCard {
+    // `demo-cmd card ...`: Rust writes the command and bumps the counter, the page runs it.
+    in-out property <string> cmd;
+    in-out property <int> seq;
+}
+
+component Label inherits Text {
+    color: Theme.t.dim;
+    font-size: Theme.t.font.small;
+}
+
+// One header state with its name.
+component Cell inherits Rectangle {
+    in property <string> name;
+
+    min-height: col.min-height;
+    preferred-height: col.preferred-height;
+
+    col := VerticalLayout {
+        spacing: Theme.t.space.xxs;
+        Label { text: root.name; }
+        Rectangle {
+            height: Theme.t.size.control;
+            @children
+        }
+    }
+}
+
+// What a card's body holds in the demo: two lines of text and a button (so Tab has somewhere to go).
+component Body inherits VerticalLayout {
+    in property <string> id;
+
+    spacing: Theme.t.space.s;
+    Text {
+        text: "The body is the card's @children. A folded card hides it and takes it out of the Tab order.";
+        color: Theme.t.dim;
+        font-size: Theme.t.font.small;
+        wrap: word-wrap;
+    }
+    HorizontalLayout {
+        alignment: start;
+        Button {
+            text: "Reset";
+            clicked => {
+                Gallery.demo-event("card", "clicked", root.id + ":reset");
+            }
+        }
+    }
+}
 
 export component CardPage inherits Rectangle {
-    VerticalLayout {
-        alignment: start;
-        padding: Theme.t.space.xl;
+    private property <bool> denoise-open: true;
+    private property <bool> denoise-on: true;
+    private property <bool> gate-open: false;
+    private property <bool> gate-on: false;
+    private property <bool> output-open: false;
+    private property <bool> warn-open: false;
+    private property <bool> active-open: true;
+    private property <bool> locked-open: true;
+    private property <int> seq: DemoCard.seq;
+    private property <string> want: Gallery.demo;
+    private property <string> applied;
+
+    // The state `skins` scrolls to the header states; once the page has its size (a page made by `demo card skins`
+    // sees the state at init, where no `changed` fires and the layout is not there yet).
+    Timer {
+        interval: 80ms;
+        running: root.applied != root.want;
+        triggered => {
+            scroll.ensure-visible(root.want == "skins" ? 100000px : 0px, 1px);
+            root.applied = root.want;
+        }
+    }
+
+    function collapse(on: bool) {
+        root.denoise-open = !on;
+        root.gate-open = !on;
+        root.output-open = !on;
+        root.warn-open = !on;
+        root.active-open = !on;
+    }
+
+    changed seq => {
+        if (DemoCard.cmd == "toggle denoise") {
+            denoise.toggle();
+        } else if (DemoCard.cmd == "toggle gate") {
+            gate.toggle();
+        } else if (DemoCard.cmd == "toggle output") {
+            output.toggle();
+        } else if (DemoCard.cmd == "toggle warn") {
+            warn.toggle();
+        } else if (DemoCard.cmd == "toggle active") {
+            active.toggle();
+        } else if (DemoCard.cmd == "toggle locked") {
+            locked.toggle();
+        } else if (DemoCard.cmd == "collapse-all") {
+            root.collapse(true);
+            Gallery.demo-event("card", "collapse-all", "");
+        } else if (DemoCard.cmd == "expand-all") {
+            root.collapse(false);
+            Gallery.demo-event("card", "expand-all", "");
+        }
+    }
+
+    scroll := ScrollArea {
+        content-padding: Theme.t.space.xl;
+        content-spacing: Theme.t.space.m;
+
         PageHeader {
             title: "Card";
-            subtitle: "In progress (WP4).";
+            subtitle: "Lite glass with a header button (Enter, Space, click), a summary while folded, an optional switch and icon actions; the card that is on has an accent rim.";
+        }
+
+        HorizontalLayout {
+            spacing: Theme.t.space.m;
+            alignment: start;
+            Button {
+                text: "Collapse all";
+                clicked => {
+                    root.collapse(true);
+                    Gallery.demo-event("card", "collapse-all", "");
+                }
+            }
+            Button {
+                text: "Expand all";
+                clicked => {
+                    root.collapse(false);
+                    Gallery.demo-event("card", "expand-all", "");
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: Theme.t.space.m;
+
+            VerticalLayout {
+                spacing: Theme.t.space.m;
+                alignment: start;
+                denoise := Card {
+                    title: "Denoise";
+                    icon: Icons.sliders;
+                    chevron-start: true;
+                    expanded <=> root.denoise-open;
+                    has-switch: true;
+                    switch-on <=> root.denoise-on;
+                    switch-label: "Denoise enabled";
+                    active: root.denoise-on;
+                    actions: [
+                        { id: "up", label: "Move up", icon: Icons.up, disabled: true },
+                        { id: "down", label: "Move down", icon: Icons.down },
+                        { id: "remove", label: "Remove", icon: Icons.close },
+                    ];
+                    toggled(v) => {
+                        Gallery.demo-event("card", "toggled", "denoise:" + (v ? "open" : "folded"));
+                    }
+                    switched(v) => {
+                        Gallery.demo-event("card", "switched", "denoise:" + (v ? "on" : "off"));
+                    }
+                    action(id) => {
+                        Gallery.demo-event("card", "action", "denoise:" + id);
+                    }
+                    Body { id: "denoise"; }
+                }
+                gate := Card {
+                    title: "Gate";
+                    chevron-start: true;
+                    badge: root.gate-on ? "" : "Bypassed";
+                    expanded <=> root.gate-open;
+                    has-switch: true;
+                    switch-on <=> root.gate-on;
+                    switch-label: "Gate enabled";
+                    actions: [
+                        { id: "up", label: "Move up", icon: Icons.up },
+                        { id: "down", label: "Move down", icon: Icons.down },
+                        { id: "remove", label: "Remove", icon: Icons.close },
+                    ];
+                    toggled(v) => {
+                        Gallery.demo-event("card", "toggled", "gate:" + (v ? "open" : "folded"));
+                    }
+                    switched(v) => {
+                        Gallery.demo-event("card", "switched", "gate:" + (v ? "on" : "off"));
+                    }
+                    Body { id: "gate"; }
+                }
+                output := Card {
+                    title: "Output";
+                    icon: Icons.monitor;
+                    summary: "Auto, 48 kHz";
+                    expanded <=> root.output-open;
+                    toggled(v) => {
+                        Gallery.demo-event("card", "toggled", "output:" + (v ? "open" : "folded"));
+                    }
+                    Body { id: "output"; }
+                }
+            }
+
+            VerticalLayout {
+                spacing: Theme.t.space.m;
+                alignment: start;
+                warn := Card {
+                    title: "Camera";
+                    icon: Icons.camera;
+                    summary: "Not found";
+                    summary-warn: true;
+                    expanded <=> root.warn-open;
+                    toggled(v) => {
+                        Gallery.demo-event("card", "toggled", "warn:" + (v ? "open" : "folded"));
+                    }
+                    Body { id: "warn"; }
+                }
+                active := Card {
+                    title: "Active card";
+                    badge: "Advanced";
+                    active: true;
+                    expanded <=> root.active-open;
+                    toggled(v) => {
+                        Gallery.demo-event("card", "toggled", "active:" + (v ? "open" : "folded"));
+                    }
+                    Body { id: "active"; }
+                }
+                locked := Card {
+                    title: "Locked open";
+                    summary: "A search keeps it open";
+                    expanded <=> root.locked-open;
+                    locked: true;
+                    toggled(v) => {
+                        Gallery.demo-event("card", "toggled", "locked:" + (v ? "open" : "folded"));
+                    }
+                    Body { id: "locked"; }
+                }
+            }
+        }
+
+        Label { text: "Header states (CardHeaderSkin)"; }
+        HorizontalLayout {
+            spacing: Theme.t.space.m;
+            VerticalLayout {
+                spacing: Theme.t.space.s;
+                alignment: start;
+                Cell { name: "rest"; CardHeaderSkin { title: "Denoise"; icon: Icons.sliders; } }
+                Cell { name: "hover"; CardHeaderSkin { title: "Denoise"; icon: Icons.sliders; hovered: true; } }
+                Cell { name: "keyboard focus"; CardHeaderSkin { title: "Denoise"; icon: Icons.sliders; focus-visible: true; } }
+                Cell { name: "locked"; CardHeaderSkin { title: "Denoise"; icon: Icons.sliders; enabled: false; } }
+            }
+            VerticalLayout {
+                spacing: Theme.t.space.s;
+                alignment: start;
+                Cell { name: "folded, summary"; CardHeaderSkin { title: "Output"; expanded: false; summary: "Auto, 48 kHz"; } }
+                Cell { name: "folded, warning summary"; CardHeaderSkin { title: "Camera"; expanded: false; summary: "Not found"; summary-warn: true; } }
+                Cell { name: "badge, chevron first"; CardHeaderSkin { title: "Noise gate"; badge: "Bypassed"; chevron-start: true; } }
+                Cell { name: "not collapsible"; CardHeaderSkin { title: "Always open"; collapsible: false; } }
+            }
         }
     }
 }

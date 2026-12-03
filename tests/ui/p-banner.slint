@@ -1,2 +1,46 @@
-// STUB (WP4): the probe window of the banner checks. Replace with the real probe; keep the exported name.
-export component BannerProbe inherits Window { }
+// Probe of the banner checks (BA1, BA2): one banner per tone, the error one with a dismiss button, the info one with an
+// action and a dismiss button, and one with body content.
+import { Banner, BannerTone } from "@nuk/banner.slint";
+import { Button } from "@nuk/button.slint";
+
+export component BannerProbe inherits Window {
+    preferred-width: 640px;
+    preferred-height: 420px;
+    in-out property <int> info-actions;
+    in-out property <int> info-dismissals;
+    in-out property <int> error-dismissals;
+    in-out property <int> error-actions;
+    out property <length> info-height: info.height;
+    out property <length> plain-height: success.height;
+
+    VerticalLayout {
+        padding: 8px;
+        spacing: 8px;
+        alignment: start;
+        info := Banner {
+            tone: BannerTone.info;
+            title: "Info title";
+            detail: "Info detail";
+            action-text: "Retry";
+            dismissible: true;
+            action => { root.info-actions += 1; }
+            dismissed => { root.info-dismissals += 1; }
+        }
+        error := Banner {
+            tone: BannerTone.error;
+            title: "Error title";
+            action-text: "Fix it";
+            action-primary: true;
+            dismissible: true;
+            action => { root.error-actions += 1; }
+            dismissed => { root.error-dismissals += 1; }
+        }
+        warn := Banner { tone: BannerTone.warn; title: "Warn title"; detail: "Warn detail"; }
+        success := Banner { tone: BannerTone.success; title: "Success title"; }
+        busy := Banner {
+            tone: BannerTone.busy;
+            title: "Busy title";
+            Button { text: "Body button"; }
+        }
+    }
+}

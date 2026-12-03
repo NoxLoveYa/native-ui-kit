@@ -1,2 +1,41 @@
-// STUB (WP4): the probe window of the toast checks. Replace with the real probe; keep the exported name.
-export component ToastProbe inherits Window { }
+// Probe of the toast checks (TO1 to TO7): a window with KitRoot (Ctrl+Z), an anchor button the focus starts on, a
+// second button for "somewhere else", and the Toast last in the tree, as an app places it. The checks drive
+// `nuk::toast::ToastQueue` into the `KitToast` global of this window (the glue is written out in the check, because
+// `toast_glue!` is a trait impl and the check crate may not implement a trait for this type) and read it back.
+import { Button } from "@nuk/button.slint";
+import { Toast } from "@nuk/toast.slint";
+import { KitRoot, KitToast } from "@nuk/root.slint";
+
+export component ToastProbe inherits Window {
+    preferred-width: 640px;
+    preferred-height: 320px;
+    out property <bool> open: KitToast.open;
+    out property <string> text: KitToast.text;
+    out property <bool> can-undo: KitToast.can-undo;
+    out property <int> seq: KitToast.seq;
+    out property <bool> held: toast.held;
+    out property <bool> anchor-focus: anchor.has-focus;
+    out property <bool> other-focus: other.has-focus;
+    out property <length> toast-x: toast.x;
+    out property <length> toast-y: toast.y;
+    out property <length> toast-width: toast.width;
+    out property <length> toast-height: toast.height;
+    in-out property <int> anchor-clicks;
+    public function focus-anchor() { anchor.focus(); }
+    forward-focus: anchor;
+
+    KitRoot {
+        HorizontalLayout {
+            padding: 8px;
+            spacing: 8px;
+            alignment: start;
+            anchor := Button { text: "Anchor"; clicked => { root.anchor-clicks += 1; } }
+            other := Button { text: "Other"; }
+        }
+        toast := Toast {
+            x: 40px;
+            y: 200px;
+            max-width: 400px;
+        }
+    }
+}

@@ -1,17 +1,88 @@
-// STUB (WP4): the Toast page. Replace with the state matrix and the live demo (phase-3-widgets.md section 8.3); keep the
-// exported names: ToastPage and DemoToast.
-import { PageHeader } from "../parts/page-header.slint";
+// Toast: the page shows the real widget, driven by Rust's `nuk::toast::ToastQueue` (src/demo/toast.rs), which owns the
+// timer, the hold and the undo. Demo states: default (no toast), toast, toast-undo, toast-long (3-line clamp).
+// `demo-cmd toast show <text>`, `show-undo <text>`, `dismiss`, `undo`, `hold <on|off>`, `view`.
+//
+// The toast floats at the bottom centre of the page, last in the page's tree. Hover it, or Tab to Undo or Dismiss: the
+// timer waits and starts over in full when you leave. Ctrl+Z runs the Undo from anywhere on the page.
 import { Theme } from "@nuk/tokens.slint";
+import { Toast } from "@nuk/toast.slint";
+import { Button, ButtonKind } from "@nuk/button.slint";
+import { Icons } from "@nuk/icon.slint";
+import { PageHeader } from "../parts/page-header.slint";
+import { Gallery } from "../state.slint";
 
-export global DemoToast { }
+export global DemoToast {
+    // The page asks Rust to show a toast: a demo state (`toast`, `toast-undo`, `toast-long`, `default`) or `dismiss`.
+    callback request(string);
+}
 
 export component ToastPage inherits Rectangle {
+    private property <string> want: Gallery.demo;
+
+    init => {
+        DemoToast.request(root.want);
+    }
+    changed want => {
+        DemoToast.request(root.want);
+    }
+
     VerticalLayout {
         alignment: start;
         padding: Theme.t.space.xl;
+        spacing: Theme.t.space.l;
+
         PageHeader {
             title: "Toast";
-            subtitle: "In progress (WP4).";
+            subtitle: "What just happened, for 4 s plus 40 ms per character, with an optional Undo. The timer waits while the pointer or the focus is on the toast and starts over in full when both leave. The message is a polite live region.";
         }
+
+        Text {
+            text: "Show a toast";
+            color: Theme.t.dim;
+            font-size: Theme.t.font.small;
+        }
+        HorizontalLayout {
+            spacing: Theme.t.space.s;
+            alignment: start;
+            Button {
+                text: "Saved";
+                clicked => {
+                    DemoToast.request("toast");
+                }
+            }
+            Button {
+                text: "Removed, with Undo";
+                icon: Icons.trash;
+                clicked => {
+                    DemoToast.request("toast-undo");
+                }
+            }
+            Button {
+                text: "A long one";
+                clicked => {
+                    DemoToast.request("toast-long");
+                }
+            }
+            Button {
+                text: "Dismiss";
+                kind: ButtonKind.ghost;
+                clicked => {
+                    DemoToast.request("dismiss");
+                }
+            }
+        }
+        Text {
+            text: "Ctrl+Z undoes the last Removed toast, even after it has gone, until the next toast. It does not work while a text field is being edited.";
+            color: Theme.t.faint;
+            font-size: Theme.t.font.small;
+            wrap: word-wrap;
+        }
+    }
+
+    // Last in the tree: it draws on top, and its buttons come last in the Tab order.
+    Toast {
+        max-width: 520px;
+        x: (parent.width - self.width) / 2;
+        y: parent.height - self.height - Theme.t.space.xl;
     }
 }
