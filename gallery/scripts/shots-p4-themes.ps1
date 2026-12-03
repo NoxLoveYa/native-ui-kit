@@ -15,16 +15,16 @@
 $ErrorActionPreference = "Continue"
 $fail = 0
 function Check([string]$name, [bool]$ok, [string]$detail = "") { if ($ok) { "PASS $name  $detail" } else { $script:fail++; "FAIL $name  $detail" } }
-$Shots4 = Join-Path $Root "docs\design\phase-4-shots"
+$Shots4 = if ($env:NUK_SHOTS_DIR) { $env:NUK_SHOTS_DIR } else { Join-Path $Root "docs\design\phase-4-shots" }   # NUK_SHOTS_DIR: another folder (WP1b: ...\phase-4-shots\font)
 New-Item -ItemType Directory -Force $Shots4 | Out-Null
 $started = Get-Date
 
 # page, state, wait after the state change (ms): longer than motion.slow (300) for the popups, which open from a timer
 $steps = @()
 function Add-Step([string]$page, [string[]]$states) { foreach ($s in $states) { $script:steps += , @($page, $s, $(if ($s -eq "default" -or $s -eq "calm") { 500 } else { 900 })) } }
-Add-Step "themes" @("default"); Add-Step "tokens" @("default")
+Add-Step "themes" @("default"); Add-Step "tokens" @("default"); Add-Step "shell" @("default")
 Add-Step "glass" @("default", "measure", "perf-regular-6", "perf-lite-20")
-Add-Step "icon" @("default"); Add-Step "button" @("default", "tooltip")
+Add-Step "icon" @("default"); Add-Step "button" @("default")
 Add-Step "switch" @("default", "disabled"); Add-Step "toggle-row" @("default", "disabled"); Add-Step "slider" @("default", "disabled")
 Add-Step "meter" @("default", "peaks", "progress"); Add-Step "text-field" @("default", "disabled"); Add-Step "segmented" @("default", "disabled")
 Add-Step "select" @("default", "open", "open-long", "empty")
@@ -39,6 +39,9 @@ Add-Step "drawer" @("default", "docked", "overlay")
 Add-Step "reorder-list" @("default", "lifted", "dragging")
 Add-Step "color-field" @("default"); Add-Step "theme-editor" @("default")      # the Phase 4 stubs open
 Add-Step "typical" @("calm", "default", "select", "menu", "dialog", "drawer", "devices")
+Add-Step "button" @("tooltip")      # last: the bubble stays up after a page change, so it must not sit over the other pictures
+
+if ($env:NUK_SHOTS_ONLY) { $steps = @($steps | Where-Object { $_[0] -match $env:NUK_SHOTS_ONLY }) }   # a quick run: only the pages matching this regex
 
 function Hex([double[]]$c) { return ("#{0:x2}{1:x2}{2:x2}" -f [int]$c[0], [int]$c[1], [int]$c[2]) }
 # `bg` of a built-in theme file over the Mica fallback (F20): per channel, rounded
@@ -49,7 +52,8 @@ function Expected-Page([string]$themeFile, [int]$mica) {
 }
 
 $log = Join-Path $Scratch "shots-p4-themes.log"
-$p = Start-Gallery @("--compare", "--page", "themes", "--size", "880,700") $log @{ NUK_GALLERY_QUIT_MS = 240000 }
+$winSize = if ($env:NUK_SHOTS_SIZE) { $env:NUK_SHOTS_SIZE } else { "880,700" }   # NUK_SHOTS_SIZE: a taller window to see a whole page (WP1b review)
+$p = Start-Gallery @("--compare", "--page", "themes", "--size", $winSize) $log @{ NUK_GALLERY_QUIT_MS = 240000 }
 try {
     $h = Wait-MainWindow $p
     Check "main window opens" ($h -ne [IntPtr]::Zero)

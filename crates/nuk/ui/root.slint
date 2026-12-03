@@ -3,6 +3,8 @@
 // An app puts its window content inside KitRoot:
 //
 //   export component AppWindow inherits Window {
+//       default-font-family: Theme.t.font.family;   // "JetBrainsMono Nerd Font": tokens.slint embeds the font files
+//       default-font-size: Theme.t.font.body;
 //       KitRoot { VerticalLayout { TitleBar { … } … } }
 //   }
 //

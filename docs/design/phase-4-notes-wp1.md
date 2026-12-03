@@ -226,3 +226,111 @@ New: `crates/nuk/src/color.rs`, `src/theme/contrast.rs`, `src/theme/edit.rs`, `u
 - The owner's visual checks (§10.4 item 1) over real wallpapers, active and inactive; the pictures here show the inactive fallback only.
 - The darkest / lightest Mica references (`#1c1c1c`, `#2c2c2c`, `#e5e5e5`, `#fbfbfb`) stay [U]; only the typical ones are confirmed by the pixel.
 - `clear` floor (deviation 1) and the `off` hairline (deviation 6) are for the orchestrator or owner to accept.
+
+---
+
+# WP1b: bundled font (JetBrainsMono Nerd Font)
+
+Status: built December 3, 2026, on `742076b` (uncommitted). Owner request in `phase-4-themes-editor.md` §14: the kit ships JetBrains Mono Nerd Font Regular + Bold and uses it as the main UI font everywhere in both Liquid themes. It overrides DESIGN §3a rule 4 ("the kit embeds no font"; DESIGN.md is not in this repo) and the same line of `phase-3-widgets.md` (the table at line 32, "no embedded font").
+
+## The font
+
+| | |
+|---|---|
+| Source | Nerd Fonts release asset `JetBrainsMono.zip`, tag **v3.5.1** (`https://github.com/ryanoasis/nerd-fonts/releases/download/v3.5.1/JetBrainsMono.zip`, 133 975 870 bytes, SHA-256 `fab782a66f7d3019da64f6572db9fc5d3a4bcb19f9fa13e2d8a62e3693d6396e`, equal to the digest GitHub shows for the asset). Downloaded into a new folder under `%TEMP%`; only the two TTFs and `OFL.txt` were read from the archive (no script was run); the folder was deleted afterwards |
+| Files | `crates/nuk/ui/fonts/JetBrainsMonoNerdFont-Regular.ttf` (2 571 596 bytes, SHA-256 `1c680e8cde9fcf8b88a5605ce8d1fb94dd3fb15841f7ca7bf4c55664855e5611`) and `JetBrainsMonoNerdFont-Bold.ttf` (2 575 364 bytes, `e490660ad75e0b152c93b1604c2ea1a4ea675f1b8a3fe0d005b1998568f99f1f`). The standard variant, not `NerdFontMono` or `NerdFontPropo`: the kit draws its icons as SVG and uses the font for text only, so how the other variants size the icon glyphs does not matter; the letters render as JetBrains Mono. No other variant was tried or needed |
+| Licence | SIL OFL 1.1: the archive's own `OFL.txt` (copyright 2020 The JetBrains Mono Project Authors; no Reserved Font Name), SHA-256 `30f0c136e3c88e422d0791acd97238870f9054a9729bc34cf2ff0d4ed8cac4ad`, next to the fonts. `fonts/README.md` carries the source, tag, hashes, the OFL note and the table of Nerd Fonts icon-set licences (Codicons and Font Awesome are CC BY 4.0, the others MIT, Apache 2.0 or OFL). A new root `NOTICE.md` lists the font next to the icon notices (`ui/icons/NOTICE.md`, the Lucide notice) |
+| Family name | **`JetBrainsMono Nerd Font`**. The name table lists it under name ID 16 together with the short `JetBrainsMono NF`, which is also name ID 1 (same for both faces). The long name is `font.family` in both themes and in the default literal of `tokens.slint`; the gallery pictures show Slint resolves it (JetBrains Mono glyphs, equal advances) |
+| Weights | `usWeightClass` 400 (Regular) and 700 (Bold). `weight-regular` 400 and `weight-medium` 500 take Regular; `weight-semibold` 600 takes Bold (the nearest face). In the pictures: Button labels (500) regular; page, card and dialog titles, the selected Segmented segment and the selected Select option (600) bold. A monospace face has one advance, so bold text is not wider |
+
+## How it is embedded (Slint 1.19.1)
+
+- `tokens.slint` starts with `import "fonts/JetBrainsMonoNerdFont-Regular.ttf";` and the Bold line. `tokens.slint` is the one file every kit widget imports, so every app that compiles against the kit embeds and registers the font with no extra step.
+- Mechanism (compiler source): `i-slint-compiler-1.19.1/passes/collect_custom_fonts.rs` collects the `import "….ttf"` fonts of every document the build loads and adds a `RegisterCustomFontByMemory` call to the init code of each exported root component; the file data is embedded. Nothing to configure in `nuk-build`.
+- **An app still sets the family on its window:** `default-font-family: Theme.t.font.family;` and `default-font-size: Theme.t.font.body;` on its `Window` (the Phase 2 pattern; the gallery and the `chrome` example already do; the `root.slint` header example now shows both lines). Embedding registers the font; the window property makes `Text` use it, and it follows the theme's `font.family`, so a user theme may name another family. Putting `font-family` on every kit `Text` would also cover an app that forgets the property, but it is some 60 edits and a second source of truth; not done.
+
+## Tokens
+
+`font.family`: `Segoe UI Variable Text` → `JetBrainsMono Nerd Font` in `themes/liquid-dark.json`, `themes/liquid-light.json` and the generated literal of `ui/tokens.slint`. The literal was edited to the same string rather than rewritten by the helper; `tokens_slint_literal_is_current` (C4) and P1 pass, so `write_tokens_slint_default` produces the same text. There is no separate mono-family token. `schema.json` has no default for the family (no change).
+
+## Test
+
+Slint's testing backend (`i-slint-backend-testing-1.19.1`) measures text with its own fixed test font and offers no query of the resolved family, so a probe cannot see it. The unit test **`bundled_font_family_matches_the_font_files`** (`crates/nuk/src/theme/tests.rs`, with a small `name` / `OS/2` table reader, no dependency) checks instead: name ID 16 of both TTFs lists `JetBrainsMono Nerd Font`; the style names are `Regular` and `Bold`; both faces share one legacy family; `usWeightClass` is 400 and 700; both themes' `font.family` equals the name; `tokens.slint` imports both files and its default literal names the family; the weights are 400 / 500 / 600. The run-time proof is the pictures.
+
+## Layout pass
+
+Every page in both themes, at 880 × 700 and again at 880 × 1500 (to see below the fold). Most widgets size from their text (Button, Segmented, Tabs, Card header, Banner, Dialog, Toast, TextField, Tooltip, Select list rows, the Slider and Meter value boxes) and needed nothing. What broke, and what was done:
+
+| Where | Defect with the wider text | Fix |
+|---|---|---|
+| `crates/nuk/ui/meter.slint` | label column 28 px: "Flat" ended as "Fl…"; value column 52 px held 6 characters, not "-1.5 dB" | `label-width` 36 px and `value-width` 56 px on `Meter` and `MeterScale` (same grid; header comment updated). An app that sets the widths is unchanged |
+| `crates/nuk/ui/menu.slint` | the list panel was fixed at 260 px: the detail line of an item with a badge ended in "…" | new `in property <length> min-panel-width: 320px` on `Menu` (it was a literal 260) |
+| `crates/nuk/ui/drawer.slint` | the icon-only close Button stretched to about 200 px in the header (focus ring and hit area). **It did so in the Phase 3 pictures too**; the font did not cause it | `width: self.preferred-width` on `close-btn` |
+| `gallery/ui/pages/glass.slint` | the five material cards and the seven flag tiles took unequal widths from the layout ("regu…", "no shad…", "Aa 01…"; also before the font) | `horizontal-stretch: 1; preferred-width; min-width: 0` on `MaterialCard` and `FlagTile`: equal widths |
+| `gallery/ui/pages/w-select.slint` | the state-matrix cell is 104 px (six cells fill the page): "Standard" became "Standa…" | the cells' text is "Normal" (6 characters; 7 fit) |
+| `gallery/ui/pages/w-menu.slint` | the Live anchor box was 120 px: "Add fil…" | box = `anchor.preferred-width` |
+| `gallery/ui/pages/w-title-bar.slint`, `typical.slint` | the title-bar action boxes (92, 72, 104 px) and the toolbar boxes (Segmented 210, Collapse all 112, Add filter 116) were fixed: "Setti…", "Add fil…", and "Previewing" would have been cut | each box is the preferred width of the control in it (`preview`, `run`, `anchor` / `settings-btn`, `latency-seg`, `fold-btn`, `add-btn`). The typical toolbar still fits 880 px (right edge 859 of 864) |
+
+Not changed, and why:
+
+- **Type scale kept** (caption 10, small 11, body 13, title 15, display 20; weights; `label-tracking` 1.1). JetBrains Mono is wider (0.6 em per glyph: body text is about 25 % wider than Segoe UI Variable) with a taller line box. At 10 px the caption text (meter ticks, `P4` badges, state labels) is small but legible and nothing clips at any step. No size is clearly wrong, so none changed.
+- **Toast** keeps the 3-line clamp: a long message wraps to three lines and ends in "…" (`toast-toast-long`). Card header and summary, Banner (a long error wraps to three lines), Dialog, Tooltip, TextField, Tabs and Segmented fit unchanged. Segmented's hidden sizer measures the Bold run, which in a monospace face equals the Regular run (no jump on select).
+- **R5 (value boxes):** Slider and Meter value boxes still measure nines (`value-box-width`). With a monospace face every digit has the same advance, so the box is exact and the "digits differ by a pixel" gap of R5 is closed for the built-in themes (a user theme with a proportional family keeps the old behaviour). No code change.
+- Elision stays the designed behaviour where text is longer than its box (Select trigger, Card summary max 240 px, Menu detail, Toast clamp).
+
+Found and not fixed (not the font's; already in the Phase 3 pictures):
+
+- ToggleRow page, "Live" rows: the rows overlap in a 700 px high window (a hint line meets the next row). Fine in the 1500 px picture.
+- The Button page's tooltip state leaves its bubble up after a page change, so every later picture of the script carried "Rescan audio devices" at the nav. Worked around in `shots-p4-themes.ps1`: the `button tooltip` step runs last.
+
+## Scripts
+
+`gallery/scripts/shots-p4-themes.ps1`: env `NUK_SHOTS_DIR` (output folder; default as before), `NUK_SHOTS_SIZE` (window size; default `880,700`), `NUK_SHOTS_ONLY` (regex of page ids; default all); a new `shell` step (the Phase 2 Shell page had no picture); the `button tooltip` step moved last. 61 steps × 2 themes = 122 pictures.
+
+## Size and startup (release; `strip = true`, `lto = "thin"`)
+
+| | Before (`742076b`) | After | Delta |
+|---|---|---|---|
+| Gallery `nuk-gallery.exe` | 33 314 816 B | 38 456 832 B | **+5 142 016 B (+15.4 %)** |
+| Minimal app (a `Window`, `KitRoot` and one `Button`; `nuk` + `slint`; built outside the workspace, not committed) | 18 900 480 B | 24 048 640 B | **+5 148 160 B (+27.2 %)** |
+| The two TTFs | | 5 146 960 B | the whole growth is the font files |
+
+The executable carries the two full Nerd Font files (about 2.5 MB each, most of it icon glyphs). A Latin subset would be a small fraction of that; it would no longer be the release files, so it was not done (owner decision: bundle the Nerd Font).
+
+Startup: the gallery's `--log` stamps every line with Unix ms. Measured: process launch (just before `Process.Start`) to the `shown` line (window created, first layout done, `show()` called; not the GPU's first present, which the log does not stamp), `--quiet`, the two release exes, one discarded warm-up, 11 runs each, interleaved A B A B, through `run-watched.ps1` (watcher exit 0):
+
+| | min | median | max |
+|---|---|---|---|
+| Before | 182 ms | **192 ms** | 230 ms |
+| After | 182 ms | **191 ms** | 201 ms |
+
+No measurable change at that point: registering the two fonts costs less than the run-to-run spread. The first draw of each glyph comes after `shown` and is not in these numbers.
+
+## Checks (final tree)
+
+| Check | Result |
+|---|---|
+| `RUSTFLAGS=-D warnings cargo build --workspace --all-targets` | clean |
+| `cargo clippy --workspace --all-targets -- -D warnings`, and `-p nuk --features theme-edit` | clean |
+| `cargo test --workspace` | all ok (`nuk`: 113 passed, 4 ignored) |
+| `cargo test -p nuk --features theme-edit` | 98 passed (97 + the font test) |
+| `cargo test -p nuk-tests --test slint` | 124 PASS, 0 FAIL, 2 SKIP (CF1, TE1 stubs) |
+| C4 `tokens_slint_literal_is_current`, P1 | green |
+| `check-phase3.ps1` via `run-watched.ps1` | **0 check(s) failed**; perf delta (release) **0.46 ms** (budget 1.0) |
+| `shots-p4-themes.ps1` via `run-watched.ps1` | **0 check(s) failed** (122 pictures, F20 page pixel, lite hairline) |
+
+(The comment in the font test was reworded after the last test run; no code changed.)
+
+**Watcher exit 2 in the GUI runs** (check-phase3, the shot runs) is the owner switching windows or the owner's game changing the cursor clip, not the gallery: every gallery log's `quiet-shown` has `fg_pid_before == fg_pid_after` (26148 / 26148 for the last shots run), the changed foreground pids are the owner's other apps, and the gallery sets no cursor clip. The startup run exited 0. No GUI run was stopped.
+
+## Pictures
+
+`docs/design/phase-4-shots/font/<page>-<state>[-compare].png`: every page and state of `shots-p4-themes.ps1`, dark main window and light compare window, 880 × 700, 122 files (git-ignored like the other picture folders). `docs/design/phase-4-shots/font-tall/`: the same at 880 × 1500, for the part of each page below the fold (taken before the last script change, so the Button tooltip bubble still shows on some). The WP1 pictures (`phase-4-shots/*.png`) are the "before".
+
+## File list
+
+Changed: `crates/nuk/ui/{tokens,meter,menu,drawer,root}.slint`, `crates/nuk/themes/{liquid-dark,liquid-light}.json`, `crates/nuk/src/theme/tests.rs`; `gallery/ui/pages/{glass,w-select,w-menu,w-title-bar,typical}.slint`, `gallery/scripts/shots-p4-themes.ps1`; this file.
+
+New: `crates/nuk/ui/fonts/{JetBrainsMonoNerdFont-Regular.ttf,JetBrainsMonoNerdFont-Bold.ttf,OFL.txt,README.md}`, `NOTICE.md`.
+
+For the orchestrator: `phase-3-widgets.md` (line 32) still says the kit embeds no font (§14 of the Phase 4 spec records the override; the older spec was not edited). WP2, WP3 and WP4 pictures should be taken with this font; the `ColorField` and the theme editor are not built yet, so nothing of theirs was checked here.

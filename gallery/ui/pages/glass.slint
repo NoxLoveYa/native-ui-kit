@@ -18,6 +18,10 @@ component MaterialCard inherits Rectangle {
     in property <string> name;
     in property <Material> material;
 
+    // Equal widths: left to the layout, the cards took whatever room the surfaces left and "regular" was elided.
+    horizontal-stretch: 1;
+    preferred-width: 100px;
+    min-width: 0px;
     accessible-role: text;
     accessible-label: root.name + " glass";
 
@@ -56,6 +60,9 @@ component FlagTile inherits Rectangle {
     in property <GlassEdges> edges: GlassEdges.all;
     in property <length> radius: Theme.t.radius.surface;
 
+    horizontal-stretch: 1;
+    preferred-width: 80px;
+    min-width: 0px;
     accessible-role: text;
     accessible-label: root.name;
 

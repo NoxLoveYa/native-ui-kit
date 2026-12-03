@@ -94,9 +94,10 @@ export component TitleBarPage inherits Rectangle {
                                 horizontal-stretch: 1;
                                 min-width: 0px;
                             }
+                            // The boxes take the buttons' own widths: fixed ones elided "Settings" in the monospace font.
                             Rectangle {
-                                width: 92px;
-                                Button {
+                                width: preview.preferred-width;
+                                preview := Button {
                                     y: (parent.height - self.height) / 2;
                                     text: root.previewing ? "Previewing" : "Preview";
                                     checked: root.previewing;
@@ -108,8 +109,8 @@ export component TitleBarPage inherits Rectangle {
                                 }
                             }
                             Rectangle {
-                                width: 72px;
-                                Button {
+                                width: run.preferred-width;
+                                run := Button {
                                     y: (parent.height - self.height) / 2;
                                     text: root.running ? "Stop" : "Start";
                                     kind: root.running ? ButtonKind.danger : ButtonKind.primary;
@@ -121,7 +122,7 @@ export component TitleBarPage inherits Rectangle {
                             }
                             // the settings anchor and its popover share one box
                             Rectangle {
-                                width: 104px;
+                                width: anchor.preferred-width;
                                 Rectangle {
                                     y: (parent.height - self.height) / 2;
                                     height: Theme.t.size.control;

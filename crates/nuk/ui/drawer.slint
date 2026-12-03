@@ -154,6 +154,9 @@ export component Drawer inherits Rectangle {
                         accessible-role: none;
                     }
                     close-btn := Button {
+                        // An icon-only button in a layout takes its own width; without it the button stretched to
+                        // about 200 px (focus ring and hit area; it did so in Phase 3 too).
+                        width: self.preferred-width;
                         kind: ButtonKind.ghost;
                         icon: Icons.close;
                         label: @tr("Close {}", root.title);

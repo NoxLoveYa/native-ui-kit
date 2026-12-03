@@ -15,7 +15,7 @@
     "radius": { "control": 10, "surface": 14, "inner": 6, "pill": true },
     "space": { "xxs": 2, "xs": 4, "s": 8, "m": 12, "l": 16, "xl": 20, "xxl": 28 },
     "size": { "control": 32, "control-small": 28, "row": 32, "titlebar": 44, "caption-button": 46, "icon": 16, "icon-small": 12 },
-    "font": { "family": "Segoe UI Variable Text", "caption": 10, "small": 11, "body": 13, "title": 15, "display": 20,
+    "font": { "family": "JetBrainsMono Nerd Font", "caption": 10, "small": 11, "body": 13, "title": 15, "display": 20,
               "weight-regular": 400, "weight-medium": 500, "weight-semibold": 600, "label-tracking": 1.1 },
     "motion": { "fast": 120, "normal": 150, "slow": 300 },
     "focus-ring": { "width": 2, "offset": 2 },

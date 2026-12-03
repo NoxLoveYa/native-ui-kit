@@ -19,7 +19,8 @@ export global DemoSelect {
 // One cell of the matrix: a skin and its name under it.
 component Cell inherits Rectangle {
     in property <string> name;
-    in property <string> text: "Standard";
+    // "Normal" (6 characters) fills the 58 px a 104 px cell leaves the text in the monospace font; "Standard" was elided.
+    in property <string> text: "Normal";
     in property <bool> placeholder;
     in property <bool> open;
     in property <bool> hovered;

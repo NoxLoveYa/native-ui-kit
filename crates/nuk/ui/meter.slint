@@ -1,8 +1,10 @@
 // Meter, MeterScale and ProgressBar (phase-3-widgets.md section 5.14). Display only, flat (meters and plots stay
 // flat, liquid-glass section 2): no focus, no pointer.
 //
-// Meter: the grid `28px | 1fr | 52px` of Better-Mic's `.meter`: a label, a 6 px `track` with the lit part clipped
-// to `value`, a 3 px peak marker, and the value text. Zones are fractions (BM: -20 dB and -9 dB of a -60..0 scale):
+// Meter: the grid `36px | 1fr | 56px` of Better-Mic's `.meter` (28 and 52 px there, widened for the monospace UI
+// font: 36 px holds a 4-letter label such as "Flat", 56 px a 7-character value such as "-1.5 dB"): a label, a 6 px
+// `track` with the lit part clipped to `value`, a 3 px peak marker, and the value text. Zones are fractions (BM: -20 dB
+// and -9 dB of a -60..0 scale):
 // the lit part and the peak marker take `warn-color` from `warn-at` and `danger-color` from `danger-at`.
 import { Theme } from "tokens.slint";
 
@@ -23,8 +25,8 @@ export component Meter inherits Rectangle {
     in property <string> label;
     // "-12 dB"; also the accessible value (round it: the accessibility tree follows each change of the text).
     in property <string> value-text;
-    in property <length> label-width: 28px;
-    in property <length> value-width: 52px;
+    in property <length> label-width: 36px;
+    in property <length> value-width: 56px;
     // The widest text `value-text` can take ("-60.0 dB"; digits in as many places as the range needs). Slint's `Text`
     // has no tabular-figures setting, so the value column is as wide as this sample (at least `value-width`) and the
     // text sits at its right edge: the track does not move while the value changes (review gap R5). Give the
@@ -150,8 +152,8 @@ export component Meter inherits Rectangle {
 // The tick row under meters, on the same grid as Meter (set the same widths when they are not the defaults).
 export component MeterScale inherits Rectangle {
     in property <[MeterTick]> ticks;
-    in property <length> label-width: 28px;
-    in property <length> value-width: 52px;
+    in property <length> label-width: 36px;
+    in property <length> value-width: 56px;
     // The same `value-sample` as the Meters above (see Meter), so the track ends line up.
     in property <string> value-sample;
     in property <length> gap: 12px;

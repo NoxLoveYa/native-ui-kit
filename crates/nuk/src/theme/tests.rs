@@ -1436,6 +1436,65 @@ fn final_values_of_phase_4() {
     assert_eq!((dark.glass.legibility.backdrop, light.glass.legibility.backdrop), (rgba("#ffffff"), rgba("#000000")));
 }
 
+const FONT_REGULAR: &[u8] = include_bytes!("../../ui/fonts/JetBrainsMonoNerdFont-Regular.ttf");
+const FONT_BOLD: &[u8] = include_bytes!("../../ui/fonts/JetBrainsMonoNerdFont-Bold.ttf");
+
+/// A table of a TrueType font file, by tag.
+fn font_table<'a>(font: &'a [u8], tag: &[u8; 4]) -> &'a [u8] {
+    let be16 = |o: usize| usize::from(u16::from_be_bytes([font[o], font[o + 1]]));
+    let be32 = |o: usize| u32::from_be_bytes([font[o], font[o + 1], font[o + 2], font[o + 3]]) as usize;
+    (0..be16(4))
+        .map(|i| 12 + 16 * i)
+        .find(|&r| &font[r..r + 4] == tag)
+        .map(|r| &font[be32(r + 8)..be32(r + 8) + be32(r + 12)])
+        .expect("the font has the table")
+}
+
+/// The Windows-platform (3) strings of the `name` table with this name id (UTF-16BE records).
+fn font_names(font: &[u8], name_id: u16) -> Vec<String> {
+    let t = font_table(font, b"name");
+    let be16 = |o: usize| u16::from_be_bytes([t[o], t[o + 1]]);
+    let (count, strings) = (usize::from(be16(2)), usize::from(be16(4)));
+    (0..count)
+        .map(|i| 6 + 12 * i)
+        .filter(|&r| be16(r) == 3 && be16(r + 6) == name_id)
+        .map(|r| {
+            let (len, off) = (usize::from(be16(r + 8)), usize::from(be16(r + 10)));
+            let units: Vec<u16> = t[strings + off..strings + off + len].chunks(2).map(|c| u16::from_be_bytes([c[0], c[1]])).collect();
+            String::from_utf16(&units).unwrap()
+        })
+        .collect()
+}
+
+/// WP1b: `font.family` of both built-in themes (and the default literal of `tokens.slint`) is the family the bundled
+/// font files report, Regular is 400 and Bold is 700 (so the 600 of `weight-semibold` takes Bold), and `tokens.slint`
+/// imports both files. A Slint `Text` cannot be asked for its resolved family (the testing backend measures with a
+/// fixed advance), so this is the check that the name in the theme is the name of the font.
+#[test]
+fn bundled_font_family_matches_the_font_files() {
+    // Name id 16 (the typographic family) lists the long name and the short "JetBrainsMono NF" (which is also id 1, the
+    // legacy family). The themes use the long one; the gallery pictures show Slint resolves it.
+    let family = "JetBrainsMono Nerd Font";
+    for (face, bytes) in [("Regular", FONT_REGULAR), ("Bold", FONT_BOLD)] {
+        assert!(font_names(bytes, 16).iter().any(|n| n == family), "{face}: typographic family names {:?}", font_names(bytes, 16));
+        assert_eq!(font_names(bytes, 2), [face], "{face}: the style name");
+    }
+    assert_eq!(font_names(FONT_REGULAR, 1), font_names(FONT_BOLD, 1), "one legacy family for both faces");
+    let weight = |font: &[u8]| u16::from_be_bytes([font_table(font, b"OS/2")[4], font_table(font, b"OS/2")[5]]);
+    assert_eq!((weight(FONT_REGULAR), weight(FONT_BOLD)), (400, 700), "usWeightClass");
+
+    for id in ["liquid-dark", "liquid-light"] {
+        assert_eq!(builtin_kit(id).font.family, family, "{id}");
+    }
+    let slint = include_str!("../../ui/tokens.slint");
+    for file in ["JetBrainsMonoNerdFont-Regular.ttf", "JetBrainsMonoNerdFont-Bold.ttf"] {
+        assert!(slint.contains(&format!("import \"fonts/{file}\";")), "tokens.slint imports {file}");
+    }
+    assert!(slint.contains(&format!("family: \"{family}\",")), "the default literal names the family");
+    let weights = builtin_kit("liquid-dark").font;
+    assert_eq!((weights.weight_regular, weights.weight_medium, weights.weight_semibold), (400, 500, 600));
+}
+
 /// The `Theme.t` default literal of `tokens.slint`, from the resolved `liquid-dark`: `in property <KitTokens> t: {…};`.
 fn tokens_slint_literal() -> String {
     fn literal(path: &str, v: &Value, indent: usize, out: &mut String) {

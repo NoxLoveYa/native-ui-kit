@@ -213,9 +213,10 @@ export component TypicalPage inherits Rectangle {
                         horizontal-stretch: 1;
                         min-width: 0px;
                     }
+                    // The boxes take the buttons' own widths (fixed ones elided the labels in the monospace font).
                     Rectangle {
-                        width: 92px;
-                        Button {
+                        width: preview.preferred-width;
+                        preview := Button {
                             y: (parent.height - self.height) / 2;
                             text: root.previewing ? "Previewing" : "Preview";
                             checked: root.previewing;
@@ -227,8 +228,8 @@ export component TypicalPage inherits Rectangle {
                         }
                     }
                     Rectangle {
-                        width: 72px;
-                        Button {
+                        width: run.preferred-width;
+                        run := Button {
                             y: (parent.height - self.height) / 2;
                             text: root.running ? "Stop" : "Start";
                             kind: root.running ? ButtonKind.danger : ButtonKind.primary;
@@ -240,11 +241,11 @@ export component TypicalPage inherits Rectangle {
                     }
                     // The Settings anchor and its popover share one box.
                     Rectangle {
-                        width: 104px;
+                        width: settings-btn.preferred-width;
                         Rectangle {
                             y: (parent.height - self.height) / 2;
                             height: Theme.t.size.control;
-                            Button {
+                            settings-btn := Button {
                                 text: "Settings";
                                 icon: Icons.sliders;
                                 checked: settings.open;
@@ -348,8 +349,8 @@ export component TypicalPage inherits Rectangle {
                                     }
                                 }
                                 Rectangle {
-                                    width: 210px;
-                                    Segmented {
+                                    width: latency-seg.preferred-width;
+                                    latency-seg := Segmented {
                                         y: (parent.height - self.height) / 2;
                                         label: "Latency";
                                         items: root.latencies;
@@ -364,8 +365,8 @@ export component TypicalPage inherits Rectangle {
                                     min-width: 0px;
                                 }
                                 Rectangle {
-                                    width: 112px;
-                                    Button {
+                                    width: fold-btn.preferred-width;
+                                    fold-btn := Button {
                                         y: (parent.height - self.height) / 2;
                                         text: "Collapse all";
                                         kind: ButtonKind.ghost;
@@ -375,8 +376,8 @@ export component TypicalPage inherits Rectangle {
                                     }
                                 }
                                 Rectangle {
-                                    width: 116px;
-                                    Button {
+                                    width: add-btn.preferred-width;
+                                    add-btn := Button {
                                         y: (parent.height - self.height) / 2;
                                         text: "Add filter";
                                         icon: Icons.plus;

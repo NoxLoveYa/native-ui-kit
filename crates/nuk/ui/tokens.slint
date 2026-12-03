@@ -4,6 +4,12 @@
 // Every struct derives serde::Deserialize through @rust-attr, so the struct Slint generates in the app crate
 // deserializes straight from the JSON that nuk builds. Field names are matched by name, never by position.
 
+// The bundled UI font (fonts/README.md: JetBrainsMono Nerd Font, SIL OFL 1.1). Every kit file imports this one, so every
+// app built against the kit embeds and registers it, and `font.family` of the built-in themes names it. Regular is the
+// 400 weight, Bold the 700 one: Slint takes the nearest face for the 500 and 600 of `font.weight-*`.
+import "fonts/JetBrainsMonoNerdFont-Regular.ttf";
+import "fonts/JetBrainsMonoNerdFont-Bold.ttf";
+
 @rust-attr(derive(nuk::__private::serde::Deserialize))
 @rust-attr(serde(crate = "nuk::__private::serde", rename_all = "kebab-case", deny_unknown_fields))
 export struct KitShadow { color: color, blur: length, offset-y: length, spread: length }
@@ -93,7 +99,7 @@ export global Theme {
             body: 13px,
             caption: 10px,
             display: 20px,
-            family: "Segoe UI Variable Text",
+            family: "JetBrainsMono Nerd Font",
             label-tracking: 1.1px,
             small: 11px,
             title: 15px,

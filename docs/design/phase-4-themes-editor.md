@@ -995,6 +995,8 @@ Then the owner works through `docs/design/phase-4-owner-checks.md` (10.4) and si
 
 **Owner request 2026-12-03, bundled font:** the kit ships **JetBrains Mono Nerd Font** (Regular + Bold, from the Nerd Fonts release, SIL OFL 1.1, licence text shipped with it) and uses it as the **main UI font everywhere** in both Liquid themes (`font.family`). This overrides DESIGN §3a rule 4 ("the kit embeds no font"). It lands in Phase 4 as package **WP1b** (after WP1, before WP2/WP3/WP4), which also re-checks every layout and screenshot for the wider monospace metrics.
 
+**Owner answers 2026-12-03 after WP1:** Acrylic keeps the enforced page floor (bg ~93–95 % opaque with the built-ins); the `clear` glass level gets the legibility floor too (its built-in tints change accordingly); Mica Alt gets a page floor like Acrylic, against verified (or conservatively chosen and documented) Mica Alt reference colours, and C3 asserts it. Package **WP1c** after WP1b.
+
 **Answered 2026-12-03: all nine as recommended.** 3:1 field/control borders; 3:1 scrollbar thumbs; brighter dark `dim`/`faint`; deep teal `#077066` accent in Light with white on primary; live preview restyles the whole app (with an off switch); rename also renames the file and fixes `extends`; delete is permanent after a confirmation; dim/faint text inside popovers is a usage guideline (no higher glass floor); page tint 0.50 dark / 0.40 light.
 
 Original questions:
