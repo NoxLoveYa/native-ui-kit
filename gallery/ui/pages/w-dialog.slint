@@ -1,7 +1,8 @@
 // Dialog: three dialogs behind three buttons (a pair prompt, a danger confirm, a busy install with a progress line in
 // the extra body). The dialog covers the page; everything outside it is inert while it is open. Demo states: default,
 // open, open-busy. `demo-cmd dialog open <pair|danger|busy>`, `demo-cmd dialog close|accept|cancel`; events: opened,
-// closed, accepted, cancelled. The kit does not close the dialog: the page does, in its handlers.
+// closed, accepted, cancelled. Cancel, Escape and the scrim close the dialog by themselves; accept does not: the page
+// closes it in its `accepted` handler.
 import { Theme } from "@nuk/tokens.slint";
 import { Button, ButtonKind } from "@nuk/button.slint";
 import { Dialog } from "@nuk/dialog.slint";
@@ -60,6 +61,8 @@ export component DialogPage inherits Rectangle {
         } else if (DemoDialog.cmd == "accept") {
             dlg.accepted();
         } else if (DemoDialog.cmd == "cancel") {
+            // What the Cancel button does: the kit closes, then reports.
+            dlg.close();
             dlg.cancelled();
         }
     }
@@ -73,7 +76,7 @@ export component DialogPage inherits Rectangle {
         spacing: Theme.t.space.m;
         PageHeader {
             title: "Dialog";
-            subtitle: "A modal on thick glass over a dimmed page. Cancel has the focus when it opens; Tab and Shift+Tab stay inside; Escape or a click on the dimmed area cancels (not while busy); the focus goes back to the button that opened it.";
+            subtitle: "A modal on thick glass over a dimmed page. Cancel has the focus when it opens; Tab and Shift+Tab stay inside; Escape, Cancel or a click on the dimmed area closes it (not while busy); the primary button leaves it open until the app closes it; the focus goes back to the button that opened it.";
         }
         HorizontalLayout {
             alignment: start;
@@ -111,13 +114,14 @@ export component DialogPage inherits Rectangle {
         primary-text: root.kind == "pair" ? "Pair" : root.kind == "danger" ? "Remove" : "Install";
         primary-danger: root.kind == "danger";
         busy: root.kind == "busy";
+        // Accept does not close: the page does (an app would validate or run its action first).
         accepted => {
             Gallery.demo-event("dialog", "accepted", root.kind);
             dlg.close();
         }
+        // Cancel, Escape and the scrim have closed the dialog already.
         cancelled => {
             Gallery.demo-event("dialog", "cancelled", root.kind);
-            dlg.close();
         }
         if root.kind == "busy": Text {
             text: "Downloading… 42 %";

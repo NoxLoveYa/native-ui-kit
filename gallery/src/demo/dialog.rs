@@ -1,5 +1,6 @@
 //! The Dialog page: `opened` / `closed` / `accepted` / `cancelled` events (the value is the dialog's kind: `pair`,
-//! `danger`, `busy`); `demo-cmd dialog open <kind>` opens one, `close`, `accept` and `cancel` answer it.
+//! `danger`, `busy`); `demo-cmd dialog open <kind>` opens one, `close`, `accept` and `cancel` answer it. `cancel` closes and reports, as the Cancel button does;
+//! `accept` only reports (the page closes the dialog in its handler).
 
 use crate::app::App;
 use crate::ui::{DemoDialog, GalleryWindow};

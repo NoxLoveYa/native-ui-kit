@@ -3,10 +3,11 @@
 // title bar and its caption buttons: owner question 3) is inert while it is open, Tab and Shift+Tab cycle inside it,
 // and the focus goes back to the control that had it when it closes (Slint).
 //
-// The kit does not close it for you: Cancel, Escape and the scrim call `cancelled()`, the primary button calls
-// `accepted()`, and the app answers with `close()` (or keeps it open: BM's install dialog stays up while it works,
-// `busy`). Slint has no `dialog` role and no `aria-modal` (gap A2): the panel is a group named by the title and
-// described by the text.
+// Closing (owner decision of 2026-12-03): Cancel, Escape and the scrim close the dialog themselves (the focus goes back
+// to the opener) and then call `cancelled()`; none of them does anything while `busy`, so a running action cannot be
+// abandoned half way. The primary button calls `accepted()` and does NOT close: the app validates or shows `busy`, and
+// calls `close()` when it is done. `close()` is public and idempotent. Slint has no `dialog` role and no `aria-modal`
+// (gap A2): the panel is a group named by the title and described by the text.
 //
 // The popup's content exists only while it is open, so `@children` (extra body between the text and the buttons: a
 // list, a progress bar, an error line) is built then, and the elements the app puts there cannot be read from outside
@@ -45,6 +46,13 @@ export component Dialog inherits Rectangle {
     public function close() {
         popup.close();
     }
+    // Cancel button, Escape and scrim: close, then report. Nothing while busy.
+    function cancel-and-close() {
+        if (!root.busy) {
+            popup.close();
+            root.cancelled();
+        }
+    }
 
     // The panel has been built and has started to fade in (set one tick after it exists).
     private property <bool> shown;
@@ -76,8 +84,8 @@ export component Dialog inherits Rectangle {
             }
             TouchArea {
                 clicked => {
-                    if (root.dismiss-on-scrim && !root.busy) {
-                        root.cancelled();
+                    if (root.dismiss-on-scrim) {
+                        root.cancel-and-close();
                     }
                 }
             }
@@ -99,12 +107,10 @@ export component Dialog inherits Rectangle {
                     accessible-label: root.title;
                     accessible-description: root.text;
 
-                    // Escape cancels; while busy it is swallowed.
+                    // Escape closes and cancels; while busy it is swallowed.
                     key-pressed(event) => {
                         if (event.text == Key.Escape) {
-                            if (!root.busy) {
-                                root.cancelled();
-                            }
+                            root.cancel-and-close();
                             return accept;
                         }
                         reject
@@ -152,7 +158,7 @@ export component Dialog inherits Rectangle {
                                     root.cancel-focus = self.focused;
                                 }
                                 clicked => {
-                                    root.cancelled();
+                                    root.cancel-and-close();
                                 }
                             }
                             if root.primary-text != "": Button {

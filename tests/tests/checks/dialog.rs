@@ -1,4 +1,4 @@
-//! DI1 to DI7: Dialog (a modal Slint PopupWindow over the area the app gives it).
+//! DI1 to DI8: Dialog (a modal Slint PopupWindow over the area the app gives it).
 
 use super::{Check, Entry, advance, click_at, ensure, find, find_role, key, settle};
 use i_slint_backend_testing::AccessibleRole;
@@ -10,11 +10,12 @@ pub fn checks() -> Vec<Entry> {
     vec![
         ("DI1", "show() puts the focus on Cancel (or on the primary button when asked)", di1_focus),
         ("DI2", "Tab and Shift+Tab cycle inside the dialog", di2_cycle),
-        ("DI3", "Escape cancels; busy swallows it", di3_escape),
-        ("DI4", "a press on the scrim cancels; busy and `dismiss-on-scrim: false` do not; the rest is inert", di4_scrim),
-        ("DI5", "the primary button accepts, by pointer action and by keyboard", di5_primary),
+        ("DI3", "Escape closes and cancels; busy swallows it", di3_escape),
+        ("DI4", "a press on the scrim closes and cancels; busy and `dismiss-on-scrim: false` do not; the rest is inert", di4_scrim),
+        ("DI5", "the primary button accepts and leaves the dialog open, by pointer action and by keyboard", di5_primary),
         ("DI6", "closing gives the focus back to the opener; opened and closed are reported", di6_return),
         ("DI7", "a group named by the title and described by the text; the body renders", di7_roles),
+        ("DI8", "Escape and Cancel close, then `cancelled` once; accept does not close; busy blocks Escape and Cancel", di8_close),
     ]
 }
 
@@ -75,16 +76,13 @@ fn di2_cycle() -> Check {
     ensure(ui.get_cancel_focus(), || "Shift+Tab from the primary button did not reach Cancel".into())
 }
 
-/// DI3: Escape calls `cancelled()` (the dialog stays open: the app answers with `close()`); while busy it does
-/// nothing at all.
+/// DI3: Escape closes the dialog and calls `cancelled()` once; while busy it does nothing at all.
 fn di3_escape() -> Check {
     let ui = probe()?;
     open(&ui)?;
     press(&ui, Key::Escape);
     ensure(ui.get_cancelled_count() == 1, || format!("Escape: cancelled {} times, expected 1", ui.get_cancelled_count()))?;
-    ensure(ui.get_open(), || "the dialog closed by itself: the app closes it".into())?;
-    ui.invoke_close_dialog();
-    settle();
+    ensure(!ui.get_open(), || "Escape did not close the dialog".into())?;
     ui.set_busy(true);
     settle();
     open(&ui)?;
@@ -92,17 +90,20 @@ fn di3_escape() -> Check {
     ensure(ui.get_cancelled_count() == 1 && ui.get_open(), || "busy: Escape did something".into())
 }
 
-/// DI4: the scrim cancels; the top button (the title bar) is inert while open; busy: the scrim does nothing.
+/// DI4: the scrim closes and cancels; the top button (the title bar) is inert while open; busy: the scrim does nothing.
 fn di4_scrim() -> Check {
     let ui = probe()?;
     open(&ui)?;
     click_at(&ui, 10.0, 100.0);
     settle();
-    ensure(ui.get_cancelled_count() == 1, || format!("scrim click: cancelled {}, expected 1", ui.get_cancelled_count()))?;
+    ensure(ui.get_cancelled_count() == 1 && !ui.get_open(), || {
+        format!("scrim click: cancelled {} (expected 1), open {} (expected false)", ui.get_cancelled_count(), ui.get_open())
+    })?;
+    open(&ui)?;
     // a click on the panel's own space is not a scrim click: the panel is centred, 460 wide, in x 70..530
     click_at(&ui, 300.0, 230.0);
     settle();
-    ensure(ui.get_cancelled_count() == 1, || "a click on the panel reached the scrim".into())?;
+    ensure(ui.get_cancelled_count() == 1 && ui.get_open(), || "a click on the panel reached the scrim".into())?;
     // the "title bar" is outside the dialog's area: inert while open
     click_at(&ui, 60.0, 25.0);
     settle();
@@ -139,6 +140,7 @@ fn di5_primary() -> Check {
     press(&ui, Key::Tab);
     press(&ui, Key::Return);
     ensure(ui.get_accepted_count() == 2, || format!("Tab, Enter: accepted {} times, expected 2", ui.get_accepted_count()))?;
+    ensure(ui.get_open(), || "accepting closed the dialog: only the app's close() does".into())?;
     // Cancel button
     let cancel = find(&ui, "Cancel").ok_or("no Cancel button")?;
     cancel.invoke_accessible_default_action();
@@ -180,4 +182,50 @@ fn di7_roles() -> Check {
     ui.invoke_close_dialog();
     settle();
     ensure(find(&ui, "extra body").is_none(), || "the body outlives the dialog".into())
+}
+
+/// DI8: Escape closes and fires `cancelled` once; the Cancel button the same; OK fires `accepted` and the dialog stays
+/// open until the app calls `close()` (twice is harmless); busy blocks Escape and Cancel (the buttons are disabled).
+fn di8_close() -> Check {
+    let ui = probe()?;
+    // Escape
+    open(&ui)?;
+    press(&ui, Key::Escape);
+    ensure(!ui.get_open() && ui.get_cancelled_count() == 1 && ui.get_closed_count() == 1, || {
+        format!("Escape: open {} cancelled {} closed {}, expected false 1 1", ui.get_open(), ui.get_cancelled_count(), ui.get_closed_count())
+    })?;
+    // Cancel button
+    open(&ui)?;
+    let cancel = find(&ui, "Cancel").ok_or("no Cancel button")?;
+    cancel.invoke_accessible_default_action();
+    settle();
+    ensure(!ui.get_open() && ui.get_cancelled_count() == 2 && ui.get_closed_count() == 2, || {
+        format!("Cancel: open {} cancelled {} closed {}, expected false 2 2", ui.get_open(), ui.get_cancelled_count(), ui.get_closed_count())
+    })?;
+    // OK accepts and stays open until the app closes it
+    open(&ui)?;
+    let pair = find(&ui, "Pair").ok_or("no primary button")?;
+    pair.invoke_accessible_default_action();
+    settle();
+    ensure(ui.get_open() && ui.get_accepted_count() == 1 && ui.get_cancelled_count() == 2, || {
+        format!("OK: open {} accepted {} cancelled {}, expected true 1 2", ui.get_open(), ui.get_accepted_count(), ui.get_cancelled_count())
+    })?;
+    ui.invoke_close_dialog();
+    settle();
+    ui.invoke_close_dialog();
+    settle();
+    ensure(!ui.get_open() && ui.get_closed_count() == 3 && ui.get_cancelled_count() == 2, || {
+        format!("close(): open {} closed {} cancelled {}, expected false 3 2", ui.get_open(), ui.get_closed_count(), ui.get_cancelled_count())
+    })?;
+    // busy: Escape and Cancel do nothing
+    ui.set_busy(true);
+    settle();
+    open(&ui)?;
+    press(&ui, Key::Escape);
+    let cancel = find(&ui, "Cancel").ok_or("no Cancel button")?;
+    cancel.invoke_accessible_default_action();
+    settle();
+    ensure(ui.get_open() && ui.get_cancelled_count() == 2, || {
+        format!("busy: open {} cancelled {}, expected true 2", ui.get_open(), ui.get_cancelled_count())
+    })
 }
