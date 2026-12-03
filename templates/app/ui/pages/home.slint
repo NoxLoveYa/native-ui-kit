@@ -1,0 +1,56 @@
+// Home: the page to replace. Start here: ui/pages/home.slint; Rust side: src/app.rs.
+import { Theme } from "@nuk/tokens.slint";
+import { Button, ButtonKind } from "@nuk/button.slint";
+import { ScrollArea } from "@nuk/scroll.slint";
+import { AppState } from "../state.slint";
+import { HeroCard } from "../widgets/hero-card.slint";
+
+export component HomePage inherits Rectangle {
+    ScrollArea {
+        content-padding: Theme.t.space.xl;
+        content-spacing: Theme.t.space.l;
+
+        HorizontalLayout {
+            alignment: center;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                max-width: 720px;
+                spacing: Theme.t.space.l;
+
+                Text {
+                    text: AppState.display-name;
+                    color: Theme.t.text;
+                    font-size: Theme.t.font.display;
+                    font-weight: Theme.t.font.weight-semibold;
+                }
+                HeroCard {
+                    title: AppState.display-name;
+                    text: @tr("An app-owned widget: a glass card with a band in the app's own hero colours (ui/widgets/hero-card.slint, themes/app-dark.json).");
+                }
+                HorizontalLayout {
+                    spacing: Theme.t.space.s;
+                    alignment: start;
+                    Button {
+                        text: @tr("Show a toast");
+                        kind: ButtonKind.primary;
+                        clicked => {
+                            AppState.toast-demo();
+                        }
+                    }
+                    Button {
+                        text: @tr("Open settings");
+                        clicked => {
+                            AppState.page-changed("settings");
+                        }
+                    }
+                }
+                Text {
+                    text: @tr("Start here: ui/pages/home.slint.");
+                    color: Theme.t.dim;
+                    font-size: Theme.t.font.small;
+                    wrap: word-wrap;
+                }
+            }
+        }
+    }
+}

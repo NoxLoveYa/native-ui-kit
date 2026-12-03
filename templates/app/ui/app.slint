@@ -1,0 +1,101 @@
+// The app window: a frameless window on a Mica backdrop, a title bar with a Settings button, one page at a time, and the
+// toast. The window pattern of the kit's title-bar.slint; `KitRoot` feeds the popups and owns Ctrl+Z.
+//
+// Add a page: a file in pages/, an import and an `if AppState.page == "<id>": <Page> { }` line below, the id in
+// `known_page` of src/app.rs.
+import { Theme } from "@nuk/tokens.slint";
+import { TitleBar } from "@nuk/title-bar.slint";
+import { KitRoot } from "@nuk/root.slint";
+import { Toast } from "@nuk/toast.slint";
+import { Button, ButtonKind, ButtonSize } from "@nuk/button.slint";
+import { Icons } from "@nuk/icon.slint";
+import { AppState } from "state.slint";
+import { HomePage } from "pages/home.slint";
+import { SettingsPage } from "pages/settings.slint";
+{%- if theme_editor %}
+import { ThemesPage } from "pages/themes.slint";
+{%- endif %}
+
+// What Rust and the glue macros reach from the main file: the tokens, the kit globals (WindowChrome: chrome_glue!,
+// KitToast: toast_glue!, KitFocus: focus_glue!), the app's own tokens and state.
+export { Theme, KitTokens } from "@nuk/tokens.slint";
+export { WindowChrome } from "@nuk/chrome.slint";
+export { KitToast } from "@nuk/root.slint";
+export { KitFocus } from "@nuk/focus.slint";
+export { SelectOption } from "@nuk/select.slint";
+{%- if theme_editor %}
+export { KitThemeEditor } from "@nuk/theme-editor.slint";
+export { KitColorText, KitColorParse } from "@nuk/color-field.slint";
+{%- endif %}
+export { AppTheme, AppTokens } from "app-tokens.slint";
+export { AppState } from "state.slint";
+{%- if tray %}
+export { AppTray } from "tray.slint";
+{%- endif %}
+
+export component AppWindow inherits Window {
+    title: AppState.display-name;
+    icon: @image-url("assets/app.png");
+    no-frame: true;
+    // An alpha swapchain: the Mica backdrop shows through, tinted by the Rectangle below.
+    background: transparent;
+    resize-border-width: 6px;
+    // 500 px or less keeps the snap layout zones usable.
+    min-width: 480px;
+    min-height: 360px;
+    // Not the page's: a page whose content has a maximum width would make the window shrink to it.
+    max-width: 16384px;
+    preferred-width: 960px;
+    preferred-height: 640px;
+    // The kit's bundled font (JetBrains Mono): every window sets it, or text falls back to the system font.
+    default-font-family: Theme.t.font.family;
+    default-font-size: Theme.t.font.body;
+
+    KitRoot {
+        // Ctrl+, opens Settings (from the editor page too: Rust asks first when the draft has unsaved changes).
+        KeyBinding {
+            keys: @keys(Control + ",");
+            activated => {
+                AppState.page-changed("settings");
+            }
+        }
+
+        Rectangle {
+            background: Theme.t.bg;
+        }
+
+        VerticalLayout {
+            TitleBar {
+                title: AppState.display-name;
+                icon: @image-url("assets/app.png");
+
+                HorizontalLayout {
+                    alignment: end;
+                    padding-right: Theme.t.space.s;
+                    Button {
+                        y: (parent.height - self.height) / 2;
+                        text: @tr("Settings");
+                        icon: Icons.sliders;
+                        kind: ButtonKind.ghost;
+                        size: ButtonSize.small;
+                        // Not `toggle: true`: a toggle writes its own `checked` and would end this binding.
+                        checked: AppState.page == "settings";
+                        tooltip: @tr("Settings (Ctrl+,)");
+                        clicked => {
+                            AppState.page-changed(AppState.page == "settings" ? "home" : "settings");
+                        }
+                    }
+                }
+            }
+
+            if AppState.page == "home": HomePage { }
+            if AppState.page == "settings": SettingsPage { }
+            {%- if theme_editor %}
+            if AppState.page == "themes": ThemesPage { }
+            {%- endif %}
+        }
+
+        // Last: it draws on top and its buttons come last in the Tab order.
+        Toast { }
+    }
+}

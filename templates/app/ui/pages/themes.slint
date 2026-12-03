@@ -1,0 +1,46 @@
+// The theme editor page: a Back button, then the kit's ThemeEditor over the rest. Leaving the page goes through Rust
+// (`page-changed`), which asks first when the draft has unsaved changes and ends the editor's live preview.
+import { Theme } from "@nuk/tokens.slint";
+import { Button, ButtonKind, ButtonSize } from "@nuk/button.slint";
+import { Icons } from "@nuk/icon.slint";
+import { ThemeEditor } from "@nuk/theme-editor.slint";
+import { AppState } from "../state.slint";
+
+export component ThemesPage inherits Rectangle {
+    private property <length> header-height: 44px;
+
+    HorizontalLayout {
+        y: 0px;
+        height: root.header-height;
+        padding: Theme.t.space.s;
+        spacing: Theme.t.space.s;
+        alignment: start;
+        Button {
+            y: (parent.height - self.height) / 2;
+            text: @tr("Settings");
+            icon: Icons.chevrons-left;
+            kind: ButtonKind.ghost;
+            size: ButtonSize.small;
+            label: @tr("Back to settings");
+            clicked => {
+                AppState.page-changed("settings");
+            }
+        }
+        Text {
+            text: @tr("Themes");
+            color: Theme.t.text;
+            font-size: Theme.t.font.title;
+            font-weight: Theme.t.font.weight-semibold;
+            vertical-alignment: center;
+        }
+    }
+
+    // Sized from the page, not by a layout: the editor switches between its wide and narrow layout on its own width,
+    // and a layout that sized it from its content would loop. The wide layout starts at 760 px.
+    ThemeEditor {
+        x: 0px;
+        y: root.header-height;
+        width: root.width;
+        height: root.height - root.header-height;
+    }
+}

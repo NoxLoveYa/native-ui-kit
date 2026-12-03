@@ -1,0 +1,148 @@
+# cargo-generate template of a native-ui-kit (nuk) app. Spec: docs/design/phase-5-app-template.md
+#
+#   cargo generate --git <kit url> --tag <kit tag> templates/app          (once the kit repo is pushed)
+#   cargo generate --path <kit checkout>\templates\app                    (a local kit checkout)
+#
+# Install the tool once: cargo install cargo-generate --locked --version 0.26.0
+
+[template]
+cargo_generate_version = ">=0.26.0, <0.27.0"
+
+# Only these files are run through Liquid; every other file (PNG, ICO, licence text, most .slint and .rs) is copied
+# byte for byte. A listed file must not hold `{{` or `{%` except as a placeholder or a tag.
+include = [
+    "Cargo.toml",
+    "README.md",
+    ".cargo/config.toml.example",
+    "slint-project.json",
+    "src/meta.rs",
+    "src/main.rs",
+    "src/app.rs",
+    "src/settings.rs",
+    "src/control.rs",
+    "ui/app.slint",
+    "ui/app-tokens.slint",
+    "ui/widgets/slint-credit.slint",
+    "themes/app-dark.json",
+    "themes/app-light.json",
+    "themes/brand-dark.json",
+    "themes/brand-light.json",
+]
+
+[hooks]
+pre = ["pre.rhai"]
+
+# ---- what is left out when a switch is off -------------------------------------------------------------------------
+
+[conditional.'!tray']
+ignore = ["ui/tray.slint", "src/tray.rs", "ui/assets/tray.png"]
+
+[conditional.'!theme_editor']
+ignore = ["ui/pages/themes.slint"]
+
+[conditional.'kit_source == "git"']
+ignore = ["slint-project.json"]
+
+[conditional.'license != "gpl-3.0"']
+ignore = ["LICENSE"]
+
+# ---- placeholders --------------------------------------------------------------------------------------------------
+# `project-name` is built in (cargo-generate makes it kebab-case); `pre.rhai` rejects the names of kit crates.
+
+[placeholders.display_name]
+type = "string"
+prompt = "Display name (window title, tray tooltip, About, version info)"
+default = "My App"
+regex = "^[A-Za-z0-9][A-Za-z0-9 ._+&'()-]{0,63}$"
+
+[placeholders.app_id]
+type = "string"
+prompt = "App id (reverse DNS, e.g. dev.example.my-app): single instance, %APPDATA% folder, autostart"
+default = "dev.example.my-app"
+regex = "^[A-Za-z0-9._-]{1,64}$"
+
+[placeholders.publisher]
+type = "string"
+prompt = "Publisher (About, version info, README; may be empty)"
+default = ""
+regex = "^[A-Za-z0-9 ._+&'(),-]{0,64}$"
+
+[placeholders.description]
+type = "string"
+prompt = "One-line description (Cargo.toml, exe version info)"
+default = "A native Windows 11 app built on native-ui-kit"
+regex = "^[A-Za-z0-9][A-Za-z0-9 ._+&'(),:;!?-]{0,119}$"
+
+[placeholders.version]
+type = "string"
+prompt = "Version"
+default = "0.1.0"
+regex = "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+
+[placeholders.accent]
+type = "string"
+prompt = "Accent colour of the dark theme (#rrggbb)"
+default = "#2ee6d6"
+regex = "^#[0-9a-fA-F]{6}$"
+
+[placeholders.accent_light]
+type = "string"
+prompt = "Accent colour of the light theme (#rrggbb)"
+default = "#077066"
+regex = "^#[0-9a-fA-F]{6}$"
+
+[placeholders.license]
+type = "string"
+prompt = "Licence of this app: gpl-3.0 (Slint under GPLv3, LICENSE file shipped) or slint-royalty-free (closed source; About shows Slint's AboutSlint)"
+choices = ["gpl-3.0", "slint-royalty-free"]
+default = "gpl-3.0"
+
+[placeholders.tray]
+type = "bool"
+prompt = "Tray icon (close-to-tray, start hidden)?"
+default = true
+
+[placeholders.autostart]
+type = "bool"
+prompt = "'Start with Windows' setting?"
+default = true
+
+[placeholders.single_instance]
+type = "bool"
+prompt = "Single instance (a second launch shows the first)?"
+default = true
+
+[placeholders.dialogs]
+type = "bool"
+prompt = "File dialogs (the 'Import theme file' button; pulls in rfd)?"
+default = false
+
+[placeholders.theme_editor]
+type = "bool"
+prompt = "Theme editor page (about 4.7 MB of executable)?"
+default = true
+
+[placeholders.kit_source]
+type = "string"
+prompt = "How the app reaches native-ui-kit: git (tag) or path (a local checkout)"
+choices = ["git", "path"]
+default = "git"
+
+[placeholders.kit_git]
+type = "string"
+prompt = "Kit git URL"
+default = "https://github.com/NoxLoveYa/native-ui-kit"
+regex = "^https://[^\"\\s]+$"
+
+[placeholders.kit_tag]
+type = "string"
+prompt = "Kit git tag"
+default = "v0.1.0"
+regex = "^v[0-9]+\\.[0-9]+\\.[0-9]+$"
+
+# Asked only for `kit_source = "path"`. Forward slashes: a TOML basic string would need `\\`.
+[conditional.'kit_source == "path"'.placeholders.kit_path]
+type = "string"
+prompt = "Path of the native-ui-kit checkout (forward slashes)"
+default = "<repo>"
+regex = "^[^\"\\\\]+$"

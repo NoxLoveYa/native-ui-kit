@@ -1,0 +1,214 @@
+// Settings: one scrolling page of three kit Cards: Appearance, Startup and tray, About. Rows of a service this build
+// does not have are hidden by the `has-*` flags of AppState (Rust sets them), so this file needs no template tags.
+import { Theme } from "@nuk/tokens.slint";
+import { ScrollArea } from "@nuk/scroll.slint";
+import { Card } from "@nuk/card.slint";
+import { Select } from "@nuk/select.slint";
+import { ToggleRow } from "@nuk/switch.slint";
+import { Button, ButtonKind } from "@nuk/button.slint";
+import { Banner, BannerTone } from "@nuk/banner.slint";
+import { Dialog } from "@nuk/dialog.slint";
+import { AppState } from "../state.slint";
+import { SlintCredit } from "../widgets/slint-credit.slint";
+
+// A label over its control, so a 480 px window does not squeeze either.
+component Field inherits Rectangle {
+    in property <string> label;
+    min-height: col.min-height;
+    preferred-height: col.preferred-height;
+
+    col := VerticalLayout {
+        spacing: Theme.t.space.xs;
+        Text {
+            text: root.label;
+            color: Theme.t.text;
+            font-size: Theme.t.font.body;
+            font-weight: Theme.t.font.weight-medium;
+            accessible-role: none;
+        }
+        @children
+    }
+}
+
+component Caption inherits Text {
+    color: Theme.t.dim;
+    font-size: Theme.t.font.small;
+    wrap: word-wrap;
+}
+
+export component SettingsPage inherits Rectangle {
+    ScrollArea {
+        content-padding: Theme.t.space.xl;
+        content-spacing: Theme.t.space.l;
+
+        HorizontalLayout {
+            alignment: center;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                max-width: 720px;
+                spacing: Theme.t.space.l;
+
+                Text {
+                    text: @tr("Settings");
+                    color: Theme.t.text;
+                    font-size: Theme.t.font.title;
+                    font-weight: Theme.t.font.weight-semibold;
+                }
+
+                Card {
+                    title: @tr("Appearance");
+                    collapsible: false;
+                    VerticalLayout {
+                        spacing: Theme.t.space.m;
+                        Field {
+                            label: @tr("Theme");
+                            Select {
+                                label: @tr("Theme");
+                                options: AppState.themes;
+                                value <=> AppState.theme-id;
+                                selected(id) => {
+                                    AppState.select-theme(id);
+                                }
+                            }
+                        }
+                        if AppState.theme-problem != "": Banner {
+                            tone: BannerTone.warn;
+                            title: AppState.theme-problem;
+                            action-text: AppState.has-editor ? @tr("Edit themes…") : "";
+                            action => {
+                                AppState.edit-themes();
+                            }
+                        }
+                        Field {
+                            label: @tr("Window material");
+                            Select {
+                                label: @tr("Window material");
+                                options: AppState.materials;
+                                value <=> AppState.material;
+                                enabled: AppState.material-enabled;
+                                selected(id) => {
+                                    AppState.choose-material(id);
+                                }
+                            }
+                            if !AppState.material-enabled: Caption {
+                                text: AppState.material-reason;
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: Theme.t.space.s;
+                            alignment: start;
+                            if AppState.has-editor: Button {
+                                text: @tr("Edit themes…");
+                                kind: ButtonKind.primary;
+                                clicked => {
+                                    AppState.edit-themes();
+                                }
+                            }
+                            Button {
+                                text: @tr("Open themes folder");
+                                clicked => {
+                                    AppState.open-themes-folder();
+                                }
+                            }
+                            if AppState.has-dialogs: Button {
+                                text: @tr("Import theme file…");
+                                clicked => {
+                                    AppState.import-theme();
+                                }
+                            }
+                            Button {
+                                text: @tr("Reload");
+                                kind: ButtonKind.ghost;
+                                clicked => {
+                                    AppState.reload-themes();
+                                }
+                            }
+                        }
+                        Caption {
+                            text: @tr("Theme files: ") + AppState.themes-dir;
+                            overflow: elide;
+                            wrap: no-wrap;
+                        }
+                    }
+                }
+
+                if AppState.has-autostart || AppState.has-tray: Card {
+                    title: @tr("Startup and tray");
+                    collapsible: false;
+                    VerticalLayout {
+                        if AppState.has-autostart: ToggleRow {
+                            label: @tr("Start with Windows");
+                            hint: AppState.autostart-hint;
+                            checked <=> AppState.autostart;
+                            toggled(on) => {
+                                AppState.autostart-toggled(on);
+                            }
+                        }
+                        if AppState.has-tray: ToggleRow {
+                            label: @tr("Close button hides the window to the tray");
+                            hint: @tr("Quit from the tray menu.");
+                            checked <=> AppState.close-to-tray;
+                            toggled(on) => {
+                                AppState.close-to-tray-toggled(on);
+                            }
+                        }
+                    }
+                }
+
+                Card {
+                    title: @tr("About");
+                    collapsible: false;
+                    VerticalLayout {
+                        spacing: Theme.t.space.s;
+                        Text {
+                            text: AppState.display-name + " " + AppState.version;
+                            color: Theme.t.text;
+                            font-weight: Theme.t.font.weight-medium;
+                            wrap: word-wrap;
+                        }
+                        if AppState.copyright != "": Caption {
+                            text: AppState.copyright;
+                        }
+                        if AppState.licence != "": Caption {
+                            text: AppState.licence;
+                        }
+                        SlintCredit { }
+                        HorizontalLayout {
+                            alignment: start;
+                            Button {
+                                text: @tr("Third-party licences…");
+                                focus-id: "third-party";
+                                clicked => {
+                                    notices.show();
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    notices := Dialog {
+        width: parent.width;
+        height: parent.height;
+        title: @tr("Third-party licences");
+        text: "";
+        primary-text: @tr("Close");
+        panel-width: 560px;
+        // Cancel, Escape and the scrim close it by themselves; the primary button leaves it open for the app to close.
+        accepted => {
+            notices.close();
+        }
+        ScrollArea {
+            height: 280px;
+            content-padding: 0px;
+            Text {
+                text: AppState.notices;
+                color: Theme.t.dim-on-glass;
+                font-size: Theme.t.font.small;
+                wrap: word-wrap;
+            }
+        }
+    }
+}

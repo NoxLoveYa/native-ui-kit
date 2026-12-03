@@ -1,0 +1,4 @@
+/target
+# A local kit checkout (see .cargo/config.toml.example): holds a path that is yours alone.
+/.cargo/config.toml
+/slint-project.json

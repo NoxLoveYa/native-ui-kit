@@ -1,0 +1,52 @@
+// AppState: the contract between Rust (src/app.rs, src/settings.rs) and the pages. Rust writes the `in` and `in-out`
+// properties and handles the callbacks; the pages only read and call. A control that writes its own value (Select,
+// ToggleRow) is bound two-way to an `in-out` property here, so a change from Rust (a failed selection, Task Manager
+// switching autostart off) reaches the control and the user's own change reaches Rust.
+import { SelectOption } from "@nuk/select.slint";
+
+export global AppState {
+    // home | settings | themes. Only Rust writes it (leaving the editor may ask first): the pages call page-changed.
+    in property <string> page: "home";
+
+    in property <string> display-name;
+    in property <string> version;
+    // The About lines: copyright, then the licence notice (empty lines are left out).
+    in property <string> copyright;
+    in property <string> licence;
+
+    in property <[SelectOption]> themes;
+    in-out property <string> theme-id;
+    // "" or the banner text ("Ocean has 3 problems.").
+    in property <string> theme-problem;
+    in property <[SelectOption]> materials;
+    // theme | none | acrylic | mica | mica-alt
+    in-out property <string> material;
+    in property <bool> material-enabled: true;
+    in property <string> material-reason;
+    in property <string> themes-dir;
+
+    // The services this build has. A service that is off leaves no code behind; its rows are hidden here.
+    in property <bool> has-editor;
+    in property <bool> has-dialogs;
+    in property <bool> has-autostart;
+    in property <bool> has-tray;
+
+    in-out property <bool> autostart;
+    in property <string> autostart-hint;
+    in-out property <bool> close-to-tray;
+
+    // nuk::notices::THIRD_PARTY: the licences of the font, the icons, the kit and Slint.
+    in property <string> notices;
+
+    callback page-changed(string);
+    callback select-theme(string);
+    callback choose-material(string);
+    callback edit-themes();
+    callback open-themes-folder();
+    callback import-theme();
+    callback reload-themes();
+    callback autostart-toggled(bool);
+    callback close-to-tray-toggled(bool);
+    // Home's example button.
+    callback toast-demo();
+}
