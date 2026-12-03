@@ -1,17 +1,145 @@
-// STUB (WP5): the Tabs page. Replace with the state matrix and the live demo (phase-3-widgets.md section 8.3); keep the
-// exported names: TabsPage and DemoTabs.
-import { PageHeader } from "../parts/page-header.slint";
+// Tabs: the state matrix (drawn with TabSkin, so a quiet window that cannot hover or focus still shows every state) and
+// a live bar with its panels. Demo states: default (the first tab), second (the second tab).
+// `demo-cmd tabs select <id>` chooses a tab from code and reports `changed`.
 import { Theme } from "@nuk/tokens.slint";
+import { Tabs, TabItem, TabPanel, TabSkin } from "@nuk/tabs.slint";
+import { Button } from "@nuk/button.slint";
+import { Icons } from "@nuk/icon.slint";
+import { PageHeader } from "../parts/page-header.slint";
+import { Gallery } from "../state.slint";
 
-export global DemoTabs { }
+export global DemoTabs {
+    // `demo-cmd tabs select <id>`: Rust names the tab and bumps the counter, the page chooses it.
+    in-out property <string> select-target;
+    in-out property <int> select-seq;
+}
+
+// One row of the matrix: a tab in every state. The underline is the bar's; it is drawn here under the selected cells.
+component StateRow inherits Rectangle {
+    in property <string> name;
+    in property <string> label;
+    // Empty: a tab with text only.
+    in property <image> icon;
+
+    height: 52px;
+
+    HorizontalLayout {
+        spacing: Theme.t.space.s;
+        Text {
+            width: 72px;
+            text: root.name;
+            color: Theme.t.dim;
+            font-size: Theme.t.font.small;
+            vertical-alignment: center;
+        }
+        for s[i] in ["rest", "hover", "selected", "selected + focus", "focus"]: Rectangle {
+            width: 100px;
+            Text {
+                y: 0px;
+                text: s;
+                color: Theme.t.faint;
+                font-size: Theme.t.font.caption;
+            }
+            TabSkin {
+                y: 14px;
+                item: { id: root.label, label: root.label, icon: root.icon };
+                hovered: i == 1;
+                selected: i == 2 || i == 3;
+                focus-visible: i == 3 || i == 4;
+            }
+            if i == 2 || i == 3: Rectangle {
+                x: 8px;
+                y: 48px;
+                width: parent.width - 16px;
+                height: 2px;
+                border-radius: 1px;
+                background: Theme.t.accent;
+            }
+        }
+    }
+}
 
 export component TabsPage inherits Rectangle {
-    VerticalLayout {
-        alignment: start;
-        padding: Theme.t.space.xl;
-        PageHeader {
-            title: "Tabs";
-            subtitle: "In progress (WP5).";
+    in-out property <string> current: "live";
+    private property <string> want: Gallery.demo;
+    private property <int> seq: DemoTabs.select-seq;
+
+    function apply() {
+        root.current = root.want == "second" ? "latency" : "live";
+    }
+    init => {
+        root.apply();
+    }
+    changed want => {
+        root.apply();
+    }
+    changed seq => {
+        root.current = DemoTabs.select-target;
+        Gallery.demo-event("tabs", "changed", root.current);
+    }
+
+    Flickable {
+        VerticalLayout {
+            alignment: start;
+            padding: Theme.t.space.xl;
+            spacing: Theme.t.space.m;
+
+            PageHeader {
+                title: "Tabs";
+                subtitle: "The bar under the title bar. Right and Left move with wrap, Home and End jump, the selection follows the focus, and only the current tab is a Tab stop. The accent underline slides under the current tab.";
+            }
+
+            StateRow { name: "icon + text"; label: "Live"; icon: Icons.live; }
+            StateRow { name: "text only"; label: "Log"; }
+
+            Text {
+                text: "Live";
+                color: Theme.t.dim;
+                font-size: Theme.t.font.small;
+            }
+            Rectangle {
+                height: 44px + 96px;
+                bar := Tabs {
+                    y: 0px;
+                    tabs: [
+                        { id: "live", label: "Live", icon: Icons.live },
+                        { id: "latency", label: "Latency", icon: Icons.latency },
+                        { id: "firmware", label: "Firmware", icon: Icons.firmware },
+                        { id: "log", label: "Log", icon: Icons.log },
+                    ];
+                    current <=> root.current;
+                    changed(id) => {
+                        Gallery.demo-event("tabs", "changed", id);
+                    }
+                    Button {
+                        text: "Settings";
+                        icon: Icons.sliders;
+                        clicked => {
+                            Gallery.demo-event("tabs", "clicked", "settings");
+                        }
+                    }
+                }
+                Rectangle {
+                    y: 52px;
+                    height: 80px;
+                    if root.current == "live": TabPanel {
+                        label: "Live panel";
+                        Text { x: Theme.t.space.l; text: "Live: the panel of the first tab."; color: Theme.t.text; }
+                    }
+                    if root.current == "latency": TabPanel {
+                        label: "Latency panel";
+                        Text { x: Theme.t.space.l; text: "Latency: the panel of the second tab."; color: Theme.t.text; }
+                    }
+                    if root.current == "firmware": TabPanel {
+                        label: "Firmware panel";
+                        Text { x: Theme.t.space.l; text: "Firmware: the panel of the third tab."; color: Theme.t.text; }
+                    }
+                    if root.current == "log": TabPanel {
+                        label: "Log panel";
+                        Text { x: Theme.t.space.l; text: "Log: the panel of the fourth tab."; color: Theme.t.text; }
+                    }
+                }
+            }
         }
     }
 }

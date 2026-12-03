@@ -16,7 +16,7 @@
 // and re-exports the chrome global so Rust can reach it: `export { WindowChrome } from "@nuk/chrome.slint";`
 import { Theme } from "tokens.slint";
 import { WindowChrome } from "chrome.slint";
-import { GlassSurface, Material } from "glass.slint";
+import { GlassEdges, GlassSurface, Material } from "glass.slint";
 
 // Move area: a drag starts a native window move (Aero Snap works), a double click toggles maximize, a right click
 // opens the system menu. Controls placed above it stay clickable; empty space and Text do not take pointer events.
@@ -78,8 +78,26 @@ component CaptionButton inherits Rectangle {
     }
 }
 
+// Phase 3 (phase-3-widgets.md section 5.13): the v1 glass, a bottom edge only (the rim of a title bar is the line it
+// stands on, not a ring around it), and the accessible role `window-title-bar` named by the title. The caption buttons
+// keep their geometry (full height, `caption-button` wide, flush top-right: Rust's HTMAXBUTTON hit test and the snap
+// layouts depend on it) and their names (Minimize, Maximize / Restore, Close).
+//
+// The one `@children` is the slot between the title and the caption buttons, for BOTH of the app's extras: the actions
+// (kit Buttons: Better-Mic's Preview, Mute, Start) and the settings popover (a Button with a `Popover` over the same
+// box, placed last in the actions). Slint has one `@children` per component, so the app lays the two out itself:
+//
+//   TitleBar { title: "Better Mic";
+//       HorizontalLayout { alignment: end; spacing: Theme.t.space.s; padding-right: Theme.t.space.s;
+//           Button { text: @tr("Preview"); … }
+//           Rectangle { width: 92px;                              // the anchor box
+//               settings := Button { text: @tr("Settings"); checked: pop.open; clicked => { pop.toggle(); } }
+//               pop := Popover { align: PopoverAlign.end; label: @tr("Settings"); … } } } }
+//
+// The popover opens under the title bar (below the anchor). Keys: the caption buttons stay out of the Tab order, the
+// content follows the normal rules; Alt+Space, Alt+F4 and Win+arrows are native.
 export component TitleBar inherits Rectangle {
-    // Drawn at the left when non-empty.
+    // Drawn at the left when non-empty; also the accessible name of the bar.
     in property <string> title;
     // 16 px, optional.
     in property <image> icon;
@@ -87,12 +105,15 @@ export component TitleBar inherits Rectangle {
     // The maximize button shows when `WindowChrome.maximizable` is true.
 
     height: Theme.t.size.titlebar;
+    accessible-role: window-title-bar;
+    accessible-label: root.title;
 
-    // Title bar = the `lite` material (liquid-glass A2).
+    // Title bar = the `lite` material (liquid-glass A2), a bottom edge only.
     GlassSurface {
         material: Material.lite;
         radius: 0px;
         elevated: false;
+        edges: GlassEdges.bottom;
     }
 
     TitleDragArea { }
@@ -121,33 +142,42 @@ export component TitleBar inherits Rectangle {
         // The app's content: one root element (usually a HorizontalLayout) that fills the space between the
         // title and the caption buttons. A child with its own height centres itself:
         // `y: (parent.height - self.height) / 2;`.
+        // Clipped: content wider than the room is cut at the caption buttons, never drawn over them.
         Rectangle {
             horizontal-stretch: 1;
             min-width: 0px;
+            clip: true;
             @children
         }
-        if root.show-minimize: CaptionButton {
-            label: "Minimize";
-            glyph: "M 0 5.5 H 10";
-            activated => {
-                WindowChrome.minimize();
+        // The caption buttons are flush with each other and with the right edge: Rust's HTMAXBUTTON hit test
+        // (nuk-shell chrome/hit_test.rs) puts the maximize button at [width - 2 x caption-button, width - caption-button).
+        // They sit in a layout of their own, because the spacing of the layout above would open a gap between them
+        // (check TB3 measures it).
+        HorizontalLayout {
+            spacing: 0px;
+            if root.show-minimize: CaptionButton {
+                label: "Minimize";
+                glyph: "M 0 5.5 H 10";
+                activated => {
+                    WindowChrome.minimize();
+                }
             }
-        }
-        if WindowChrome.maximizable: CaptionButton {
-            label: WindowChrome.maximized ? "Restore" : "Maximize";
-            glyph: WindowChrome.maximized ? "M 2.5 2.5 v -2 h 7 v 7 h -2 M 0.5 2.5 h 7 v 7 h -7 z" : "M 0.5 0.5 h 9 v 9 h -9 z";
-            ext-hover: WindowChrome.max-hover;
-            ext-pressed: WindowChrome.max-pressed;
-            activated => {
-                WindowChrome.toggle-maximize();
+            if WindowChrome.maximizable: CaptionButton {
+                label: WindowChrome.maximized ? "Restore" : "Maximize";
+                glyph: WindowChrome.maximized ? "M 2.5 2.5 v -2 h 7 v 7 h -2 M 0.5 2.5 h 7 v 7 h -7 z" : "M 0.5 0.5 h 9 v 9 h -9 z";
+                ext-hover: WindowChrome.max-hover;
+                ext-pressed: WindowChrome.max-pressed;
+                activated => {
+                    WindowChrome.toggle-maximize();
+                }
             }
-        }
-        CaptionButton {
-            label: "Close";
-            glyph: "M 0 0 l 10 10 M 10 0 l -10 10";
-            is-close: true;
-            activated => {
-                WindowChrome.close();
+            CaptionButton {
+                label: "Close";
+                glyph: "M 0 0 l 10 10 M 10 0 l -10 10";
+                is-close: true;
+                activated => {
+                    WindowChrome.close();
+                }
             }
         }
     }

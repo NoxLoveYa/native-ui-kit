@@ -1,2 +1,47 @@
-// STUB (WP5): the probe window of the title-bar checks. Replace with the real probe; keep the exported name.
-export component TitleBarProbe inherits Window { }
+// Probe of the title-bar checks (TB1, TB2): a TitleBar with the actions in its slot: a Preview button and a Settings
+// button with a Popover over the same box (the settings popover). KitRoot feeds KitWindow, as in an app.
+//
+// P4 (the caption buttons) runs on `ProbeWindow` of probe.slint, not here.
+import { TitleBar } from "@nuk/title-bar.slint";
+import { Button } from "@nuk/button.slint";
+import { Popover, PopoverAlign } from "@nuk/popup.slint";
+import { KitRoot } from "@nuk/root.slint";
+
+export component TitleBarProbe inherits Window {
+    // preferred, not fixed: a Window with a width binding cannot be resized
+    preferred-width: 640px;
+    preferred-height: 300px;
+    in-out property <int> preview-clicks;
+    in-out property <int> panel-clicks;
+    out property <bool> pop-open: pop.open;
+    out property <bool> settings-focus: settings.has-focus;
+    out property <length> bar-height: bar.height;
+    out property <length> bar-width: bar.width;
+    public function toggle-settings() { pop.toggle(); }
+    public function focus-settings() { settings.focus(); }
+
+    KitRoot {
+        VerticalLayout {
+            bar := TitleBar {
+                title: "Probe title";
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+                    padding-right: 8px;
+                    Button { text: "Preview"; clicked => { root.preview-clicks += 1; } }
+                    Rectangle {
+                        width: 96px;
+                        settings := Button { text: "Settings"; checked: pop.open; clicked => { pop.toggle(); } }
+                        pop := Popover {
+                            label: "Settings panel";
+                            align: PopoverAlign.end;
+                            min-panel-width: 200px;
+                            Button { text: "Inside"; clicked => { root.panel-clicks += 1; } }
+                        }
+                    }
+                }
+            }
+            Rectangle { }
+        }
+    }
+}

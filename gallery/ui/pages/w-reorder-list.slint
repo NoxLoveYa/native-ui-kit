@@ -1,17 +1,160 @@
-// STUB (WP5): the ReorderList page. Replace with the state matrix and the live demo (phase-3-widgets.md section 8.3); keep the
-// exported names: ReorderListPage and DemoReorderList.
-import { PageHeader } from "../parts/page-header.slint";
+// ReorderList: a chain of five filter rows with a grip each. Drag a grip (4 px to start), or Tab to a grip and press Space
+// to lift the row from the keyboard; Alt+Up and Alt+Down move a row one step from anywhere inside it, and so do the
+// row's own Move up and Move down buttons. Rows are the app's content (here a lite glass card).
+//
+// Demo states: default; lifted (a keyboard lift of the second row, the gap above the last row); dragging (a pointer
+// drag of the first row over the lower half of the third: the ghost follows the pointer, the line shows the gap).
+// `demo-cmd reorder-list move <from> <to>` moves a row from code, `reset` restores the order, `rows` lists it.
+// The window's own state is not in the model: a state is applied with the session of the list, then left as it is.
 import { Theme } from "@nuk/tokens.slint";
+import { GlassSurface, Material } from "@nuk/glass.slint";
+import { ReorderList, ReorderRow, ReorderMode } from "@nuk/reorder.slint";
+import { Button, ButtonKind, ButtonSize } from "@nuk/button.slint";
+import { Icons } from "@nuk/icon.slint";
+import { PageHeader } from "../parts/page-header.slint";
+import { Gallery } from "../state.slint";
 
-export global DemoReorderList { }
+export global DemoReorderList {
+    // The rows' names, in order. Rust owns the model and moves it with `nuk::reorder::move_in`.
+    in-out property <[string]> rows;
+    callback moved(int, int);
+}
+
+// What the app puts in a row: a card with a name, the step it is at, and Move up and Move down.
+component FilterCard inherits Rectangle {
+    in property <string> title;
+    in property <int> step;
+    in property <bool> can-up;
+    in property <bool> can-down;
+    callback up();
+    callback down();
+
+    height: 52px;
+
+    GlassSurface {
+        material: Material.lite;
+        elevated: false;
+    }
+    HorizontalLayout {
+        padding-left: Theme.t.space.m;
+        padding-right: Theme.t.space.s;
+        spacing: Theme.t.space.xs;
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Text {
+                text: root.title;
+                color: Theme.t.text-on-glass;
+                font-size: Theme.t.font.body;
+                font-weight: Theme.t.font.weight-semibold;
+                overflow: elide;
+                accessible-role: none;
+            }
+            Text {
+                text: "Step \{root.step}";
+                color: Theme.t.dim-on-glass;
+                font-size: Theme.t.font.small;
+                accessible-role: none;
+            }
+        }
+        Rectangle {
+            width: Theme.t.size.control-small;
+            Button {
+                y: (parent.height - self.height) / 2;
+                icon: Icons.up;
+                label: @tr("Move up");
+                kind: ButtonKind.ghost;
+                size: ButtonSize.small;
+                enabled: root.can-up;
+                clicked => {
+                    root.up();
+                }
+            }
+        }
+        Rectangle {
+            width: Theme.t.size.control-small;
+            Button {
+                y: (parent.height - self.height) / 2;
+                icon: Icons.down;
+                label: @tr("Move down");
+                kind: ButtonKind.ghost;
+                size: ButtonSize.small;
+                enabled: root.can-down;
+                clicked => {
+                    root.down();
+                }
+            }
+        }
+    }
+}
 
 export component ReorderListPage inherits Rectangle {
+    private property <string> want: Gallery.demo;
+    private property <string> applied: "-";
+
+    function apply() {
+        list.state.mode = ReorderMode.idle;
+        list.state.focus-index = -1;
+        if (root.want == "lifted") {
+            list.state.label = DemoReorderList.rows[1];
+            list.state.from = 1;
+            list.state.gap = 3;
+            list.state.mode = ReorderMode.keyboard;
+        } else if (root.want == "dragging") {
+            list.state.label = DemoReorderList.rows[0];
+            list.state.from = 0;
+            list.state.gap = 0;
+            // over the lower half of the third row
+            list.state.pointer-y = list.absolute-position.y + 160px;
+            list.state.mode = ReorderMode.pointer;
+        }
+        root.applied = root.want;
+    }
+
+    // Applies the demo state once the page has its layout (the rows find their place from it).
+    Timer {
+        interval: 80ms;
+        running: root.applied != root.want;
+        triggered => {
+            root.apply();
+        }
+    }
+
     VerticalLayout {
         alignment: start;
         padding: Theme.t.space.xl;
+        spacing: Theme.t.space.m;
+
         PageHeader {
             title: "ReorderList";
-            subtitle: "In progress (WP5).";
+            subtitle: "Grip: drag it (4 px), or focus it and press Space to lift, Up, Down, Home and End to move, Space to drop, Escape to cancel. Alt+Up and Alt+Down move a row from anywhere inside it. The line shows where it lands; it is dim where a drop would change nothing.";
+        }
+
+        list := ReorderList {
+            count: DemoReorderList.rows.length;
+            label: @tr("Filters");
+            max-height: 400px;
+            moved(a, b) => {
+                DemoReorderList.moved(a, b);
+                Gallery.demo-event("reorder-list", "moved", "\{a}>\{b}");
+            }
+            for name[i] in DemoReorderList.rows: row := ReorderRow {
+                state <=> list.state;
+                index: i;
+                label: name;
+                FilterCard {
+                    title: name;
+                    step: i + 1;
+                    can-up: row.can-move-up;
+                    can-down: row.can-move-down;
+                    up => {
+                        row.move-up();
+                    }
+                    down => {
+                        row.move-down();
+                    }
+                }
+            }
         }
     }
 }

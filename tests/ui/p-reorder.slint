@@ -1,2 +1,66 @@
-// STUB (WP5): the probe window of the reorder checks. Replace with the real probe; keep the exported name.
-export component ReorderProbe inherits Window { }
+// Probe of the reorder checks (RL1 to RL7): a ReorderList of four rows (Denoise, Gate, EQ, Limiter), a Button before and
+// one after the list (Tab goes there), the pure math of `ReorderMath` through public functions, and the last `moved`.
+// The probe does not move its model: `moved` is what is checked, and the model helper has its own unit tests.
+import { ReorderList, ReorderRow, ReorderMath, ReorderMode } from "@nuk/reorder.slint";
+import { Button } from "@nuk/button.slint";
+
+export component ReorderProbe inherits Window {
+    width: 400px;
+    height: 330px;
+    in property <[string]> rows: ["Denoise", "Gate", "EQ", "Limiter"];
+    in-out property <int> moves;
+    in-out property <int> last-from: -1;
+    in-out property <int> last-to: -1;
+    in-out property <int> after-clicks;
+    // The most height the list takes; RL8 lowers it so that the list scrolls.
+    in-out property <length> list-max: 1000px;
+    out property <string> announcement: list.announcement;
+    out property <int> mode: list.state.mode == ReorderMode.idle ? 0 : list.state.mode == ReorderMode.pointer ? 1 : 2;
+    out property <int> gap: list.state.gap;
+    out property <int> from: list.state.from;
+    out property <bool> after-focus: after.has-focus;
+    // The row whose grip has the focus (-1: none).
+    in-out property <int> grip-focus: -1;
+    public function focus-after() { after.focus(); }
+
+    // `ReorderMath`, reached through the probe (a global that the probe's main file does not export has no Rust API).
+    public function final-index(from: int, k: int) -> int { return ReorderMath.final-index(from, k); }
+    public function gap-for(from: int, final: int) -> int { return ReorderMath.gap-for(from, final); }
+    public function snap(from: int, k: int) -> int { return ReorderMath.snap-to-source(from, k); }
+    public function kgap(from: int, k: int, key: string, count: int) -> int {
+        return ReorderMath.keyboard-gap(from, k, key == "up" ? Key.UpArrow : key == "down" ? Key.DownArrow : key == "home" ? Key.Home : Key.End, count);
+    }
+    public function edge(y: length, top: length, bottom: length) -> length { return ReorderMath.edge-speed(y, top, bottom); }
+
+    VerticalLayout {
+        padding: 8px;
+        spacing: 8px;
+        list := ReorderList {
+            count: root.rows.length;
+            label: "Filters";
+            max-height: root.list-max;
+            moved(a, b) => {
+                root.last-from = a;
+                root.last-to = b;
+                root.moves += 1;
+            }
+            for name[i] in root.rows: ReorderRow {
+                state <=> list.state;
+                index: i;
+                label: name;
+                changed grip-focus => {
+                    if (self.grip-focus) {
+                        root.grip-focus = i;
+                    } else if (root.grip-focus == i) {
+                        root.grip-focus = -1;
+                    }
+                }
+                Rectangle {
+                    height: 36px;
+                    Text { text: name; vertical-alignment: center; accessible-role: none; }
+                }
+            }
+        }
+        after := Button { text: "After"; clicked => { root.after-clicks += 1; } }
+    }
+}

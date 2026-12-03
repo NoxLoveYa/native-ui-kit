@@ -1,10 +1,529 @@
-// STUB (WP5): this file is replaced by the real widget. The exported names are final (phase-3-widgets.md section 4.1);
-// the body is empty so that check P0 compiles the whole kit.
+// ReorderList and ReorderRow (phase-3-widgets.md section 5.19): the pure logic of Better-Cam's `chainDrag.ts`, its pointer
+// and keyboard drag (`useChainDrag.ts`), and the quick Alt+Up / Alt+Down move.
+//
+// How the parts talk. The list owns the one session (`ReorderState`), and every row binds `state <=> list.state`.
+// A row never moves anything: it writes what it knows (its index, the pointer position, the gap it is under) and bumps
+// `drop-seq` or `cancel-seq`; the list watches the two counters, ends the session and raises `moved(from, to)`. The
+// app moves its model (`nuk::reorder::move_in`). Nothing is written to the model while a row is dragged or lifted, so a
+// cancel leaves it untouched.
+//
+// A *gap* k in 0..count is the place above row k (k = count: under the last row). Dropping row `from` into gap k leaves
+// it at `final-index(from, k)`; the gaps `from` and `from + 1` both mean "where it already is".
+//
+// Each row finds the gap itself while the pointer is over it (above or below its own middle, from its absolute
+// position), so rows may have any height and the list needs no geometry of its rows. Rows keep tracking while the list
+// scrolls, because the absolute position changes with it.
+//
+// The list scrolls itself (its own Flickable, not `ScrollArea`: that one lets a quick mouse drag pan its content, which
+// would take the grip's drag away; see the WP5 notes).
+import { Theme } from "tokens.slint";
+import { GlassSurface, Material } from "glass.slint";
+import { FocusRing, Focusable } from "focus.slint";
+import { Icon, Icons } from "icon.slint";
+
 export enum ReorderMode { idle, pointer, keyboard }
+
 export struct ReorderState {
-    mode: ReorderMode, from: int, gap: int, count: int, label: string,
-    pointer-y: length, line-y: length, tick: int, drop-seq: int, cancel-seq: int, focus-index: int,
+    mode: ReorderMode,
+    // The row being dragged or lifted.
+    from: int,
+    // The gap it would be dropped into (-1: none yet).
+    gap: int,
+    // The number of rows (written by the list).
+    count: int,
+    // The accessible name of the row being moved (the ghost and the announcements say it).
+    label: string,
+    // The pointer's y while dragging, and the y of the drop line, both in window coordinates.
+    pointer-y: length,
+    line-y: length,
+    // Counts the frames of the edge auto-scroll (while the pointer rests in the 56 px edge zone).
+    tick: int,
+    // A row bumps one of these to end the session; the list reacts.
+    drop-seq: int,
+    cancel-seq: int,
+    // After a move the row at this index takes the focus on its grip, and resets it to -1 (-1: none).
+    focus-index: int,
 }
-export global ReorderMath { }
-export component ReorderList inherits Rectangle { }
-export component ReorderRow inherits Rectangle { }
+
+export global ReorderMath {
+    // Where the row at `from` ends up when dropped into gap `k`.
+    pure public function final-index(from: int, k: int) -> int {
+        return k > from ? k - 1 : k;
+    }
+    // The gap that puts the row at index `final`: the inverse of `final-index`.
+    pure public function gap-for(from: int, final: int) -> int {
+        return final > from ? final + 1 : final;
+    }
+    // The two gaps next to the source row both mean "stay": the line shows at the source and a drop does nothing.
+    pure public function snap-to-source(from: int, k: int) -> int {
+        return (k == from || k == from + 1) ? from : k;
+    }
+    // The gap after an Up, Down, Home or End key (its text, `Key.UpArrow` and so on) while a row is lifted: it lands one
+    // step earlier or later, or at an end, never outside 0..count - 1.
+    pure public function keyboard-gap(from: int, k: int, key: string, count: int) -> int {
+        let now = k > from ? k - 1 : k;
+        let next = key == Key.UpArrow ? now - 1 : key == Key.DownArrow ? now + 1 : key == Key.Home ? 0 : count - 1;
+        let last = count - 1;
+        let clamped = next < 0 ? 0 : next > last ? last : next;
+        return clamped > from ? clamped + 1 : clamped;
+    }
+    // The scroll step of this tick: negative near the top edge, positive near the bottom, 0 elsewhere. It grows linearly from 0 at
+    // the zone's inner border (56 px) to 18 px at the edge and stays there beyond it.
+    pure public function edge-speed(y: length, top: length, bottom: length) -> length {
+        return y < top + 56px ? -18px * Math.min(1.0, (top + 56px - y) / 56px)
+            : y > bottom - 56px ? 18px * Math.min(1.0, (y - (bottom - 56px)) / 56px) : 0px;
+    }
+}
+
+// The row: a grip and the app's content (`@children`: a Card, a navigator row).
+//
+// Pointer: press the grip and move 4 px (`DRAG_THRESHOLD`), so a click stays a click. Keyboard: Space or Enter on the grip
+// lifts the row, Up, Down, Home and End move the gap, Space or Enter drops it, Escape cancels, Tab cancels and moves on,
+// and so does any other way the grip loses the focus. Alt+Up and Alt+Down anywhere in the row move it one step.
+// The app's own Move up and Move down buttons call `move-up()` and `move-down()` and use `can-move-up` and
+// `can-move-down` for `enabled`.
+export component ReorderRow inherits Rectangle {
+    in-out property <ReorderState> state;
+    in property <int> index;
+    // The accessible name of the row, and what the ghost and the announcements call it.
+    in property <string> label;
+    in property <bool> show-grip: true;
+    // The grip is a Tab stop (Better-Cam keeps it out; the kit includes it so the widget is keyboard-operable alone).
+    in property <bool> grip-focusable: true;
+    out property <bool> can-move-up: root.index > 0 && root.state.count > 1;
+    out property <bool> can-move-down: root.index < root.state.count - 1;
+    // The grip has the focus (the tests read it).
+    out property <bool> grip-focus: grip.has-focus;
+
+    // Move this row one step up or down at once (the app's Move up and Move down buttons).
+    public function move-up() {
+        root.quick(-1);
+    }
+    public function move-down() {
+        root.quick(1);
+    }
+
+    private property <bool> dragged: root.state.mode != ReorderMode.idle && root.state.from == root.index;
+    private property <bool> moving: root.dragged && root.state.mode == ReorderMode.pointer;
+    private property <length> ay: root.absolute-position.y;
+    // The gap this row asks for while the pointer is over it (-1: it is not). The first row also covers what is above it
+    // and the last row what is below it, so the pointer may leave the list at either end.
+    private property <int> pick:
+        root.state.mode != ReorderMode.pointer ? -1 :
+        ((root.state.pointer-y >= root.ay || root.index == 0) && (root.state.pointer-y <= root.ay + root.height || root.index == root.state.count - 1))
+            ? (root.state.pointer-y > root.ay + root.height / 2 ? root.index + 1 : root.index) : -1;
+    // The drop line is drawn at the top of the row the gap is above, or under the last row.
+    private property <bool> line-here:
+        root.state.mode != ReorderMode.idle && (root.state.gap == root.index || (root.state.gap == root.state.count && root.index == root.state.count - 1));
+    private property <length> line-at: root.line-here ? (root.state.gap == root.index ? root.ay : root.ay + root.height) : 0px;
+    private property <int> focus-request: root.state.focus-index;
+    private property <bool> grip-on: root.show-grip && root.state.count > 1;
+
+    function quick(d: int) {
+        let to = root.index + d;
+        if (root.state.mode != ReorderMode.idle || root.state.count < 2 || to < 0 || to >= root.state.count) {
+            return;
+        }
+        root.state.label = root.label;
+        root.state.from = root.index;
+        root.state.gap = ReorderMath.gap-for(root.index, to);
+        root.state.drop-seq += 1;
+    }
+    function lift() {
+        root.state.label = root.label;
+        root.state.from = root.index;
+        root.state.gap = root.index;
+        root.state.mode = ReorderMode.keyboard;
+    }
+    function begin-drag() {
+        root.state.label = root.label;
+        root.state.from = root.index;
+        root.state.gap = root.index;
+        root.state.mode = ReorderMode.pointer;
+    }
+    function sync-line() {
+        if (root.line-here) {
+            root.state.line-y = root.line-at;
+        }
+    }
+    function take-focus() {
+        if (root.state.focus-index >= 0 && root.state.focus-index == root.index && root.show-grip && root.grip-focusable) {
+            grip.focus();
+            root.state.focus-index = -1;
+        }
+    }
+
+    init => {
+        root.take-focus();
+    }
+    changed focus-request => {
+        root.take-focus();
+    }
+    changed pick => {
+        if (root.pick >= 0) {
+            root.state.gap = ReorderMath.snap-to-source(root.state.from, root.pick);
+        }
+    }
+    changed line-here => {
+        root.sync-line();
+    }
+    changed line-at => {
+        root.sync-line();
+    }
+
+    preferred-height: layout.preferred-height;
+    min-height: layout.min-height;
+
+    // The keys of the whole row: Alt+Up and Alt+Down from any control inside it (the grip and the app's content hand
+    // over the keys they do not use).
+    keys := FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        accessible-role: list-item;
+        accessible-label: root.label;
+        accessible-item-index: root.index;
+        accessible-item-count: root.state.count;
+        key-pressed(event) => {
+            if (event.modifiers.alt && !event.modifiers.control && !event.modifiers.meta && !event.modifiers.shift) {
+                if (event.text == Key.UpArrow) {
+                    root.quick(-1);
+                    return accept;
+                }
+                if (event.text == Key.DownArrow) {
+                    root.quick(1);
+                    return accept;
+                }
+            }
+            reject
+        }
+
+        // Not animated, and not the root: an animated root with `@children` loses the placement of the children.
+        Rectangle {
+            opacity: root.dragged ? 0.4 : 1.0;
+
+            layout := HorizontalLayout {
+                spacing: Theme.t.space.xs;
+                Rectangle {
+                    width: root.show-grip ? Theme.t.size.row - Theme.t.space.xs : 0px;
+                    visible: root.show-grip;
+                    VerticalLayout {
+                        alignment: start;
+                        Rectangle {
+                            height: Theme.t.size.row;
+                            Rectangle {
+                                width: parent.width;
+                                height: Theme.t.size.control-small;
+                                y: (parent.height - self.height) / 2;
+                                border-radius: Theme.t.radius.inner;
+                                background: touch.has-hover || root.dragged ? Theme.t.fill-hover : transparent;
+                                animate background { duration: Theme.t.motion.fast; }
+
+                                Icon {
+                                    source: Icons.grip;
+                                    tint: root.dragged ? Theme.t.accent : touch.has-hover ? Theme.t.text : Theme.t.dim;
+                                    x: (parent.width - self.width) / 2;
+                                    y: (parent.height - self.height) / 2;
+                                }
+
+                                // Under the TouchArea: a pointer press reaches the TouchArea first, which hands the focus over.
+                                grip := Focusable {
+                                    enabled: root.grip-on;
+                                    focus-on-tab-navigation: root.grip-focusable;
+                                    accessible-role: button;
+                                    accessible-label: @tr("Move {}, step {} of {}", root.label, root.index + 1, root.state.count);
+                                    accessible-enabled: root.grip-on;
+                                    accessible-action-default => {
+                                        root.lift();
+                                    }
+                                    changed has-focus => {
+                                        if (!self.has-focus && root.state.mode == ReorderMode.keyboard && root.state.from == root.index) {
+                                            root.state.cancel-seq += 1;
+                                        }
+                                    }
+                                    key-pressed(event) => {
+                                        if (event.modifiers.alt || event.modifiers.control || event.modifiers.meta) {
+                                            return reject;
+                                        }
+                                        if (root.state.mode == ReorderMode.keyboard && root.state.from == root.index) {
+                                            if (event.text == " " || event.text == Key.Return) {
+                                                root.state.drop-seq += 1;
+                                                return accept;
+                                            }
+                                            if (event.text == Key.Escape) {
+                                                root.state.cancel-seq += 1;
+                                                return accept;
+                                            }
+                                            if (event.text == Key.Tab || event.text == Key.Backtab) {
+                                                root.state.cancel-seq += 1;
+                                                return reject;
+                                            }
+                                            if (event.text == Key.UpArrow || event.text == Key.DownArrow || event.text == Key.Home || event.text == Key.End) {
+                                                root.state.gap = ReorderMath.keyboard-gap(root.state.from, root.state.gap, event.text, root.state.count);
+                                                return accept;
+                                            }
+                                            return reject;
+                                        }
+                                        if (root.state.mode == ReorderMode.pointer && root.state.from == root.index && event.text == Key.Escape) {
+                                            root.state.cancel-seq += 1;
+                                            return accept;
+                                        }
+                                        if (root.state.mode == ReorderMode.idle && (event.text == " " || event.text == Key.Return)) {
+                                            root.lift();
+                                            return accept;
+                                        }
+                                        reject
+                                    }
+                                }
+                                touch := TouchArea {
+                                    enabled: root.grip-on;
+                                    mouse-cursor: root.moving ? MouseCursor.grabbing : MouseCursor.grab;
+                                    pointer-event(event) => {
+                                        if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
+                                            grip.focus-by-pointer();
+                                        } else if (event.button == PointerEventButton.left && event.kind == PointerEventKind.up) {
+                                            if (root.moving) {
+                                                root.state.drop-seq += 1;
+                                            }
+                                        } else if (event.kind == PointerEventKind.cancel) {
+                                            if (root.moving) {
+                                                root.state.cancel-seq += 1;
+                                            }
+                                        }
+                                    }
+                                    moved => {
+                                        if (!self.pressed) {
+                                            return;
+                                        }
+                                        if (root.state.mode == ReorderMode.idle) {
+                                            // 4 px before a press becomes a drag.
+                                            let dx = (self.mouse-x - self.pressed-x) / 1px;
+                                            let dy = (self.mouse-y - self.pressed-y) / 1px;
+                                            if (dx * dx + dy * dy >= 16) {
+                                                root.begin-drag();
+                                            }
+                                        }
+                                        if (root.moving) {
+                                            root.state.pointer-y = self.absolute-position.y + self.mouse-y;
+                                        }
+                                    }
+                                }
+                                FocusRing {
+                                    show: grip.focus-visible;
+                                    shape-radius: Theme.t.radius.inner;
+                                }
+                            }
+                        }
+                    }
+                }
+                VerticalLayout {
+                    alignment: start;
+                    @children
+                }
+            }
+        }
+    }
+}
+
+// The list: scrolls its rows, draws the drop line and the ghost, narrates for a screen reader, ends the session.
+//
+//   list := ReorderList { count: Chain.rows.length; label: @tr("Filters"); moved(a, b) => { Chain.move(a, b); }
+//       for r[i] in Chain.rows: ReorderRow { state <=> list.state; index: i; label: r.label;  Card { … } } }
+//
+// Give the list a height (a layout, or `max-height`): it grows with its rows up to that and then scrolls.
+export component ReorderList inherits Rectangle {
+    in property <int> count;
+    // The accessible name of the list ("Filters").
+    in property <string> label;
+    in-out property <ReorderState> state: {
+        mode: ReorderMode.idle, from: -1, gap: -1, count: 0, label: "", pointer-y: 0px, line-y: 0px, tick: 0,
+        drop-seq: 0, cancel-seq: 0, focus-index: -1,
+    };
+    // The gap between the rows.
+    in property <length> row-spacing: Theme.t.space.s;
+    // What a screen reader is told ("Lifted Denoise, step 2 of 4. …"); read from a hidden live region.
+    out property <string> announcement;
+    // The row at `from` was dropped at index `to` (its final index). The app moves its model: `nuk::reorder::move_in`.
+    callback moved(int, int);
+
+    private property <ReorderMode> mode-m: root.state.mode;
+    private property <int> gap-m: root.state.gap;
+    private property <int> drop-m: root.state.drop-seq;
+    private property <int> cancel-m: root.state.cancel-seq;
+    private property <length> line-m: root.state.line-y;
+    private property <int> n: root.count;
+    // The gap the last "Step k of N" was said for (-2: the lift has not been said yet).
+    private property <int> said-gap: -2;
+    private property <length> speed: ReorderMath.edge-speed(root.state.pointer-y, fl.absolute-position.y, fl.absolute-position.y + fl.height);
+    private property <length> vh: max(content.preferred-height, fl.height);
+    // The drop line's y in the list: the row's top edge less half the spacing, or the last row's bottom plus half of it.
+    private property <length> line-top: root.state.line-y - root.absolute-position.y + (root.state.gap == root.state.count ? root.row-spacing / 2 : -root.row-spacing / 2);
+
+    preferred-height: content.preferred-height;
+    accessible-role: list;
+    accessible-label: root.label;
+
+    function scroll-by(d: length) {
+        fl.content-y = Math.min(0px, Math.max(fl.height - root.vh, fl.content-y - d));
+    }
+    // Keeps the line 48 px inside the viewport while the arrow keys move it.
+    function reveal(window-y: length) {
+        let y = window-y - fl.absolute-position.y;
+        if (y < 48px) {
+            root.scroll-by(y - 48px);
+        } else if (y > fl.height - 48px) {
+            root.scroll-by(y - (fl.height - 48px));
+        }
+    }
+    function commit() {
+        let from = root.state.from;
+        let final = ReorderMath.final-index(from, root.state.gap);
+        let silent = root.state.mode == ReorderMode.pointer;
+        let name = root.state.label;
+        root.state.mode = ReorderMode.idle;
+        if (from < 0 || from >= root.count || final < 0 || final >= root.count) {
+            return;
+        }
+        if (final != from) {
+            root.moved(from, final);
+            root.state.focus-index = final;
+            if (!silent) {
+                root.announcement = @tr("{} moved to step {}.", name, final + 1);
+            }
+        } else if (!silent) {
+            root.announcement = @tr("{} stays at step {}.", name, from + 1);
+        }
+    }
+    function cancel() {
+        if (root.state.mode == ReorderMode.idle) {
+            return;
+        }
+        let keyboard = root.state.mode == ReorderMode.keyboard;
+        root.state.mode = ReorderMode.idle;
+        if (keyboard) {
+            root.announcement = @tr("Move cancelled.");
+        }
+    }
+    function narrate() {
+        if (root.state.mode != ReorderMode.keyboard) {
+            root.said-gap = -2;
+        } else if (root.said-gap == -2) {
+            root.announcement = @tr("Lifted {}, step {} of {}. Up and down arrows move it, Space drops it, Escape cancels.", root.state.label, root.state.from + 1, root.count);
+            root.said-gap = root.state.gap;
+        } else if (root.state.gap != root.said-gap) {
+            root.announcement = @tr("Step {} of {}.", ReorderMath.final-index(root.state.from, root.state.gap) + 1, root.count);
+            root.said-gap = root.state.gap;
+        }
+    }
+
+    init => {
+        root.state.count = root.count;
+    }
+    changed n => {
+        root.state.count = root.count;
+        // A row that came or went in the middle of a session: its numbers are stale.
+        root.cancel();
+    }
+    changed mode-m => {
+        root.narrate();
+    }
+    changed gap-m => {
+        root.narrate();
+    }
+    changed drop-m => {
+        root.commit();
+    }
+    changed cancel-m => {
+        root.cancel();
+    }
+    changed line-m => {
+        if (root.state.mode == ReorderMode.keyboard) {
+            root.reveal(root.line-m);
+        }
+    }
+
+    Rectangle {
+        clip: true;
+        // Under the content: it only reads the pointer position; the rows take the clicks first.
+        hover := TouchArea { }
+        fl := Flickable {
+            // A press on a row must reach the row, not pan the list: the wheel and the keyboard scroll it.
+            interactive: false;
+            content-height: root.vh;
+            content := VerticalLayout {
+                alignment: start;
+                spacing: root.row-spacing;
+                padding: Theme.t.space.xs;
+                @children
+            }
+        }
+        // The scroll bar (the same look as ScrollArea's).
+        Rectangle {
+            visible: content.preferred-height > fl.height + 0.5px && hover.has-hover;
+            x: root.width - 9px;
+            y: (fl.height - self.height) * (-fl.content-y / max(root.vh - fl.height, 1px));
+            width: 6px;
+            height: min(root.vh, max(24px, fl.height * fl.height / root.vh));
+            border-radius: 3px;
+            background: Theme.t.scrollbar-thumb-hover;
+        }
+    }
+
+    // The drop line: 2 px, `accent` where a drop would move the row, dim where it would do nothing.
+    if root.state.mode != ReorderMode.idle: Rectangle {
+        visible: root.line-top > -2px && root.line-top < root.height + 2px;
+        x: Theme.t.space.xs;
+        y: root.line-top - 1px;
+        width: root.width - 2 * Theme.t.space.xs;
+        height: 2px;
+        border-radius: 1px;
+        background: ReorderMath.snap-to-source(root.state.from, root.state.gap) == root.state.from ? Theme.t.faint : Theme.t.accent;
+    }
+
+    // The ghost: a regular-glass pill with the row's name, following the pointer (pointer mode only).
+    if root.state.mode == ReorderMode.pointer: Rectangle {
+        height: Theme.t.size.control;
+        width: min(root.width - 2 * Theme.t.space.m, ghost-text.preferred-width + 2 * Theme.t.space.l);
+        x: Theme.t.space.m;
+        y: Math.max(0px, Math.min(root.height - self.height, root.state.pointer-y - root.absolute-position.y - self.height / 2));
+        GlassSurface {
+            material: Material.regular;
+            elevated: true;
+            radius: Theme.t.radius.pill ? parent.height / 2 : Theme.t.radius.control;
+        }
+        ghost-text := Text {
+            x: Theme.t.space.l;
+            width: parent.width - 2 * Theme.t.space.l;
+            text: root.state.label;
+            color: Theme.t.text-on-glass;
+            font-size: Theme.t.font.body;
+            font-weight: Theme.t.font.weight-medium;
+            vertical-alignment: center;
+            overflow: elide;
+            accessible-role: none;
+        }
+    }
+
+    // The announcements: not visible, polite. A 1 px element, because one with no size may be left out of the tree.
+    Text {
+        width: 1px;
+        height: 1px;
+        text: root.announcement;
+        color: transparent;
+        font-size: 1px;
+        overflow: clip;
+        accessible-role: text;
+        accessible-label: root.announcement;
+        accessible-live-region: polite;
+    }
+
+    // The edge zone: scrolls while the pointer rests within 56 px of the top or bottom, with or without moving. Runs
+    // only while a row is dragged in the zone.
+    Timer {
+        interval: 16ms;
+        running: root.state.mode == ReorderMode.pointer && root.speed != 0px;
+        triggered => {
+            root.scroll-by(root.speed > 0px ? Math.max(1px, root.speed) : Math.min(-1px, root.speed));
+            root.state.tick += 1;
+        }
+    }
+}

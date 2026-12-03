@@ -1,2 +1,46 @@
-// STUB (WP5): the probe window of the tabs checks. Replace with the real probe; keep the exported name.
-export component TabsProbe inherits Window { }
+// Probe of the tabs checks (TA1 to TA3): a Button before and one after the bar, four tabs, a Settings button as the
+// trailing content, and the panel of the current tab.
+import { Tabs, TabItem, TabPanel } from "@nuk/tabs.slint";
+import { Button } from "@nuk/button.slint";
+import { Icons } from "@nuk/icon.slint";
+
+export component TabsProbe inherits Window {
+    width: 600px;
+    height: 240px;
+    in-out property <string> current: "live";
+    in-out property <string> last-changed;
+    in-out property <int> changes;
+    in-out property <int> settings-clicks;
+    out property <int> focused: tabs.focused-index;
+    out property <bool> bar-focus: tabs.has-focus;
+    out property <bool> before-focus: before.has-focus;
+    out property <bool> settings-focus: settings.has-focus;
+    out property <bool> after-focus: after.has-focus;
+    public function focus-before() { before.focus(); }
+    public function focus-after() { after.focus(); }
+
+    VerticalLayout {
+        before := Button { text: "Before"; }
+        tabs := Tabs {
+            tabs: [
+                { id: "live", label: "Live", icon: Icons.live },
+                { id: "latency", label: "Latency", icon: Icons.latency },
+                { id: "firmware", label: "Firmware", icon: Icons.firmware },
+                { id: "log", label: "Log", icon: Icons.log },
+            ];
+            current <=> root.current;
+            changed(id) => {
+                root.last-changed = id;
+                root.changes += 1;
+            }
+            settings := Button { text: "Settings"; clicked => { root.settings-clicks += 1; } }
+        }
+        Rectangle {
+            if root.current == "live": TabPanel { label: "Live panel"; Text { text: "live"; } }
+            if root.current == "latency": TabPanel { label: "Latency panel"; Text { text: "latency"; } }
+            if root.current == "firmware": TabPanel { label: "Firmware panel"; Text { text: "firmware"; } }
+            if root.current == "log": TabPanel { label: "Log panel"; Text { text: "log"; } }
+        }
+        after := Button { text: "After"; }
+    }
+}

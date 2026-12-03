@@ -1,17 +1,197 @@
-// STUB (WP5): the TitleBar page. Replace with the state matrix and the live demo (phase-3-widgets.md section 8.3); keep the
-// exported names: TitleBarPage and DemoTitleBar.
-import { PageHeader } from "../parts/page-header.slint";
+// TitleBar v1: a bar as Better-Mic draws it (a brand dot, the name, a status, the actions, a Settings button with its
+// popover), over the stripe board so the lite glass and its bottom edge show. The bar is live: it is the real component,
+// so its caption buttons are covered here by a pane that takes the pointer (the window's own bar is at the top), but
+// dragging an empty part of it still moves the window. Demo states: default; settings-open (the popover under the bar).
+// `demo-cmd title-bar toggle` toggles the popover from code. (Better-Mic's Mute button is left out so the bar fits a
+// narrow window; the slot takes any number of actions.)
 import { Theme } from "@nuk/tokens.slint";
+import { TitleBar } from "@nuk/title-bar.slint";
+import { Button, ButtonKind } from "@nuk/button.slint";
+import { Popover, PopoverAlign } from "@nuk/popup.slint";
+import { Icons } from "@nuk/icon.slint";
+import { PageHeader } from "../parts/page-header.slint";
+import { StripeBoard } from "../parts/stripe-board.slint";
+import { Gallery } from "../state.slint";
 
-export global DemoTitleBar { }
+export global DemoTitleBar {
+    in-out property <int> toggle-seq;
+}
 
 export component TitleBarPage inherits Rectangle {
-    VerticalLayout {
-        alignment: start;
-        padding: Theme.t.space.xl;
-        PageHeader {
-            title: "TitleBar";
-            subtitle: "In progress (WP5).";
+    private property <string> want: Gallery.demo;
+    private property <string> applied: "-";
+    private property <int> seq: DemoTitleBar.toggle-seq;
+    private property <bool> running: true;
+    private property <bool> previewing;
+    private property <bool> autostart: true;
+    private property <bool> tray;
+
+    function apply() {
+        pop.close();
+        if (root.want == "settings-open") {
+            pop.show();
+        }
+        root.applied = root.want;
+    }
+    // Opens the popover of the demo state once the page has its size (the popup places itself from it).
+    Timer {
+        interval: 80ms;
+        running: root.applied != root.want;
+        triggered => {
+            root.apply();
+        }
+    }
+    changed seq => {
+        pop.toggle();
+    }
+
+    Flickable {
+        VerticalLayout {
+            alignment: start;
+            padding: Theme.t.space.xl;
+            spacing: Theme.t.space.m;
+
+            PageHeader {
+                title: "TitleBar";
+                subtitle: "Lite glass with a bottom edge only, over whatever the window shows. The title and the caption buttons are the contract of Phase 2 (Minimize, Maximize or Restore, Close, 46 px wide, full height); the actions and the settings popover go in the one slot between them.";
+            }
+
+            StripeBoard {
+                // the bar sits on the stripes (under the white, black and grey patches of the board)
+                height: 160px;
+                Rectangle {
+                    y: 108px;
+                    height: Theme.t.size.titlebar;
+
+                    bar := TitleBar {
+                        title: "Better Mic";
+
+                        HorizontalLayout {
+                            spacing: Theme.t.space.s;
+                            padding-left: Theme.t.space.s;
+                            padding-right: Theme.t.space.s;
+                            // the status: a dot and a word
+                            Rectangle {
+                                width: 52px;
+                                Rectangle {
+                                    x: 0px;
+                                    y: (parent.height - self.height) / 2;
+                                    width: 8px;
+                                    height: 8px;
+                                    border-radius: 4px;
+                                    background: root.running ? Theme.t.accent : Theme.t.faint;
+                                }
+                                Text {
+                                    x: 16px;
+                                    text: root.running ? "Live" : "Idle";
+                                    color: root.running ? Theme.t.accent : Theme.t.dim;
+                                    font-size: Theme.t.font.small;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            Rectangle {
+                                horizontal-stretch: 1;
+                                min-width: 0px;
+                            }
+                            Rectangle {
+                                width: 92px;
+                                Button {
+                                    y: (parent.height - self.height) / 2;
+                                    text: root.previewing ? "Previewing" : "Preview";
+                                    checked: root.previewing;
+                                    enabled: root.running;
+                                    clicked => {
+                                        root.previewing = !root.previewing;
+                                        Gallery.demo-event("title-bar", "clicked", "preview");
+                                    }
+                                }
+                            }
+                            Rectangle {
+                                width: 72px;
+                                Button {
+                                    y: (parent.height - self.height) / 2;
+                                    text: root.running ? "Stop" : "Start";
+                                    kind: root.running ? ButtonKind.danger : ButtonKind.primary;
+                                    clicked => {
+                                        root.running = !root.running;
+                                        Gallery.demo-event("title-bar", "clicked", "run");
+                                    }
+                                }
+                            }
+                            // the settings anchor and its popover share one box
+                            Rectangle {
+                                width: 104px;
+                                Rectangle {
+                                    y: (parent.height - self.height) / 2;
+                                    height: Theme.t.size.control;
+                                    anchor := Button {
+                                        text: "Settings";
+                                        icon: Icons.sliders;
+                                        checked: pop.open;
+                                        clicked => {
+                                            pop.toggle();
+                                        }
+                                    }
+                                    pop := Popover {
+                                        label: "Settings";
+                                        align: PopoverAlign.end;
+                                        min-panel-width: 300px;
+                                        opened => {
+                                            Gallery.demo-event("title-bar", "opened", "settings");
+                                        }
+                                        closed => {
+                                            Gallery.demo-event("title-bar", "closed", "settings");
+                                        }
+                                        VerticalLayout {
+                                            spacing: Theme.t.space.xs;
+                                            padding: Theme.t.space.s;
+                                            Text {
+                                                text: "Launch on Windows startup";
+                                                color: Theme.t.text-on-glass;
+                                                font-weight: Theme.t.font.weight-medium;
+                                            }
+                                            Text {
+                                                text: "Starts in the tray and begins processing automatically.";
+                                                color: Theme.t.dim-on-glass;
+                                                font-size: Theme.t.font.small;
+                                                wrap: word-wrap;
+                                            }
+                                            Button {
+                                                text: root.autostart ? "On" : "Off";
+                                                toggle: true;
+                                                checked <=> root.autostart;
+                                                label: "Launch on Windows startup";
+                                            }
+                                            Text {
+                                                text: "Minimize to tray when closed";
+                                                color: Theme.t.text-on-glass;
+                                                font-weight: Theme.t.font.weight-medium;
+                                            }
+                                            Text {
+                                                text: "Closing the window keeps the mic running. Quit from the tray icon.";
+                                                color: Theme.t.dim-on-glass;
+                                                font-size: Theme.t.font.small;
+                                                wrap: word-wrap;
+                                            }
+                                            Button {
+                                                text: root.tray ? "On" : "Off";
+                                                toggle: true;
+                                                checked <=> root.tray;
+                                                label: "Minimize to tray when closed";
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    // The mock's caption buttons are the real ones: this pane keeps a click from closing the gallery.
+                    TouchArea {
+                        x: parent.width - 3 * Theme.t.size.caption-button;
+                        width: 3 * Theme.t.size.caption-button;
+                    }
+                }
+            }
         }
     }
 }

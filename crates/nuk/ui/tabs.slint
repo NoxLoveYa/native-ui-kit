@@ -1,6 +1,302 @@
-// STUB (WP5): this file is replaced by the real widget. The exported names are final (phase-3-widgets.md section 4.1);
-// the body is empty so that check P0 compiles the whole kit.
+// Tabs (phase-3-widgets.md section 5.17): the tab bar under the title bar. The panels are the app's own TabPanel
+// elements (`if tabs.current == "x": TabPanel { … }`), so a hidden panel costs nothing.
+//
+// Keys: Right and Left move to the next and previous tab with wrap, Home and End to the first and last. The selection
+// follows the focus at once (automatic activation) and only the current tab is a Tab stop (roving tabindex), so Tab
+// enters the bar at the current tab and leaves it at the next one. The ring is inset (the capsule fills the bar's
+// height less a margin, and a parent's clip must not cut it).
+//
+// `current` is in-out: the bar writes it when a tab is chosen, which ends a one-way binding the app put on it. Bind it
+// two-way (`current <=> Nav.section`) or react to `changed`.
+//
+// The underline is one element that slides under the current tab over `motion.normal`; it jumps to its first place
+// (no slide at creation). The bar is flat: it sits on the window backdrop. Anything inside the Tabs element goes after
+// the tabs, at the right (the Settings button of esp32-procon-bridge).
+import { Theme } from "tokens.slint";
+import { FocusRing, Focusable } from "focus.slint";
+import { Icon } from "icon.slint";
+
 export struct TabItem { id: string, label: string, icon: image }
-export component Tabs inherits Rectangle { }
-export component TabPanel inherits Rectangle { }
-export component TabSkin inherits Rectangle { }
+
+// One tab drawn from plain flags (the gallery's state matrix uses it): capsule, icon 15 and label, `fill-hover` on hover,
+// `accent` text when selected. The underline belongs to the bar, because it slides.
+export component TabSkin inherits Rectangle {
+    in property <TabItem> item;
+    in property <bool> selected;
+    in property <bool> hovered;
+    in property <bool> focus-visible;
+
+    private property <length> r: Theme.t.radius.pill ? root.height / 2 : Theme.t.radius.control;
+    private property <color> fg: root.selected ? Theme.t.accent : root.hovered ? Theme.t.text : Theme.t.dim;
+
+    height: Theme.t.size.control;
+    min-width: root.height;
+    preferred-width: row.preferred-width;
+
+    Rectangle {
+        border-radius: root.r;
+        background: root.hovered ? Theme.t.fill-hover : transparent;
+        animate background { duration: Theme.t.motion.fast; }
+    }
+
+    row := HorizontalLayout {
+        alignment: center;
+        spacing: Theme.t.space.xs + Theme.t.space.xxs;
+        padding-left: Theme.t.space.m;
+        padding-right: Theme.t.space.m;
+        if root.item.icon.width > 0: Rectangle {
+            width: 15px;
+            Icon {
+                source: root.item.icon;
+                size: 15px;
+                tint: root.fg;
+                y: (parent.height - self.height) / 2;
+            }
+        }
+        Text {
+            text: root.item.label;
+            color: root.fg;
+            font-size: Theme.t.font.body;
+            font-weight: root.selected ? Theme.t.font.weight-semibold : Theme.t.font.weight-medium;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+
+    FocusRing {
+        show: root.focus-visible;
+        shape-radius: root.r;
+        inset: true;
+    }
+}
+
+// One tab of the bar: the skin, the focus scope with the accessibility of a tab, the pointer.
+component TabCell inherits Rectangle {
+    in property <TabItem> item;
+    in property <int> index;
+    in property <int> count;
+    in property <bool> selected;
+    // The bar asks this cell to take the focus by bumping `focus-seq` with its own index in `focus-target`.
+    in property <int> focus-seq;
+    in property <int> focus-target;
+    out property <bool> has-focus: fs.has-focus;
+    out property <bool> focus-visible: fs.focus-visible;
+    // A click, Enter, Space or the default action.
+    callback activate();
+    // An arrow, Home or End key (its text).
+    callback navigate(string);
+    // The tab's place in the bar, while it is the selected one: the underline follows it.
+    callback geometry(length, length);
+
+    private property <int> request: root.focus-seq;
+    private property <length> cx: root.x;
+    private property <length> cw: root.width;
+
+    preferred-width: skin.preferred-width;
+    min-width: skin.min-width;
+    // The spacer after the tabs takes the extra room, not the tabs.
+    horizontal-stretch: 0;
+
+    function report() {
+        if (root.selected) {
+            root.geometry(root.x, root.width);
+        }
+    }
+    init => {
+        root.report();
+    }
+    changed cx => {
+        root.report();
+    }
+    changed cw => {
+        root.report();
+    }
+    changed selected => {
+        root.report();
+    }
+    changed request => {
+        if (root.focus-target == root.index) {
+            fs.focus();
+        }
+    }
+
+    skin := TabSkin {
+        y: (parent.height - self.height) / 2;
+        width: parent.width;
+        item: root.item;
+        selected: root.selected;
+        hovered: touch.has-hover;
+        focus-visible: fs.focus-visible;
+    }
+
+    // Under the TouchArea: a pointer press reaches the TouchArea first, which hands the focus over (focus-by-pointer).
+    fs := Focusable {
+        focus-on-tab-navigation: root.selected;
+        accessible-role: tab;
+        accessible-label: root.item.label;
+        accessible-item-selectable: true;
+        accessible-item-selected: root.selected;
+        accessible-item-index: root.index;
+        accessible-item-count: root.count;
+        accessible-action-default => {
+            root.activate();
+        }
+        key-pressed(event) => {
+            if (event.modifiers.alt || event.modifiers.control || event.modifiers.meta) {
+                return reject;
+            }
+            if (event.text == Key.RightArrow || event.text == Key.LeftArrow || event.text == Key.Home || event.text == Key.End) {
+                root.navigate(event.text);
+                return accept;
+            }
+            if (event.text == " " || event.text == Key.Return) {
+                root.activate();
+                return accept;
+            }
+            reject
+        }
+    }
+
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(event) => {
+            if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
+                fs.focus-by-pointer();
+            }
+        }
+        clicked => {
+            root.activate();
+        }
+    }
+}
+
+// The panel of a tab. The app shows the current one only: `if tabs.current == "live": TabPanel { label: "Live"; … }`.
+export component TabPanel inherits Rectangle {
+    in property <string> label;
+    accessible-role: tab-panel;
+    accessible-label: root.label;
+    @children
+}
+
+export component Tabs inherits Rectangle {
+    in property <[TabItem]> tabs;
+    // The id of the current tab.
+    in-out property <string> current;
+    // The accessible name of the bar.
+    in property <string> label: @tr("Sections");
+    // A tab of the bar has the focus.
+    out property <bool> has-focus: root.focused-index >= 0;
+    // Which tab has the focus (-1: none); the tests read it.
+    out property <int> focused-index: -1;
+    // The user chose a tab (not called when the app sets `current`).
+    callback changed(string);
+
+    private property <int> focus-seq;
+    private property <int> focus-target;
+    private property <length> sel-x;
+    private property <length> sel-w;
+    // False for the first moments: the underline jumps to its place instead of sliding in from the left.
+    private property <bool> ready;
+
+    height: 44px;
+    accessible-role: tab-list;
+    accessible-label: root.label;
+
+    // Chooses tab `i` (a different one than the current one raises `changed`) and moves the focus to it.
+    function pick(i: int) {
+        if (i < 0 || i >= root.tabs.length) {
+            return;
+        }
+        if (root.tabs[i].id != root.current) {
+            root.current = root.tabs[i].id;
+            root.changed(root.tabs[i].id);
+        }
+        root.focus-target = i;
+        root.focus-seq += 1;
+    }
+    // An arrow or Home or End key on tab `i`.
+    function navigate(i: int, key: string) {
+        let n = root.tabs.length;
+        if (key == Key.RightArrow) {
+            root.pick(Math.mod(i + 1, n));
+        } else if (key == Key.LeftArrow) {
+            root.pick(Math.mod(i - 1 + n, n));
+        } else if (key == Key.Home) {
+            root.pick(0);
+        } else if (key == Key.End) {
+            root.pick(n - 1);
+        }
+    }
+
+    Rectangle {
+        y: root.height - 1px;
+        height: 1px;
+        background: Theme.t.line;
+    }
+
+    HorizontalLayout {
+        padding-left: Theme.t.space.l;
+        padding-right: Theme.t.space.l;
+        spacing: Theme.t.space.xxs;
+        for item[i] in root.tabs: TabCell {
+            item: item;
+            index: i;
+            count: root.tabs.length;
+            selected: item.id == root.current;
+            focus-seq: root.focus-seq;
+            focus-target: root.focus-target;
+            activate => {
+                root.pick(i);
+            }
+            navigate(key) => {
+                root.navigate(i, key);
+            }
+            geometry(x, w) => {
+                root.sel-x = x;
+                root.sel-w = w;
+            }
+            changed has-focus => {
+                if (self.has-focus) {
+                    root.focused-index = i;
+                } else if (root.focused-index == i) {
+                    root.focused-index = -1;
+                }
+            }
+        }
+        Rectangle {
+            horizontal-stretch: 1;
+            min-width: 0px;
+        }
+        // Trailing content, centred in the bar's height.
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            HorizontalLayout {
+                spacing: Theme.t.space.s;
+                @children
+            }
+        }
+    }
+
+    // The underline: 8 px in from each side of the tab (esp32-procon-bridge `.tab::after`).
+    Rectangle {
+        visible: root.sel-w > 0;
+        x: root.sel-x + 8px;
+        y: root.height - 2px;
+        width: max(root.sel-w - 16px, 0px);
+        height: 2px;
+        border-radius: 1px;
+        background: Theme.t.accent;
+        animate x { duration: root.ready ? Theme.t.motion.normal : 0ms; easing: ease-out; }
+        animate width { duration: root.ready ? Theme.t.motion.normal : 0ms; easing: ease-out; }
+    }
+
+    // Stops after it has fired once: no timer runs on a static bar.
+    Timer {
+        interval: 50ms;
+        running: !root.ready;
+        triggered => {
+            root.ready = true;
+        }
+    }
+}
