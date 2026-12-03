@@ -11,6 +11,7 @@ use std::rc::Rc;
 pub(crate) mod banner;
 pub(crate) mod button;
 pub(crate) mod card;
+pub(crate) mod color_field;
 pub(crate) mod dialog;
 pub(crate) mod drawer;
 pub(crate) mod glass;
@@ -25,6 +26,7 @@ pub(crate) mod slider;
 pub(crate) mod switch;
 pub(crate) mod tabs;
 pub(crate) mod text_field;
+pub(crate) mod theme_editor;
 pub(crate) mod title_bar;
 pub(crate) mod toast;
 pub(crate) mod toggle_row;
@@ -52,6 +54,8 @@ pub(crate) fn wire(app: &Rc<App>, ui: &GalleryWindow) {
     tabs::wire(app, ui);
     drawer::wire(app, ui);
     reorder_list::wire(app, ui);
+    color_field::wire(app, ui);
+    theme_editor::wire(app, ui);
     typical::wire(app, ui);
 }
 
@@ -78,6 +82,8 @@ pub(crate) fn command(app: &Rc<App>, page: &str, args: &[&str]) -> Result<Value,
         "tabs" => tabs::command(app, args),
         "drawer" => drawer::command(app, args),
         "reorder-list" => reorder_list::command(app, args),
+        "color-field" => color_field::command(app, args),
+        "theme-editor" => theme_editor::command(app, args),
         "typical" => typical::command(app, args),
         other => Err(format!("page '{other}' has no demo commands")),
     }

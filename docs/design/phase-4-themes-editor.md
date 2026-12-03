@@ -987,6 +987,14 @@ Then the owner works through `docs/design/phase-4-owner-checks.md` (10.4) and si
 
 ## 14. Questions for the owner
 
+**Owner request 2026-12-03, window backdrop per theme:** every theme (built-in or user) can pick its window material: **Off, Acrylic or Mica** (Mica Alt stays available as a fourth option). It already exists as `window-backdrop` and `Chrome::follow_theme` already switches it live; Phase 4 adds:
+(a) `none` (Off) makes the page opaque: the resolver composes `bg` at α 1 (no see-through to a black or undefined window), WP1;
+(b) Acrylic shows the blurred desktop behind the window, which can be much brighter than Mica: the resolver gets a page floor for Acrylic like the glass floor (raise `bg` alpha until the page text pairs pass over the Acrylic worst-case backdrop), and C3 covers the pairs for each of the three materials, WP1;
+(c) the editor's live preview (`Previewed`) also switches the backdrop, WP3 (`follow_theme` reacts to `Previewed` too);
+(d) the editor shows it as a `Segmented` "Window material: Off · Acrylic · Mica · Mica Alt" at the top of the Glass tab's Shared section, WP4; the gallery shell page gets the same switch.
+
+**Owner request 2026-12-03, bundled font:** the kit ships **JetBrains Mono Nerd Font** (Regular + Bold, from the Nerd Fonts release, SIL OFL 1.1, licence text shipped with it) and uses it as the **main UI font everywhere** in both Liquid themes (`font.family`). This overrides DESIGN §3a rule 4 ("the kit embeds no font"). It lands in Phase 4 as package **WP1b** (after WP1, before WP2/WP3/WP4), which also re-checks every layout and screenshot for the wider monospace metrics.
+
 **Answered 2026-12-03: all nine as recommended.** 3:1 field/control borders; 3:1 scrollbar thumbs; brighter dark `dim`/`faint`; deep teal `#077066` accent in Light with white on primary; live preview restyles the whole app (with an off switch); rename also renames the file and fixes `extends`; delete is permanent after a confirmation; dim/faint text inside popovers is a usage guideline (no higher glass floor); page tint 0.50 dark / 0.40 light.
 
 Original questions:

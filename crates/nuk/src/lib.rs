@@ -6,11 +6,16 @@
 //! - [`focus`]: [`focus::FocusReturn`] gives the focus back to an opener; [`focus_glue!`] connects a window to it.
 //! - [`toast`]: the toast queue and [`toast_glue!`] (stub until the toast widget is built).
 //! - [`reorder`]: the model helper of the reorder list (stub until the list is built).
+//! - [`color`]: hex and OBS colour helpers and [`color_glue!`], the hex parser of `ColorField`
+//!   (`ui/color-field.slint`).
+//! - [`theme::edit`] (feature `theme-edit`): the theme editor's edit model and `theme_editor_glue!`
+//!   (`ui/theme-editor.slint`).
 //!
 //! The kit's `.slint` files live in `ui/`. An app's build script compiles against them with `nuk-build`
 //! (`import { Theme } from "@nuk/tokens.slint";`). Apps must not rename the `nuk` dependency: the generated
 //! token structs refer to `nuk::__private::serde`.
 
+pub mod color;
 pub mod focus;
 pub mod platform;
 pub mod reorder;

@@ -19,6 +19,9 @@ pub mod icon;
 pub mod popover;
 pub mod title_bar;
 
+pub mod color_field;
+pub mod theme_editor;
+
 pub mod banner;
 pub mod card;
 pub mod dialog;

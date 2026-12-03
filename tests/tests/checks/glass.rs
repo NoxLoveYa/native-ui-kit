@@ -65,9 +65,14 @@ fn light() -> ThemeId {
 fn g1_defaults() -> Check {
     let ui = ProbeWindow::new().map_err(|e| e.to_string())?;
     let t = ui.global::<Theme>().get_t();
-    ensure((t.track, t.field, t.on_danger, t.thumb) == (color(0xffffff1f), color(0x0000004d), color(0x1a0306ff), color(0xffffff29)), || {
+    ensure((t.track, t.field, t.on_danger, t.thumb) == (color(0xffffff1f), color(0x00000038), color(0x1a0306ff), color(0xffffff14)), || {
         format!("new tokens: {:?} {:?} {:?} {:?}", t.track, t.field, t.on_danger, t.thumb)
     })?;
+    // Phase 4 (phase-4-themes-editor.md 4.3): the brighter dim and faint, the 3:1 line-strong, no lite hairline in dark.
+    ensure((t.dim, t.faint, t.line_strong) == (color(0x98a2b0ff), color(0x86909fff), color(0xffffff5c)), || {
+        format!("dark dim, faint, line-strong: {:?} {:?} {:?}", t.dim, t.faint, t.line_strong)
+    })?;
+    ensure(t.glass.lite.rim.outer == color(0x00000000), || format!("dark lite rim.outer {:?}", t.glass.lite.rim.outer))?;
     ensure(t.glass.regular.rim.mid == color(0xffffff1f), || format!("dark rim.mid: {:?}", t.glass.regular.rim.mid))?;
     ensure(t.glass.thick.specular.intensity == 0.25 && t.glass.solid.specular.intensity == 0.0, || "level specular".into())?;
     GlassProbe::new().map(|_| ()).map_err(|e| e.to_string())
@@ -99,7 +104,12 @@ fn g2_sd_values() -> Check {
     ensure(
         (t.track, t.field, t.on_danger, t.thumb) == (color(0x0000001f), color(0xffffffb3), color(0xffffffff), color(0xffffffe6)),
         || "light new tokens".into(),
-    )
+    )?;
+    // Phase 4: the deep teal accent with white on it, the darker danger, the lite hairline.
+    ensure((t.accent, t.on_accent, t.danger, t.focus) == (color(0x077066ff), color(0xffffffff), color(0xc0293aff), color(0x077066ff)), || {
+        format!("light accent, on-accent, danger, focus: {:?} {:?} {:?} {:?}", t.accent, t.on_accent, t.danger, t.focus)
+    })?;
+    ensure(t.glass.lite.rim.outer == color(0x0000001f), || format!("light lite rim.outer {:?}", t.glass.lite.rim.outer))
 }
 
 /// G3: a glass quality ceiling of `off` (and transparency off) makes every level the solid one with no noise, `reduced`

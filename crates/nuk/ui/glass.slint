@@ -8,7 +8,7 @@
 //   2b plain shadow  the level's drop shadow on the base (thick, solid: the shadow-through is <= 5 LSB there)
 //   3  noise         zero-mean dither tile on blurred levels
 //   4  rim + sheen   one inner shadow (band >= 3 physical px) and the sheen gradient; edges: bottom = a bottom edge only
-//   5  hairline      1 px outer line (not on lite)
+//   5  hairline      1 px outer line, drawn when the level's rim.outer has alpha (Liquid Dark's lite sets none)
 //   6  specular      conic ring
 //   7  content       @children
 //
@@ -240,9 +240,10 @@ export component GlassSurface inherits Rectangle {
         background: @linear-gradient(180deg, transparent 0%, root.lv.rim.inner 100%);
     }
 
-    // 5. outer hairline: separates light glass from light backdrops.
+    // 5. outer hairline: separates light glass from light backdrops. The token decides (Phase 4): a level whose
+    // rim.outer is transparent draws none.
     Rectangle {
-        visible: root.lit && root.edges == GlassEdges.all && root.material != Material.lite;
+        visible: root.lit && root.edges == GlassEdges.all && root.lv.rim.outer.alpha > 0;
         x: -1px;
         y: -1px;
         width: parent.width + 2px;

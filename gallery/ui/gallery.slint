@@ -34,6 +34,8 @@ import { SegmentedPage, DemoSegmented } from "pages/w-segmented.slint";
 import { TabsPage, DemoTabs } from "pages/w-tabs.slint";
 import { DrawerPage, DemoDrawer } from "pages/w-drawer.slint";
 import { ReorderListPage, DemoReorderList } from "pages/w-reorder-list.slint";
+import { ColorFieldPage, DemoColorField } from "pages/w-color-field.slint";
+import { ThemeEditorPage, DemoThemeEditor } from "pages/w-theme-editor.slint";
 import { TypicalPage, DemoTypical } from "pages/typical.slint";
 
 // What Rust and the generated code need from the main file: the tokens, the three kit globals the app reaches with
@@ -43,6 +45,9 @@ export { Theme, KitTokens } from "@nuk/tokens.slint";
 export { WindowChrome } from "@nuk/chrome.slint";
 export { KitFocus } from "@nuk/focus.slint";
 export { KitToast } from "@nuk/root.slint";
+// Phase 4: KitThemeEditor (nuk::theme_editor_glue!) and KitColorText, KitColorParse (nuk::color_glue!).
+export { KitThemeEditor } from "@nuk/theme-editor.slint";
+export { KitColorText, KitColorParse } from "@nuk/color-field.slint";
 export { AppTheme, AppTokens } from "app-tokens.slint";
 export { Gallery, ThemeRow, DiagRow, PageRow } from "state.slint";
 export { GalleryTray, TrayTheme } from "tray.slint";
@@ -65,6 +70,8 @@ export { DemoSegmented } from "pages/w-segmented.slint";
 export { DemoTabs } from "pages/w-tabs.slint";
 export { DemoDrawer } from "pages/w-drawer.slint";
 export { DemoReorderList } from "pages/w-reorder-list.slint";
+export { DemoColorField } from "pages/w-color-field.slint";
+export { DemoThemeEditor } from "pages/w-theme-editor.slint";
 export { DemoTypical } from "pages/typical.slint";
 
 export component GalleryWindow inherits Window {
@@ -135,7 +142,7 @@ export component GalleryWindow inherits Window {
                 Rectangle {
                     width: 168px;
 
-                    // 24 pages do not fit 700 px: the list scrolls.
+                    // 26 pages do not fit 700 px: the list scrolls.
                     ScrollArea {
                         content-padding: Theme.t.space.s;
                         content-spacing: Theme.t.space.xxs;
@@ -184,6 +191,8 @@ export component GalleryWindow inherits Window {
                     if Gallery.page == "tabs": TabsPage { }
                     if Gallery.page == "drawer": DrawerPage { }
                     if Gallery.page == "reorder-list": ReorderListPage { }
+                    if Gallery.page == "color-field": ColorFieldPage { }
+                    if Gallery.page == "theme-editor": ThemeEditorPage { }
                     if Gallery.page == "typical": TypicalPage { }
                 }
             }

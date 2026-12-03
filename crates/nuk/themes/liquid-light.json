@@ -4,13 +4,13 @@
   "name": "Liquid Light",
   "mode": "light",
   "kit": {
-    "bg": "#f6f8fb73", "surface": "#ffffff59", "line": "#0000001a", "line-strong": "#0000002e",
-    "text": "#14171c", "dim": "#4a5260", "faint": "#6b7482",
+    "bg": "#f6f8fb66", "surface": "#ffffff59", "line": "#0000001a", "line-strong": "#00000070",
+    "text": "#14171c", "dim": "#4a5260", "faint": "#5c6572",
     "text-on-glass": "#14171c", "dim-on-glass": "#4a5260",
-    "accent": "#0fa89b", "accent-soft": "#0fa89b1f", "on-accent": "#041311",
-    "danger": "#d32f3f", "warn": "#a85f00", "focus": "#0b7f75",
+    "accent": "#077066", "accent-soft": "#07706614", "on-accent": "#ffffff",
+    "danger": "#c0293a", "warn": "#945300", "focus": "#077066",
     "fill-hover": "#0000000a", "fill-pressed": "#00000014",
-    "scrollbar-thumb": "#00000026", "scrollbar-thumb-hover": "#00000040",
+    "scrollbar-thumb": "#00000070", "scrollbar-thumb-hover": "#00000099",
     "track": "#0000001f", "field": "#ffffffb3", "on-danger": "#ffffff", "thumb": "#ffffffe6",
     "radius": { "control": 10, "surface": 14, "inner": 6, "pill": true },
     "space": { "xxs": 2, "xs": 4, "s": 8, "m": 12, "l": 16, "xl": 20, "xxl": 28 },
@@ -33,7 +33,7 @@
       "levels": {
         "regular": { "blur": 8,  "tint": "#f6f8fbcc", "sheen": 0.06 },
         "thick":   { "blur": 12, "tint": "#f6f8fbe0", "sheen": 0.05, "specular": { "intensity": 0.56 } },
-        "lite":    { "blur": 0,  "tint": "#ffffff59", "sheen": 0.05, "specular": { "intensity": 0.24 } },
+        "lite":    { "blur": 0,  "tint": "#ffffff59", "sheen": 0.05, "specular": { "intensity": 0.24 }, "rim": { "outer": "#0000001f" } },
         "clear":   { "blur": 1,  "tint": "#ffffff24", "sheen": 0.08, "specular": { "intensity": 0.8 } },
         "solid":   { "blur": 0,  "tint": "#f6f8fbff", "sheen": 0.0,  "specular": { "intensity": 0 } }
       }

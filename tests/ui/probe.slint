@@ -28,6 +28,8 @@ import { Banner } from "@nuk/banner.slint";
 import { Card } from "@nuk/card.slint";
 import { Tabs } from "@nuk/tabs.slint";
 import { ReorderList } from "@nuk/reorder.slint";
+import { ColorField } from "@nuk/color-field.slint";
+import { ThemeEditor } from "@nuk/theme-editor.slint";
 import { AppTheme } from "@app/app-tokens.slint";
 
 export { Theme, KitTokens } from "@nuk/tokens.slint";
@@ -35,6 +37,9 @@ export { WindowChrome } from "@nuk/chrome.slint";
 export { KitFocus } from "@nuk/focus.slint";
 export { KitToast, KitWindow } from "@nuk/root.slint";
 export { AppTheme, AppTokens } from "@app/app-tokens.slint";
+// Phase 4: what the glue macros of ColorField (`nuk::color_glue!`) and the theme editor (`nuk::theme_editor_glue!`) need.
+export { KitColorText, KitColorParse } from "@nuk/color-field.slint";
+export { KitThemeEditor } from "@nuk/theme-editor.slint";
 
 export { GlassProbe, GlassCostElevated, GlassCostFlat, GlassCostGhost, GlassCostStandard } from "p-glass.slint";
 export { FocusProbe } from "p-focus.slint";
@@ -57,6 +62,8 @@ export { CardProbe } from "p-card.slint";
 export { TabsProbe } from "p-tabs.slint";
 export { ReorderProbe } from "p-reorder.slint";
 export { TitleBarProbe } from "p-title-bar.slint";
+export { ColorFieldProbe } from "p-color-field.slint";
+export { ThemeEditorProbe } from "p-theme-editor.slint";
 
 export component ProbeWindow inherits Window {
     out property <color> accent: Theme.t.accent;

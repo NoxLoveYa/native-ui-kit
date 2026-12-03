@@ -3,6 +3,7 @@
 import { Theme } from "@nuk/tokens.slint";
 import { Segmented, SegmentedSkin, SegmentItem } from "@nuk/segmented.slint";
 import { PageHeader } from "../parts/page-header.slint";
+import { RectReporter } from "../parts/reporter.slint";
 import { Gallery } from "../state.slint";
 
 export global DemoSegmented {
@@ -53,7 +54,12 @@ export component SegmentedPage inherits Rectangle {
 
             MatrixRow {
                 name: "rest";
-                SegmentedSkin { items: root.modes; value: "auto"; }
+                // Phase 4: `geom segmented-track` (the lite hairline check of shots-p4-themes.ps1).
+                SegmentedSkin {
+                    items: root.modes;
+                    value: "auto";
+                    RectReporter { name: "segmented-track"; }
+                }
             }
             MatrixRow {
                 name: "hover";

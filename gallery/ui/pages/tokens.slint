@@ -94,7 +94,7 @@ export component TokensPage inherits Rectangle {
 
             SectionTitle { text: "Colours"; }
             grid := Rectangle {
-                height: Math.ceil(19 / root.cols) * 52px;
+                height: Math.ceil(23 / root.cols) * 52px;
                 for s[i] in [
                     { name: "bg", c: Theme.t.bg },
                     { name: "surface", c: Theme.t.surface },
@@ -115,6 +115,10 @@ export component TokensPage inherits Rectangle {
                     { name: "fill-pressed", c: Theme.t.fill-pressed },
                     { name: "scrollbar-thumb", c: Theme.t.scrollbar-thumb },
                     { name: "scrollbar-thumb-hover", c: Theme.t.scrollbar-thumb-hover },
+                    { name: "track", c: Theme.t.track },
+                    { name: "field", c: Theme.t.field },
+                    { name: "on-danger", c: Theme.t.on-danger },
+                    { name: "thumb", c: Theme.t.thumb },
                 ]: Swatch {
                     x: Math.mod(i, root.cols) * root.cell-w;
                     y: Math.floor(i / root.cols) * 52px;

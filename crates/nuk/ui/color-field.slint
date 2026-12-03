@@ -1,0 +1,62 @@
+// ColorField (phase-4-themes-editor.md section 5): a swatch button that opens a Popover with a saturation/brightness
+// area, hue and alpha sliders, a hex field, presets and a "was / now" pair.
+//
+// STUB (Phase 4 WP1): the exported names, properties and callbacks below are the final contract; the look and the
+// behaviour are WP2's. An app that does not import this file pays nothing for it.
+//
+// An app that wants typed hex exports `KitColorText` and `KitColorParse` from its main .slint file and calls
+// `nuk::color_glue!` and `wire_color()` (see nuk::color); without that the trigger, the picker and the presets work and
+// only typed hex is refused.
+import { Theme } from "tokens.slint";
+
+export struct KitColorParse { ok: bool, value: color }
+
+// Hex text -> colour. Set by `nuk::color_glue!` (Slint cannot slice strings). Unset: every parse fails.
+export global KitColorText {
+    pure callback parse(string /* text */, bool /* allow alpha */) -> KitColorParse;
+}
+
+// A colour chip, with a checkerboard under alpha.
+export component ColorSwatch inherits Rectangle {
+    in property <color> value;
+    in property <length> size: 16px;
+
+    width: root.size;
+    height: root.size;
+    background: root.value;
+}
+
+// The trigger's look, for the gallery's state matrix.
+export component ColorFieldSkin inherits Rectangle {
+    in property <color> value;
+    in property <bool> alpha;
+    in property <bool> hovered;
+    in property <bool> pressed;
+    in property <bool> focus-visible;
+    in property <bool> enabled: true;
+    in property <bool> open;
+}
+
+export component ColorField inherits Rectangle {
+    in-out property <color> value;
+    // Show and edit alpha.
+    in property <bool> alpha: true;
+    // The accessible name, e.g. "Accent".
+    in property <string> label;
+    // e.g. "Overridden; inherited #2ee6d6".
+    in property <string> description;
+    in property <[color]> presets;
+    in property <bool> enabled: true;
+    in property <string> focus-id;
+    out property <bool> open;
+    out property <bool> has-focus;
+    // Every change while the panel is open (live).
+    callback edited(color);
+    // A finished change: pointer up, a key step, Enter, a preset, close.
+    callback committed(color);
+
+    public function show() {
+    }
+    public function close() {
+    }
+}

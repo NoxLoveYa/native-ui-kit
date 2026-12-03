@@ -2,16 +2,20 @@
 //!
 //! - [`tokens`]: the token types (file form [`KitTokens`], render form [`SlintKit`]).
 //! - `parse`: theme files: header, merge over a base, unknown keys, ranges, normalize.
-//! - `resolve`: file form → render form.
+//! - `resolve`: file form → render form, with the legibility floor and the quality ladder.
+//! - [`contrast`]: WCAG contrast arithmetic and the table of required pairs.
 //! - [`ThemeStore`]: the built-in themes, optional user themes, the selection, and the Slint windows that
 //!   follow it. UI thread only.
 //!
 //! A theme is data: it carries no paths, no URLs and no code.
 
+pub mod contrast;
 mod parse;
 mod resolve;
 mod tokens;
 
+#[cfg(feature = "theme-edit")]
+pub mod edit;
 #[cfg(feature = "theme-files")]
 mod files;
 #[cfg(feature = "theme-watch")]
@@ -22,7 +26,8 @@ mod mock;
 #[cfg(test)]
 mod tests;
 
-pub use resolve::{Resolved, SystemOverrides, effective_quality, resolve, resolve_with};
+pub use contrast::{PageLegibility, PairKind, PairResult};
+pub use resolve::{LevelLegibility, Resolved, SystemOverrides, effective_quality, resolve, resolve_with};
 pub use tokens::*;
 #[cfg(feature = "theme-watch")]
 pub use watch::{WatchError, WatchGuard};

@@ -72,6 +72,30 @@ export component CardPage inherits Rectangle {
     private property <int> seq: DemoCard.seq;
     private property <string> want: Gallery.demo;
     private property <string> applied;
+    // Phase 4: the rectangle of the folded Output card, for `geom card-output` (the lite hairline check of
+    // shots-p4-themes.ps1). A card cannot hold a reporter: its children are the body, which sits inside the padding.
+    private property <length> ox: output.absolute-position.x;
+    private property <length> oy: output.absolute-position.y;
+    private property <length> ow: output.width;
+    private property <length> oh: output.height;
+    function report-output() {
+        Gallery.report-rect("card-output", root.ox, root.oy, root.ow, root.oh);
+    }
+    init => {
+        root.report-output();
+    }
+    changed ox => {
+        root.report-output();
+    }
+    changed oy => {
+        root.report-output();
+    }
+    changed ow => {
+        root.report-output();
+    }
+    changed oh => {
+        root.report-output();
+    }
 
     // The state `skins` scrolls to the header states; once the page has its size (a page made by `demo card skins`
     // sees the state at init, where no `changed` fires and the layout is not there yet).

@@ -38,6 +38,8 @@ pub(crate) const PAGES: &[(&str, &str, Status)] = &[
     ("tabs", "Tabs", Status::Ready),
     ("drawer", "Drawer", Status::Ready),
     ("reorder-list", "ReorderList", Status::Ready),
+    ("color-field", "ColorField", Status::Planned("P4")),
+    ("theme-editor", "Theme editor", Status::Planned("P4")),
     ("typical", "Typical screen", Status::Ready),
 ];
 
@@ -80,8 +82,8 @@ mod tests {
     #[test]
     fn every_page_of_the_spec_is_registered_once() {
         let ids: Vec<&str> = PAGES.iter().map(|(id, _, _)| *id).collect();
-        assert_eq!(ids.len(), 24);
-        for id in ["glass", "icon", "button", "popover", "typical", "reorder-list", "title-bar", "text-field", "toggle-row"] {
+        assert_eq!(ids.len(), 26);
+        for id in ["glass", "icon", "button", "popover", "typical", "reorder-list", "title-bar", "text-field", "toggle-row", "color-field", "theme-editor"] {
             assert!(ids.contains(&id), "{id}");
         }
         assert!(!ids.contains(&"widgets"), "the placeholder page is gone");

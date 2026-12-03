@@ -146,8 +146,9 @@ component OptionRow inherits Rectangle {
             }
             Text {
                 text: root.option.label;
-                color: root.selected ? Theme.t.accent : Theme.t.text-on-glass;
+                color: Theme.t.text-on-glass;
                 font-size: Theme.t.font.body;
+                font-weight: root.selected ? Theme.t.font.weight-semibold : Theme.t.font.weight-regular;
                 vertical-alignment: center;
                 overflow: elide;
                 horizontal-stretch: 1;
@@ -304,7 +305,7 @@ component SelectList inherits Focusable {
         }
         if root.options.length == 0: Text {
             text: @tr("Nothing to choose from.");
-            color: Theme.t.faint;
+            color: Theme.t.dim-on-glass;
             font-size: Theme.t.font.body;
             height: Theme.t.size.row;
             vertical-alignment: center;

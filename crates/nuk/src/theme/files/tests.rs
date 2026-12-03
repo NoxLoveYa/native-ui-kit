@@ -282,7 +282,7 @@ fn failed_select_leaves_the_persisted_file_alone() {
     assert!(matches!(s.select(&ocean), Err(crate::theme::SelectError::Apply(_))));
     assert_eq!(s.selected().as_str(), "builtin:liquid-light");
     assert_eq!(fs::read_to_string(&persisted).unwrap(), before, "the persisted file is untouched");
-    assert_eq!(window.red(), Some(0x0f), "the window shows liquid-light again");
+    assert_eq!(window.red(), Some(0x07), "the window shows liquid-light again");
 
     // a restart still comes back to liquid-light
     assert_eq!(ThemeStore::new(ThemeStoreConfig::new(APP)).unwrap().selected().as_str(), "builtin:liquid-light");
@@ -305,7 +305,7 @@ fn deleted_fixed_theme_file_does_not_break_select() {
     assert_eq!(status(&s, "user:f"), None);
 
     s.select(&ThemeId::builtin("liquid-light")).expect("select succeeds");
-    assert_eq!(main.red(), Some(0x0f), "the main window applied");
+    assert_eq!(main.red(), Some(0x07), "the main window applied");
     assert_eq!(compare.red(), Some(0x2e), "the orphaned compare window shows the default");
 }
 

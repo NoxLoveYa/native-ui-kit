@@ -70,7 +70,7 @@ fn p2_apply_through_glue() -> Check {
     ensure(ui.get_thick_tint() == color(0x121821d9), || format!("dark thick tint: {:?}", ui.get_thick_tint()))?;
 
     store.select(&light()).map_err(|e| e.to_string())?;
-    ensure(ui.get_accent() == color(0x0fa89bff), || format!("light accent: {:?}", ui.get_accent()))?;
+    ensure(ui.get_accent() == color(0x077066ff), || format!("light accent: {:?}", ui.get_accent()))?;
     ensure(ui.get_thick_tint() == color(0xf6f8fbe0), || format!("light thick tint: {:?}", ui.get_thick_tint()))?;
     let t = ui.global::<Theme>().get_t();
     ensure(t.glass.thick.rim.width == 1.5 && t.radius.pill && t.font.weight_medium == 500, || "nested values did not arrive".into())?;
@@ -115,17 +115,17 @@ fn p5_two_windows() -> Check {
     store.attach(&a).map_err(|e| e.to_string())?;
     store.attach_fixed(&b, &light()).map_err(|e| e.to_string())?;
     ensure(a.get_accent() == color(0x2ee6d6ff), || "a starts dark".into())?;
-    ensure(b.get_accent() == color(0x0fa89bff), || "b is fixed to light".into())?;
+    ensure(b.get_accent() == color(0x077066ff), || "b is fixed to light".into())?;
 
     let id = store.add_theme_json("p5", r##"{ "name": "P5", "mode": "dark", "kit": { "accent": "#123456" } }"##);
     store.select(&id).map_err(|e| e.to_string())?;
     ensure(a.get_accent() == color(0x123456ff), || "a follows".into())?;
-    ensure(b.get_accent() == color(0x0fa89bff), || "b stays on light".into())?;
+    ensure(b.get_accent() == color(0x077066ff), || "b stays on light".into())?;
     ensure(b.get_meter_green() == color(0x1f9d2fff), || "b keeps the light app tokens".into())?;
 
     drop(b);
     store.select(&light()).map_err(|e| e.to_string())?;
-    ensure(a.get_accent() == color(0x0fa89bff), || "a follows after b is gone".into())?;
+    ensure(a.get_accent() == color(0x077066ff), || "a follows after b is gone".into())?;
     match store.attach_fixed(&a, &ThemeId::user("missing")) {
         Err(_) => Ok(()),
         Ok(()) => Err("attach_fixed to an unknown id must fail".into()),
@@ -164,6 +164,8 @@ fn main() {
         checks::banner::checks(),
         checks::tabs::checks(),
         checks::reorder::checks(),
+        checks::color_field::checks(),
+        checks::theme_editor::checks(),
     ] {
         all.extend(family);
     }

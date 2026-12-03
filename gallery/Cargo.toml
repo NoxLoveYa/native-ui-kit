@@ -15,7 +15,7 @@ renderer-femtovg-wgpu = ["nuk/renderer-femtovg-wgpu"]
 test-control = ["dep:png"]
 
 [dependencies]
-nuk = { workspace = true, features = ["theme-files", "theme-watch"] }
+nuk = { workspace = true, features = ["theme-files", "theme-watch", "theme-edit"] }
 nuk-shell = { workspace = true, features = ["chrome", "tray", "autostart", "single-instance", "dialogs"] }
 slint = { workspace = true, features = ["backend-winit", "accessibility"] }
 serde_json = { workspace = true }

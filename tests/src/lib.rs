@@ -1,5 +1,9 @@
 //! Probe windows and fixtures for the nuk integration checks (`tests/slint.rs`).
 
+// Phase 4: the glue macros of ColorField (WP2) and the theme editor (WP3) are called in their own files.
+mod glue_color;
+mod glue_editor;
+
 /// The compiled `ui/probe.slint` with the kit glue.
 pub mod ui {
     #![allow(missing_docs, unreachable_pub, clippy::all)]

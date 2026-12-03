@@ -1,0 +1,86 @@
+// The theme editor (phase-4-themes-editor.md section 6 and 8.4): a kit component that an app embeds in its settings page,
+// driven by the Rust edit model `nuk::theme::edit::ThemeEditor` (feature `theme-edit`) through the `KitThemeEditor` global
+// and `nuk::theme_editor_glue!`.
+//
+// STUB (Phase 4 WP1): the structs, the global and the component name below are the contract WP3's macro is written
+// against; the component is WP4's. A change here goes through the orchestrator. An app that does not import this file
+// pays nothing for it.
+//
+// The app's main .slint file exports the global:
+//   export { KitThemeEditor } from "@nuk/theme-editor.slint";
+//   export { KitColorText, KitColorParse } from "@nuk/color-field.slint";
+//
+// The structs that Rust fills derive serde::Deserialize (as tokens.slint does), so the macro turns the JSON rows of the edit
+// model into them. Keys are kebab-case.
+import { SelectOption } from "select.slint";
+
+@rust-attr(derive(nuk::__private::serde::Deserialize))
+@rust-attr(serde(crate = "nuk::__private::serde", rename_all = "kebab-case"))
+export struct KitEditorTheme { id: string, name: string, builtin: bool, status: string, broken: bool, open: bool, selected: bool, dirty: bool }
+
+@rust-attr(derive(nuk::__private::serde::Deserialize))
+@rust-attr(serde(crate = "nuk::__private::serde", rename_all = "kebab-case"))
+export struct KitEditorRow {
+    path: string, label: string, heading: string, kind: string /* colour | number | bool | text | choice | read-only */,
+    colour: color, number: float, flag: bool, text: string, choices: [string], choice: string,
+    minimum: float, maximum: float, step: float, unit: string,
+    overridden: bool, inherited-text: string, editable: bool, issue: string, contrast-text: string, contrast-fail: bool,
+}
+
+@rust-attr(derive(nuk::__private::serde::Deserialize))
+@rust-attr(serde(crate = "nuk::__private::serde", rename_all = "kebab-case"))
+export struct KitEditorPair { id: string, group: string, label: string, fg: color, bg: color, typical: string, worst: string, target: string, kind: string, pass: bool, tokens: [string] }
+
+@rust-attr(derive(nuk::__private::serde::Deserialize))
+@rust-attr(serde(crate = "nuk::__private::serde", rename_all = "kebab-case"))
+export struct KitEditorIssue { severity: string, path: string, message: string }
+
+@rust-attr(derive(nuk::__private::serde::Deserialize))
+@rust-attr(serde(crate = "nuk::__private::serde", rename_all = "kebab-case"))
+export struct KitEditorState {
+    open: string, name: string, dark: bool, extends: string, editable: bool, dirty: bool, can-undo: bool, can-redo: bool,
+    can-save: bool, save-blocked: string, preview: bool, external: string, overrides: int, banner: string, banner-tone: string,
+    dialog: string /* "" | "unsaved" | "delete" */, dialog-text: string, announce: string, announce-seq: int, floor-text: string,
+}
+
+export global KitThemeEditor {
+    in property <[KitEditorTheme]> themes;
+    in property <[KitEditorRow]> rows;
+    in property <[KitEditorPair]> pairs;
+    in property <[KitEditorIssue]> issues;
+    in property <KitEditorState> state;
+    in property <[SelectOption]> extends-options;
+    in property <[color]> presets;
+    in-out property <string> tab: "colours";
+    in-out property <string> level: "shared";
+    in-out property <string> filter;
+
+    callback open(string);
+    callback duplicate(string);
+    callback delete(string);
+    callback use-theme();
+    callback set-colour(string, color, bool);
+    callback set-number(string, float, bool);
+    callback set-flag(string, bool);
+    callback set-text(string, string);
+    callback set-choice(string, string);
+    callback reset(string);
+    callback reset-view();
+    callback set-name(string);
+    callback set-mode(bool);
+    callback set-extends(string);
+    callback undo();
+    callback redo();
+    callback save();
+    callback revert();
+    callback keep-mine();
+    callback set-preview(bool);
+    callback view-changed();
+    callback jump(string);
+    callback dialog-answer(string);
+}
+
+export component ThemeEditor inherits Rectangle {
+    // Below this width the theme list becomes a Select and the list actions move into a More menu.
+    in property <length> narrow-below: 760px;
+}

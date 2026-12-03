@@ -7,7 +7,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-nuk = { workspace = true }
+nuk = { workspace = true, features = ["theme-edit"] }
 slint = { workspace = true }
 serde_json = { workspace = true }
 

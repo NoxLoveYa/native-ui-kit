@@ -67,20 +67,23 @@ export struct KitTokens {
 }
 
 export global Theme {
-    // Default = resolved liquid-dark.json, written out in full. Regenerate with
-    //   cargo test -p nuk -- --ignored print_tokens_slint_default --nocapture
-    // The parity test P1 fails when this literal and liquid-dark.json differ.
+    // Default = resolved liquid-dark.json, written out in full between the markers. After a change of that file,
+    // rewrite the block with
+    //   cargo test -p nuk -- --ignored write_tokens_slint_default
+    // The unit test tokens_slint_literal_is_current (nuk) and the parity probe P1 (nuk-tests) fail when the block and
+    // liquid-dark.json differ.
+    // BEGIN GENERATED: Theme.t default (cargo test -p nuk -- --ignored write_tokens_slint_default)
     in property <KitTokens> t: {
         accent: #2ee6d6ff,
         accent-soft: #2ee6d61f,
-        bg: #0b0e1266,
+        bg: #090b0e80,
         danger: #ff5c6cff,
-        dim: #8a94a3ff,
+        dim: #98a2b0ff,
         dim-on-glass: #b8c0ccff,
-        faint: #636e7eff,
-        field: #0000004d,
+        faint: #86909fff,
+        field: #00000038,
         fill-hover: #ffffff0f,
-        fill-pressed: #ffffff1a,
+        fill-pressed: #ffffff17,
         focus: #2ee6d6ff,
         focus-ring: {
             offset: 2px,
@@ -142,7 +145,7 @@ export global Theme {
                     end: #ffffff00,
                     inner: #ffffff40,
                     mid: #ffffff1f,
-                    outer: #00000059,
+                    outer: #00000000,
                     width: 1.5px,
                 },
                 shadow: {
@@ -257,8 +260,8 @@ export global Theme {
                 tint: #121821d9,
             },
         },
-        line: #ffffff14,
-        line-strong: #ffffff24,
+        line: #ffffff12,
+        line-strong: #ffffff5c,
         motion: {
             fast: 120ms,
             normal: 150ms,
@@ -272,8 +275,8 @@ export global Theme {
             pill: true,
             surface: 14px,
         },
-        scrollbar-thumb: #ffffff1f,
-        scrollbar-thumb-hover: #ffffff38,
+        scrollbar-thumb: #ffffff5c,
+        scrollbar-thumb-hover: #ffffff8c,
         size: {
             caption-button: 46px,
             control: 32px,
@@ -292,11 +295,12 @@ export global Theme {
             xxl: 28px,
             xxs: 2px,
         },
-        surface: #ffffff08,
+        surface: #ffffff09,
         text: #eceff3ff,
         text-on-glass: #eef1f5ff,
-        thumb: #ffffff29,
+        thumb: #ffffff14,
         track: #ffffff1f,
         warn: #ffb84dff,
     };
+    // END GENERATED
 }

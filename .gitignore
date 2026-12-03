@@ -12,3 +12,5 @@ spikes/results/glass/*.png
 !spikes/results/glass/hero-*.png
 # Phase 3 gallery pictures capture the owner's desktop backdrop; keep local
 docs/design/phase-3-shots/
+# Phase 4 gallery pictures capture the owner's desktop backdrop; keep local
+docs/design/phase-4-shots/

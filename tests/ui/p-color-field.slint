@@ -1,0 +1,26 @@
+// Probe of the ColorField checks (CF1 to CF8). STUB (Phase 4 WP1): WP2 fills it. It compiles the final ColorField
+// interface and instantiates it.
+import { ColorField } from "@nuk/color-field.slint";
+
+export component ColorFieldProbe inherits Window {
+    width: 420px;
+    height: 360px;
+    in-out property <color> value: #2ee6d6;
+    in-out property <int> edits;
+    in-out property <int> commits;
+
+    VerticalLayout {
+        padding: 16px;
+        alignment: start;
+        field := ColorField {
+            label: "Accent";
+            value <=> root.value;
+            edited(c) => {
+                root.edits += 1;
+            }
+            committed(c) => {
+                root.commits += 1;
+            }
+        }
+    }
+}

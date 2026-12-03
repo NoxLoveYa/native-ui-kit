@@ -3,16 +3,33 @@
 //! Phase 3: copies values, flattens the glass levels, and applies the quality ladder (liquid-glass §4.3):
 //! the effective glass quality is the lowest of the theme's `glass.quality`, the app's ceiling
 //! ([`ThemeStore::set_glass_quality`](super::ThemeStore::set_glass_quality)) and the system override
-//! (transparency off means `off`). The legibility floor and high contrast stay Phase 4.
+//! (transparency off means `off`).
+//!
+//! Phase 4: the legibility floor (liquid-glass §4.1, phase-4-themes-editor.md §4.6) comes first. For the
+//! `regular` and `thick` levels, the lowest tint alpha at which `text-on-glass` and `dim-on-glass` reach 4.5:1
+//! and `focus` 3:1 over `glass.legibility.backdrop`; `enforce` raises the tint to it, `warn` only reports it
+//! in [`Resolved::legibility`]. High contrast stays unused. `clear` is exempt: it is the lens material, which
+//! draws no text without its own pill (liquid-glass §4.1, last paragraph), and no widget reads it yet.
+//!
+//! The page has a floor too, by window material (`window-backdrop`, after the quality ladder: glass `off` has no
+//! backdrop): `none` composes `bg` at alpha 1 (an opaque page), and `acrylic`, which shows a desktop that can be much
+//! brighter than Mica, raises the `bg` alpha until the page pairs pass over a worst-case backdrop
+//! ([`contrast::page_floor`](super::contrast::page_floor)). The report is [`Resolved::page`].
 
+use super::contrast::{PageLegibility, min_alpha, page_floor};
 use super::tokens::{
-    GlassQuality, GlassTokens, KitTokens, Level, Motion, Rgba, Rim, Shadow, SlintGlass, SlintGlassLevel, SlintKit, SlintRim,
-    SlintShadow, SlintSpecular, Specular, WindowBackdrop,
+    GlassQuality, GlassTokens, KitTokens, Legibility, LegibilityMode, Level, Motion, Rgba, Rim, Shadow, SlintGlass,
+    SlintGlassLevel, SlintKit, SlintRim, SlintShadow, SlintSpecular, Specular, WindowBackdrop,
 };
 use super::Mode;
 
 /// The alpha a `reduced` tint is raised to at least: 0.92 of 255.
 const REDUCED_MIN_ALPHA: u8 = 235;
+
+/// The ratio the floor asks of `text-on-glass` and `dim-on-glass` (WCAG AA, normal text).
+const FLOOR_TEXT: f32 = 4.5;
+/// The ratio the floor asks of `focus` (WCAG 1.4.11).
+const FLOOR_UI: f32 = 3.0;
 
 /// The OS accessibility and appearance state that may change the look.
 ///
@@ -46,6 +63,44 @@ pub struct Resolved {
     pub mode: Mode,
     /// The glass quality that was applied: the lowest of the theme, the ceiling and the system override.
     pub quality: GlassQuality,
+    /// What the legibility floor found, for `regular` then `thick`. Computed from the theme's own tints, whatever the
+    /// quality step is.
+    pub legibility: Vec<LevelLegibility>,
+    /// What the page floor found for the effective window material (`backdrop`): `bg` in [`Resolved::slint`] is drawn with
+    /// [`PageLegibility::alpha`].
+    pub page: PageLegibility,
+}
+
+/// The legibility floor of one blurred glass level (see the module docs).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LevelLegibility {
+    /// `regular` or `thick`.
+    pub level: &'static str,
+    /// The theme's own tint alpha (before the floor).
+    pub tint_alpha: u8,
+    /// The lowest alpha that meets the floor (255 when `reachable` is `false`).
+    pub floor_alpha: u8,
+    /// The tint was raised to `floor_alpha`: `mode: enforce` and `tint_alpha < floor_alpha`.
+    pub raised: bool,
+    /// Some alpha, at most opaque, meets the floor.
+    pub reachable: bool,
+}
+
+/// The floor of one level: the highest of the three minima (`None` when one of them cannot be reached).
+fn floor(level: &'static str, tint: Rgba, leg: &Legibility, fg: [(Rgba, f32); 3]) -> LevelLegibility {
+    let mut floor_alpha = 0;
+    let mut reachable = true;
+    for (colour, target) in fg {
+        match min_alpha(tint, leg.backdrop, colour, target) {
+            Some(a) => floor_alpha = floor_alpha.max(a),
+            None => reachable = false,
+        }
+    }
+    if !reachable {
+        floor_alpha = 255;
+    }
+    let raised = leg.mode == LegibilityMode::Enforce && tint.a < floor_alpha;
+    LevelLegibility { level, tint_alpha: tint.a, floor_alpha, raised, reachable }
 }
 
 fn c(x: Rgba) -> slint::Color {
@@ -124,8 +179,21 @@ pub fn resolve_with(kit: &KitTokens, mode: Mode, overrides: &SystemOverrides, ce
         radius, space, size, font, motion, focus_ring, window_backdrop, glass,
     } = kit.clone();
     let GlassTokens {
-        quality, legibility: _, noise, rim: _, specular: _, lens: _, shadow: _, glow: _, scrim, levels,
+        quality, legibility, noise, rim: _, specular: _, lens: _, shadow: _, glow: _, scrim, mut levels,
     } = glass;
+
+    // The legibility floor, before the quality ladder.
+    let fg = [(text_on_glass, FLOOR_TEXT), (dim_on_glass, FLOOR_TEXT), (focus, FLOOR_UI)];
+    let found = [
+        floor("regular", levels.regular.tint, &legibility, fg),
+        floor("thick", levels.thick.tint, &legibility, fg),
+    ];
+    for (lv, f) in [&mut levels.regular, &mut levels.thick].into_iter().zip(&found) {
+        if f.raised {
+            lv.tint.a = f.floor_alpha;
+        }
+    }
+    let legibility = found.to_vec();
 
     let quality = effective_quality(quality, ceiling, overrides);
     let (levels, noise, backdrop) = match quality {
@@ -150,6 +218,10 @@ pub fn resolve_with(kit: &KitTokens, mode: Mode, overrides: &SystemOverrides, ce
     };
     let motion = if overrides.animations { motion } else { Motion { fast: 0, normal: 0, slow: 0 } };
 
+    // The page floor, for the material that is really behind the window (`backdrop`: `none` when the glass is `off`).
+    let page = page_floor(kit, mode, backdrop);
+    let bg = Rgba { a: page.alpha(), ..bg };
+
     let slint = SlintKit {
         bg: c(bg), surface: c(surface), line: c(line), line_strong: c(line_strong),
         text: c(text), dim: c(dim), faint: c(faint),
@@ -170,5 +242,5 @@ pub fn resolve_with(kit: &KitTokens, mode: Mode, overrides: &SystemOverrides, ce
             solid: level(levels.solid),
         },
     };
-    Resolved { slint, backdrop, mode, quality }
+    Resolved { slint, backdrop, mode, quality, legibility, page }
 }
