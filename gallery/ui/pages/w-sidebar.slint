@@ -1,0 +1,235 @@
+// Sidebar: the row states (drawn with SidebarRowSkin, so a quiet window that cannot hover or focus still shows every state), a docked
+// sidebar beside its content with the layout an app uses (a plain stage, the sidebar first, the content at `x: docked-width`), the same
+// sidebar collapsed, and the overlay of a narrow window (a scrim, a thick-glass panel from the leading edge).
+// Demo states: default (docked, open), collapsed (the docked sidebar closed: it runs to 0 over `motion.slow` with the spring), overlay
+// (the narrow stage with its overlay open). `demo-cmd sidebar select <chain|devices|log|appearance|settings|startup>`,
+// `demo-cmd sidebar collapse|expand|menu|menu-close`; events: selected:<id>, dismissed.
+import { Theme } from "@nuk/tokens.slint";
+import { Sidebar, SidebarItem, SidebarRowSkin } from "@nuk/sidebar.slint";
+import { Button, ButtonKind } from "@nuk/button.slint";
+import { Icons } from "@nuk/icon.slint";
+import { ScrollArea } from "@nuk/scroll.slint";
+import { PageHeader } from "../parts/page-header.slint";
+import { Gallery } from "../state.slint";
+
+export global DemoSidebar {
+    // `demo-cmd sidebar ...`: Rust writes the command and bumps the counter, the page runs it.
+    in-out property <string> cmd;
+    in-out property <int> seq;
+}
+
+component Label inherits Text {
+    color: Theme.t.label-secondary;
+    font-size: Theme.t.font.subheadline;
+    // A label that does not wrap sets the page's minimum width, and the page then overflows its window.
+    wrap: word-wrap;
+}
+
+// One state of a row with its name above, on the sidebar's own surface (the rows of the real sidebar sit on lite glass over the window,
+// which is the page colour here).
+component Cell inherits Rectangle {
+    in property <string> name;
+    in property <SidebarItem> item;
+    in property <bool> selected;
+    in property <bool> hovered;
+    in property <bool> focus-visible;
+
+    height: 52px;
+    horizontal-stretch: 1;
+
+    // An element with a size and no position is centred by Slint: the label and the row say where they are.
+    Text {
+        x: 0px;
+        y: 0px;
+        width: parent.width;
+        text: root.name;
+        color: Theme.t.label-tertiary;
+        font-size: Theme.t.font.footnote;
+        overflow: elide;
+    }
+    SidebarRowSkin {
+        x: 0px;
+        y: 20px;
+        width: parent.width;
+        item: root.item;
+        selected: root.selected;
+        hovered: root.hovered;
+        focus-visible: root.focus-visible;
+    }
+}
+
+export component SidebarPage inherits Rectangle {
+    in-out property <string> current: "chain";
+    private property <string> want: Gallery.demo;
+    private property <string> applied: "-";
+    private property <string> scrolled: "-";
+    private property <int> seq: DemoSidebar.seq;
+    private property <bool> open: true;
+    private property <bool> menu-open: false;
+    private property <[SidebarItem]> items: [
+        { id: "chain", label: "Chain", icon: Icons.sliders, badge: "4", section: "" },
+        { id: "devices", label: "Devices", icon: Icons.monitor, badge: "", section: "" },
+        { id: "log", label: "Log", icon: Icons.log, badge: "", section: "" },
+        { id: "appearance", label: "Appearance", icon: Icons.palette, badge: "", section: "App" },
+        { id: "settings", label: "Settings", icon: Icons.settings, badge: "", section: "App" },
+        { id: "startup", label: "Start with Windows at sign-in", icon: Icons.power, badge: "", section: "App" },
+    ];
+
+    function apply() {
+        root.open = root.want != "collapsed";
+        root.menu-open = root.want == "overlay";
+        root.applied = root.want;
+    }
+    init => {
+        root.apply();
+    }
+    changed want => {
+        root.apply();
+    }
+    changed seq => {
+        if (DemoSidebar.cmd == "collapse") {
+            root.open = false;
+        } else if (DemoSidebar.cmd == "expand") {
+            root.open = true;
+        } else if (DemoSidebar.cmd == "menu") {
+            root.menu-open = true;
+        } else if (DemoSidebar.cmd == "menu-close") {
+            root.menu-open = false;
+        } else {
+            // select <id>
+            root.current = DemoSidebar.cmd;
+            Gallery.demo-event("sidebar", "selected", root.current);
+        }
+    }
+
+    // The states `collapsed` and `overlay` scroll to the stage they show, once the page has its size.
+    Timer {
+        interval: 80ms;
+        running: root.scrolled != root.want;
+        triggered => {
+            scroll.reveal(root.want == "overlay" ? 100000px : 0px, 1px);
+            root.scrolled = root.want;
+        }
+    }
+
+    scroll := ScrollArea {
+        content-padding: Theme.t.space.xl;
+        content-spacing: Theme.t.space.m;
+        VerticalLayout {
+            alignment: start;
+            spacing: Theme.t.space.m;
+
+            PageHeader {
+                title: "Sidebar";
+                subtitle: "The list of an app's areas, lite glass with a hairline on its trailing edge. Rows are 28 px with an accent icon and a neutral selection fill; Up and Down move and select, Home and End jump, and the list is one Tab stop. A docked sidebar collapses to 0 with the spring; below 760 px an app uses the overlay.";
+            }
+
+            Label { text: "row states: rest, hover, selected, selected with a badge and the keyboard focus"; }
+            HorizontalLayout {
+                spacing: Theme.t.space.m;
+                Cell { name: "rest"; item: { id: "a", label: "Chain", icon: Icons.sliders, badge: "", section: "" }; }
+                Cell { name: "hover"; hovered: true; item: { id: "a", label: "Chain", icon: Icons.sliders, badge: "", section: "" }; }
+                Cell { name: "selected"; selected: true; item: { id: "a", label: "Chain", icon: Icons.sliders, badge: "", section: "" }; }
+                Cell { name: "badge + focus"; selected: true; focus-visible: true; item: { id: "a", label: "Chain", icon: Icons.sliders, badge: "4", section: "" }; }
+            }
+
+            Label { text: "docked, in its stage (the content starts at docked-width)"; }
+            Rectangle {
+                height: 300px;
+                border-radius: 8px;
+                border-width: 1px;
+                border-color: Theme.t.separator;
+                clip: true;
+                sb := Sidebar {
+                    items: root.items;
+                    current <=> root.current;
+                    open: root.open;
+                    focus-id: "demo-sidebar";
+                    selected(id) => {
+                        Gallery.demo-event("sidebar", "selected", id);
+                    }
+                }
+                Rectangle {
+                    x: sb.docked-width;
+                    width: parent.width - self.x;
+                    VerticalLayout {
+                        alignment: start;
+                        padding: Theme.t.space.xl;
+                        spacing: Theme.t.space.m;
+                        Text {
+                            text: root.current;
+                            color: Theme.t.label;
+                            font-size: Theme.t.font.title3;
+                        }
+                        Text {
+                            text: "The page of the selected row. The sidebar takes " + Math.round(sb.docked-width / 1px) + " px.";
+                            color: Theme.t.label-secondary;
+                            wrap: word-wrap;
+                        }
+                        HorizontalLayout {
+                            alignment: start;
+                            Button {
+                                text: root.open ? "Hide Sidebar" : "Show Sidebar";
+                                icon: Icons.panel-left;
+                                clicked => {
+                                    root.open = !root.open;
+                                    Gallery.demo-event("sidebar", root.open ? "expanded" : "collapsed", "");
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Label { text: "overlay (a narrow window): the panel slides in over a scrim; Escape or a press on the scrim closes it"; }
+            Rectangle {
+                height: 300px;
+                width: 420px;
+                border-radius: 8px;
+                border-width: 1px;
+                border-color: Theme.t.separator;
+                clip: true;
+                VerticalLayout {
+                    alignment: start;
+                    padding: Theme.t.space.xl;
+                    spacing: Theme.t.space.m;
+                    Text {
+                        text: root.current;
+                        color: Theme.t.label;
+                        font-size: Theme.t.font.title3;
+                    }
+                    Text {
+                        text: "The content of the narrow window, which the overlay covers.";
+                        color: Theme.t.label-secondary;
+                        wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        alignment: start;
+                        Button {
+                            text: "Open Menu";
+                            icon: Icons.panel-left;
+                            focus-id: "demo-sidebar-menu";
+                            clicked => {
+                                root.menu-open = true;
+                            }
+                        }
+                    }
+                }
+                Sidebar {
+                    overlay: true;
+                    items: root.items;
+                    current <=> root.current;
+                    open: root.menu-open;
+                    opener-focus-id: "demo-sidebar-menu";
+                    selected(id) => {
+                        Gallery.demo-event("sidebar", "selected", id);
+                    }
+                    dismissed => {
+                        root.menu-open = false;
+                        Gallery.demo-event("sidebar", "dismissed", "");
+                    }
+                }
+            }
+        }
+    }
+}

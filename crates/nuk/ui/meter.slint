@@ -1,5 +1,7 @@
-// Meter, MeterScale and ProgressBar (phase-3-widgets.md section 5.14). Display only, flat (meters and plots stay
-// flat, liquid-glass section 2): no focus, no pointer.
+// Meter, MeterScale, ProgressBar and Spinner (phase-hig-redesign.md section 7.1; phase-3-widgets.md section 5.14 is the v1 contract).
+// Display only, flat (meters and plots stay flat, liquid-glass section 2): no focus, no pointer. HIG Gauges and Progress indicators:
+// the capacity style (a 6 px track, a filled part), the label and the value in Footnote, the fill colour for the significant parts
+// (the zones); a spinner for work of unknown length, a determinate bar when the progress is known.
 //
 // Meter: the grid `36px | 1fr | 56px` of Better-Mic's `.meter` (28 and 52 px there, widened for the monospace UI
 // font: 36 px holds a 4-letter label such as "Flat", 56 px a 7-character value such as "-1.5 dB"): a label, a 6 px
@@ -7,6 +9,7 @@
 // and -9 dB of a -60..0 scale):
 // the lit part and the peak marker take `warn-color` from `warn-at` and `danger-color` from `danger-at`.
 import { Theme } from "tokens.slint";
+import { Motion } from "motion.slint";
 
 // `at` is a fraction 0..1 of the track.
 export struct MeterTick { at: float, label: string }
@@ -69,7 +72,7 @@ export component Meter inherits Rectangle {
             width: root.label-width;
             text: root.label;
             color: Theme.t.label-secondary;
-            font-size: Theme.t.font.body;
+            font-size: Theme.t.font.footnote;
             vertical-alignment: center;
             overflow: elide;
             accessible-role: none;
@@ -121,8 +124,8 @@ export component Meter inherits Rectangle {
                 // The peak marker: its right edge is at the peak.
                 Rectangle {
                     visible: root.peak >= 0;
-                    x: Math.clamp(root.peak, 0, 1) * root.tw - 3px;
-                    width: 3px;
+                    x: Math.clamp(root.peak, 0, 1) * root.tw - 2px;
+                    width: 2px;
                     background: root.peak-color;
                 }
             }
@@ -132,7 +135,7 @@ export component Meter inherits Rectangle {
             width: root.value-box-width;
             text: root.value-text;
             color: Theme.t.label-secondary;
-            font-size: Theme.t.font.body;
+            font-size: Theme.t.font.footnote;
             horizontal-alignment: right;
             vertical-alignment: center;
             overflow: elide;
@@ -143,7 +146,7 @@ export component Meter inherits Rectangle {
     // Measures `value-sample` (`value-box-width`); never drawn.
     sampler := Text {
         text: root.value-sample;
-        font-size: Theme.t.font.body;
+        font-size: Theme.t.font.footnote;
         visible: false;
         accessible-role: none;
     }
@@ -162,7 +165,7 @@ export component MeterScale inherits Rectangle {
 
     sampler := Text {
         text: root.value-sample;
-        font-size: Theme.t.font.body;
+        font-size: Theme.t.font.footnote;
         visible: false;
         accessible-role: none;
     }
@@ -175,7 +178,7 @@ export component MeterScale inherits Rectangle {
             width: 36px;
             height: parent.height;
             text: tick.label;
-            color: Theme.t.label-secondary;
+            color: Theme.t.label-tertiary;
             font-size: Theme.t.font.footnote;
             horizontal-alignment: center;
             accessible-role: none;
@@ -201,12 +204,64 @@ component Sweep inherits Rectangle {
     background: root.fill;
 }
 
+// The eight ticks of a spinner, `size` square. Turning, the head of the tail steps one tick every 100 ms (12.5 steps a second, a
+// revolution in 800 ms, the look of a macOS spinner) and the ticks behind it fade out; still, the head stays at the top. The
+// position is computed from `animation-tick()` only while `turning`, so a still spinner holds no animation (SP1).
+component SpinnerTicks inherits Rectangle {
+    in property <color> tint;
+    in property <bool> turning;
+    // The tick that leads, 0 to 7.
+    out property <int> head: root.turning ? Math.floor(Math.mod(animation-tick() / 1ms, 800) / 100) : 0;
+
+    for i in 8: Rectangle {
+        // How many ticks behind the head this one is (0 = the head itself).
+        private property <int> behind: Math.floor(Math.mod(root.head - i + 8, 8));
+
+        x: (root.width - self.width) / 2;
+        y: 0px;
+        width: max(root.width * 0.12, 1.5px);
+        height: root.width * 0.28;
+        border-radius: self.width / 2;
+        background: root.tint;
+        opacity: 1 - self.behind * 0.1;
+        transform-rotation: i * 45deg;
+        transform-origin: { x: self.width / 2, y: root.width / 2 };
+    }
+}
+
+// A spinner: eight ticks that turn while the work goes on, for a task whose length is not known (HIG Progress indicators: determinate
+// when you can, a spinner otherwise; "avoid labeling a spinning progress indicator", so `label` is only the accessible name). It runs
+// only while it is up: `running: false`, or no animation allowed by the system (`motion.fast` 0), leaves a still frame, and a spinner
+// that is hidden (its own `visible`, an ancestor's, or inside an `if`) is not drawn, so nothing asks for a frame (SP1).
+export component Spinner inherits Rectangle {
+    in property <length> size: 16px;
+    // The accessible name ("Loading"). Not drawn.
+    in property <string> label;
+    in property <bool> running: true;
+    in property <color> tint: Theme.t.label-secondary;
+    // The tick that leads now (reads the animation clock; the tests use it).
+    out property <int> head: ticks.head;
+
+    // The animation also stops when the system says "no animation": a still frame stands in.
+    private property <bool> animated: Theme.t.motion.fast > 0ms;
+
+    width: root.size;
+    height: root.size;
+    accessible-role: progress-indicator;
+    accessible-label: root.label;
+
+    ticks := SpinnerTicks {
+        tint: root.tint;
+        turning: root.running && root.animated;
+    }
+}
+
 export component ProgressBar inherits Rectangle {
     // 0..1; ignored while `indeterminate`.
     in property <float> value;
     in property <bool> indeterminate;
     in property <string> label;
-    in property <length> bar-height: 4px;
+    in property <length> bar-height: 6px;
 
     // The animation also stops when the OS says "no animation": a still segment stands in.
     private property <bool> animated: Theme.t.motion.fast > 0ms;
@@ -225,8 +280,8 @@ export component ProgressBar inherits Rectangle {
         x: 0px;
         width: parent.width * Math.clamp(root.value, 0, 1);
         background: Theme.t.accent;
-        // The app drives the value; the width eases over 200 ms (BM `.progress`).
-        animate width { duration: 200ms; easing: linear; }
+        // The app drives the value; the width eases over `motion.normal` (200 ms; a jump with animations off).
+        animate width { duration: Theme.t.motion.normal; easing: Motion.standard; }
     }
     if root.indeterminate && root.animated: Sweep {
         track-width: root.width;

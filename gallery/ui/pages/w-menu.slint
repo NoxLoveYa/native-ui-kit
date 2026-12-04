@@ -1,12 +1,15 @@
 // Menu: the item rows in every state (MenuRowSkin on a regular glass panel, so a quiet window that cannot hover or
-// focus still shows them) and a live menu (icons, a two-line item, a badge, headings, a separator, a disabled item).
-// Demo states: default, open. `demo-cmd menu toggle` opens or closes it as a click on the anchor does,
-// `demo-cmd menu activate <id>` activates an item; events: activated, opened, closed.
+// focus still shows them), a live menu (icons, a two-line item, a shortcut, a badge, headings, a separator, a disabled item, a
+// destructive one) and a pull-down button (MenuButton) with checked items. Demo states: default, open, open-pulldown.
+// `demo-cmd menu toggle` opens or closes the live menu as a click on the anchor does, `demo-cmd menu activate <id>` activates
+// an item; `demo-cmd menu pulldown toggle` and `demo-cmd menu pulldown activate <id>` do the same for the pull-down button;
+// events: activated, opened, closed (the value says which menu: `menu` or `pulldown`).
 import { Theme } from "@nuk/tokens.slint";
 import { Button } from "@nuk/button.slint";
 import { GlassSurface, Material } from "@nuk/glass.slint";
 import { Icons } from "@nuk/icon.slint";
-import { Menu, MenuEntry, MenuEntryKind, MenuRowSkin } from "@nuk/menu.slint";
+import { Menu, MenuButton, MenuEntry, MenuEntryKind, MenuRowSkin } from "@nuk/menu.slint";
+import { PopoverAlign } from "@nuk/popup.slint";
 import { PageHeader } from "../parts/page-header.slint";
 import { Gallery } from "../state.slint";
 
@@ -26,21 +29,35 @@ export component MenuPage inherits Rectangle {
     private property <string> applied;
     private property <int> seq: DemoMenu.seq;
     private property <bool> menu-open: menu.open;
+    private property <bool> pd-open: pd.open;
     private property <[MenuEntry]> entries: [
         { label: "Dynamics", kind: MenuEntryKind.heading },
-        { id: "gate", label: "Noise gate", detail: "Cuts the sound below a level", icon: Icons.sliders, badge: "New", kind: MenuEntryKind.item },
-        { id: "comp", label: "Compressor", detail: "Evens out loud and quiet parts", icon: Icons.compare, kind: MenuEntryKind.item },
+        { id: "gate", label: "Noise Gate", detail: "Cuts the sound below a level", icon: Icons.sliders, shortcut: "Ctrl+G", kind: MenuEntryKind.item },
+        { id: "comp", label: "Compressor", detail: "Evens out loud and quiet parts", icon: Icons.compare, badge: "New", kind: MenuEntryKind.item },
         { kind: MenuEntryKind.separator },
         { label: "Cleanup", kind: MenuEntryKind.heading },
-        { id: "deess", label: "De-esser", icon: Icons.crop, badge: "Beta", kind: MenuEntryKind.item },
+        { id: "deess", label: "De-Esser", icon: Icons.crop, badge: "Beta", kind: MenuEntryKind.item },
         { id: "denoise", label: "Denoise", detail: "Needs a graphics card", icon: Icons.eyedropper, disabled: true, kind: MenuEntryKind.item },
-        { id: "limit", label: "Limiter", icon: Icons.plus, kind: MenuEntryKind.item },
+        { id: "limit", label: "Limiter", icon: Icons.plus, shortcut: "Ctrl+L", kind: MenuEntryKind.item },
+        { kind: MenuEntryKind.separator },
+        { id: "remove", label: "Remove All Filters…", icon: Icons.trash, destructive: true, kind: MenuEntryKind.item },
+    ];
+    private property <[MenuEntry]> view-entries: [
+        { label: "Show", kind: MenuEntryKind.heading },
+        { id: "grid", label: "Grid", checked: true, shortcut: "Ctrl+'", kind: MenuEntryKind.item },
+        { id: "rulers", label: "Rulers", shortcut: "Ctrl+R", kind: MenuEntryKind.item },
+        { id: "snap", label: "Snap to Guides", checked: true, kind: MenuEntryKind.item },
+        { kind: MenuEntryKind.separator },
+        { id: "reset", label: "Reset Layout…", destructive: true, kind: MenuEntryKind.item },
     ];
 
     function apply() {
         menu.close();
+        pd.close();
         if (root.want == "open") {
             menu.show(false);
+        } else if (root.want == "open-pulldown") {
+            pd.show();
         }
         root.applied = root.want;
     }
@@ -58,10 +75,21 @@ export component MenuPage inherits Rectangle {
             menu.toggle(false);
         } else if (DemoMenu.cmd == "activate") {
             menu.activate(DemoMenu.arg);
+        } else if (DemoMenu.cmd == "pd-toggle") {
+            if (pd.open) {
+                pd.close();
+            } else {
+                pd.show();
+            }
+        } else if (DemoMenu.cmd == "pd-activate") {
+            pd.activate(DemoMenu.arg);
         }
     }
     changed menu-open => {
         Gallery.demo-event("menu", menu-open ? "opened" : "closed", "menu");
+    }
+    changed pd-open => {
+        Gallery.demo-event("menu", pd-open ? "opened" : "closed", "pulldown");
     }
 
     VerticalLayout {
@@ -70,22 +98,23 @@ export component MenuPage inherits Rectangle {
         spacing: Theme.t.space.m;
         PageHeader {
             title: "Menu";
-            subtitle: "A list of actions on regular glass under its anchor (it flips up near the bottom). Down/Up wrap and skip headings, separators and disabled items; Enter or Space activate, Escape closes. Opened by a key the first item takes the focus.";
+            subtitle: "Actions on regular glass under their anchor: rows 24 px high, a check column, the shortcut trailing, a destructive item in red, the active row in the accent. Down/Up wrap and skip headings, separators and disabled items; Enter or Space activate; Escape closes.";
         }
     }
 
     Caption {
         x: Theme.t.space.xl;
-        y: 138px;
-        text: "Rows: rest, active, focus, disabled, two lines";
+        y: 150px;
+        text: "Rows";
     }
     GlassSurface {
         x: Theme.t.space.xl;
-        y: 160px;
-        width: 300px;
-        height: 4 * 34px + 50px + 2 * Theme.t.space.xs;
+        y: 172px;
+        width: 290px;
+        height: 8 * Theme.t.size.control-small + 39px + 2 * Theme.t.space.xs;
         material: Material.regular;
         elevated: false;
+        radius: Theme.t.radius.surface;
         VerticalLayout {
             alignment: start;
             padding: Theme.t.space.xs;
@@ -93,22 +122,26 @@ export component MenuPage inherits Rectangle {
             MenuRowSkin { entry: { id: "b", label: "Active (hover)" }; active: true; }
             MenuRowSkin { entry: { id: "c", label: "Keyboard focus" }; active: true; focus-visible: true; }
             MenuRowSkin { entry: { id: "d", label: "Disabled", disabled: true }; }
-            MenuRowSkin { entry: { id: "e", label: "Noise gate", detail: "Cuts the sound below a level", icon: Icons.sliders, badge: "New" }; active: true; }
+            MenuRowSkin { entry: { id: "e", label: "Checked", checked: true }; check-column: true; }
+            MenuRowSkin { entry: { id: "f", label: "Shortcut", shortcut: "Ctrl+S" }; check-column: true; }
+            MenuRowSkin { entry: { id: "g", label: "Remove…", destructive: true, shortcut: "Del" }; check-column: true; }
+            MenuRowSkin { entry: { id: "h", label: "Remove (active)", destructive: true }; active: true; check-column: true; }
+            MenuRowSkin { entry: { id: "i", label: "Noise Gate", detail: "Cuts the sound below a level", icon: Icons.sliders, badge: "New", shortcut: "Ctrl+G" }; active: true; }
         }
     }
 
     Caption {
         x: 360px;
-        y: 138px;
-        text: "Live";
+        y: 150px;
+        text: "Menu";
     }
     Rectangle {
         x: 360px;
-        y: 160px;
+        y: 172px;
         width: anchor.preferred-width;
         height: 32px;
         anchor := Button {
-            text: "Add filter";
+            text: "Add Filter";
             icon: Icons.plus;
             checked: menu.open;
             focus-id: "demo-menu";
@@ -117,10 +150,33 @@ export component MenuPage inherits Rectangle {
             }
         }
         menu := Menu {
-            label: "Add filter";
+            label: "Add Filter";
             entries: root.entries;
             activated(id) => {
                 Gallery.demo-event("menu", "activated", id);
+            }
+        }
+    }
+
+    Caption {
+        x: 520px;
+        y: 150px;
+        text: "Pull-down button";
+    }
+    Rectangle {
+        x: 520px;
+        y: 172px;
+        width: pd.preferred-width;
+        height: pd.height;
+        pd := MenuButton {
+            text: "View";
+            label: "View";
+            entries: root.view-entries;
+            check-column: true;
+            align: PopoverAlign.end;
+            focus-id: "demo-pulldown";
+            activated(id) => {
+                Gallery.demo-event("menu", "activated", "pulldown:" + id);
             }
         }
     }

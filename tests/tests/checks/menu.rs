@@ -1,10 +1,10 @@
-//! MN1 to MN5: Menu (a frosted list of actions under an anchor).
+//! MN1 to MN7: Menu (a frosted list of actions under an anchor); MB1 and MB2: MenuButton (the pull-down).
 
 use super::{Check, Entry, advance, click_at, ensure, find, find_role, key, settle, type_text};
 use i_slint_backend_testing::AccessibleRole;
-use nuk_tests::ui::MenuProbe;
+use nuk_tests::ui::{MenuProbe, Theme};
 use slint::platform::Key;
-use slint::{ComponentHandle, LogicalPosition};
+use slint::{Color, ComponentHandle, LogicalPosition};
 
 pub fn checks() -> Vec<Entry> {
     vec![
@@ -14,7 +14,173 @@ pub fn checks() -> Vec<Entry> {
         ("MN4", "Escape and Tab close without activating; a click picks; outside closes", mn4_close),
         ("MN5", "roles: list, button items with index and count, text headings", mn5_roles),
         ("MN6", "an auto-repeated Enter or Space does not activate in a menu opened by the keyboard", mn6_repeat),
+        ("MN7", "rows are 24 high, concentric 8; a checked item is a checked button; the shortcut is read; a destructive item is red; the active row is the accent highlight", mn7_rows),
+        ("MB1", "a MenuButton opens by click and by Down, Up, Enter and Space (first item focused); Escape gives the focus back; disabled it does not open; sizes", mb1_open),
+        ("MB2", "an item of a MenuButton reports its id, closes the list and gives the focus back, by key and by click", mb2_activate),
     ]
+}
+
+/// The probe's menus: the second, `marks`, is anchored at (20, 160) and its popup is asked at (20, 160 + 32 + 6); the
+/// pull-down button is at (20, 100), 28 high, so its popup is at (20, 134).
+fn at_popup(item: &i_slint_backend_testing::ElementHandle, popup_x: f32, popup_y: f32) -> (f32, f32) {
+    let (p, s) = (item.absolute_position(), item.size());
+    (popup_x + p.x + s.width / 2.0, popup_y + p.y + s.height / 2.0)
+}
+
+fn rgb(c: Color) -> (u8, u8, u8, u8) {
+    (c.red(), c.green(), c.blue(), c.alpha())
+}
+
+/// MN7: the row skins draw what HIG Menus asks: a 24 px row (39 with a detail line), the concentric radius 8, the label in the
+/// label colour, the active row an accent fill with an on-accent label, a destructive row a system-red label (red fill and
+/// on-red label when active), a disabled row never lit. In a live menu a checked item is a checked, checkable button, an
+/// unchecked one is not, the shortcut and the detail are in the description, headings are text and a click on a checked item
+/// activates it.
+fn mn7_rows() -> Check {
+    let ui = probe()?;
+    let t = ui.global::<Theme>().get_t();
+    let same = |what: &str, got: Color, want: Color| ensure(rgb(got) == rgb(want), || format!("{what}: {got:?}, expected {want:?}"));
+    same("rest label", ui.get_rest_label(), t.label_on_glass)?;
+    same("rest fill", ui.get_rest_fill(), Color::from_argb_u8(0, 0, 0, 0))?;
+    same("active label", ui.get_hot_label(), t.on_accent)?;
+    same("active fill", ui.get_hot_fill(), t.accent)?;
+    same("destructive label", ui.get_bad_label(), t.system_red)?;
+    same("destructive fill", ui.get_bad_fill(), Color::from_argb_u8(0, 0, 0, 0))?;
+    same("active destructive label", ui.get_bad_hot_label(), t.on_system_red)?;
+    same("active destructive fill", ui.get_bad_hot_fill(), t.system_red)?;
+    same("disabled row fill", ui.get_off_fill(), Color::from_argb_u8(0, 0, 0, 0))?;
+    let near = |a: f32, b: f32| (a - b).abs() < 0.01;
+    ensure(near(ui.get_rest_height(), t.size.control_small), || format!("row height {}, expected {}", ui.get_rest_height(), t.size.control_small))?;
+    let two = t.size.control_small + t.font.subheadline + t.space.xs;
+    ensure(near(ui.get_two_height(), two), || format!("two-line row height {}, expected {two}", ui.get_two_height()))?;
+    ensure(near(ui.get_row_radius(), t.radius.surface - t.space.xs), || {
+        format!("row radius {}, expected the panel's {} less its padding {}", ui.get_row_radius(), t.radius.surface, t.space.xs)
+    })?;
+
+    // a live menu
+    ui.invoke_show_marks();
+    settle();
+    advance(50);
+    ensure(ui.get_marks_open(), || "show() did not open the menu".into())?;
+    let grid = find(&ui, "Show Grid").ok_or("no Show Grid item")?;
+    ensure(grid.accessible_role() == Some(AccessibleRole::Button), || format!("role {:?}", grid.accessible_role()))?;
+    ensure(grid.accessible_checkable() == Some(true) && grid.accessible_checked() == Some(true), || {
+        format!("checked item: checkable {:?} checked {:?}", grid.accessible_checkable(), grid.accessible_checked())
+    })?;
+    ensure(grid.accessible_description().as_deref() == Some("Ctrl+G"), || format!("shortcut in the description: {:?}", grid.accessible_description()))?;
+    ensure(near(grid.size().height, t.size.control_small), || format!("a one-line row is {} high", grid.size().height))?;
+    let snap = find(&ui, "Snap to Guides").ok_or("no Snap item")?;
+    ensure(snap.accessible_checkable() != Some(true) && snap.accessible_checked() != Some(true), || "an unchecked item says it is checkable".into())?;
+    ensure(snap.accessible_description().as_deref() == Some("Aligns while you drag"), || format!("detail {:?}", snap.accessible_description()))?;
+    ensure(near(snap.size().height, two), || format!("a two-line row is {} high, expected {two}", snap.size().height))?;
+    let del = find(&ui, "Delete Layer…").ok_or("no Delete item")?;
+    ensure(del.accessible_description().as_deref() == Some("Del"), || format!("destructive item description {:?}", del.accessible_description()))?;
+    let view = find(&ui, "View").ok_or("no heading")?;
+    ensure(view.accessible_role() == Some(AccessibleRole::Text), || format!("heading role {:?}", view.accessible_role()))?;
+    // a click on the checked item activates it
+    let (x, y) = at_popup(&grid, 20.0, 198.0);
+    click_at(&ui, x, y);
+    settle();
+    ensure(!ui.get_marks_open() && ui.get_marks_last() == "grid" && ui.get_marks_activated() == 1, || {
+        format!("click: open {} last {:?} activated {}", ui.get_marks_open(), ui.get_marks_last(), ui.get_marks_activated())
+    })
+}
+
+fn open_mb_by_key(ui: &MenuProbe, k: Key) -> Check {
+    ui.invoke_focus_mb();
+    settle();
+    ensure(ui.get_mb_focus(), || "the pull-down button did not take the focus".into())?;
+    press(ui, k);
+    advance(50);
+    ensure(ui.get_mb_open(), || format!("{k:?} did not open the pull-down list"))
+}
+
+/// MB1: a click opens the list (a second press, outside the popup, closes it); Down, Up, Enter and Space open it from the
+/// keyboard with the first item active; Escape closes and the button has the focus again; disabled it does not open; the sizes
+/// are the Button sizes.
+fn mb1_open() -> Check {
+    let ui = probe()?;
+    ensure(!ui.get_mb_open(), || "open before any click".into())?;
+    let button = find(&ui, "Actions").ok_or("no pull-down button")?;
+    ensure(button.accessible_role() == Some(AccessibleRole::Button), || format!("role {:?}", button.accessible_role()))?;
+    ensure(button.accessible_expandable() == Some(true) && button.accessible_expanded() == Some(false), || "expandable / expanded before open".into())?;
+    let (x, y) = {
+        let (p, s) = (button.absolute_position(), button.size());
+        (p.x + s.width / 2.0, p.y + s.height / 2.0)
+    };
+    click_at(&ui, x, y);
+    settle();
+    advance(50);
+    ensure(ui.get_mb_open() && ui.get_mb_active() == -1, || format!("a click: open {} active {}", ui.get_mb_open(), ui.get_mb_active()))?;
+    let button = find_role(&ui, AccessibleRole::Button).and_then(|_| find(&ui, "Actions")).ok_or("no button while open")?;
+    ensure(button.accessible_expanded() == Some(true), || "expanded is not true while open".into())?;
+    let list = find_role(&ui, AccessibleRole::List).ok_or("no list")?;
+    ensure(list.accessible_label().as_deref() == Some("Actions"), || format!("list label {:?}", list.accessible_label()))?;
+    click_at(&ui, 40.0, 355.0);
+    settle();
+    ensure(!ui.get_mb_open(), || "a press outside did not close the list".into())?;
+
+    for k in [Key::DownArrow, Key::UpArrow, Key::Return, Key::Space] {
+        open_mb_by_key(&ui, k)?;
+        ensure(ui.get_mb_active() == 1, || format!("{k:?}: the first item is not active ({})", ui.get_mb_active()))?;
+        press(&ui, Key::Escape);
+        ensure(!ui.get_mb_open() && ui.get_mb_focus(), || format!("{k:?}: Escape did not close it and give the focus back"))?;
+    }
+
+    // disabled: nothing opens it
+    ui.set_mb_enabled(false);
+    settle();
+    ui.invoke_show_mb();
+    settle();
+    ensure(!ui.get_mb_open(), || "show() opened a disabled pull-down button".into())?;
+    click_at(&ui, x, y);
+    settle();
+    ensure(!ui.get_mb_open(), || "a click opened a disabled pull-down button".into())?;
+    ui.set_mb_enabled(true);
+    settle();
+
+    // the Button sizes
+    let t = ui.global::<Theme>().get_t();
+    for (code, want) in [(0, t.size.control_mini), (1, t.size.control_small), (2, t.size.control), (3, t.size.control_large), (4, t.size.control_xl)] {
+        ui.set_mb_size_code(code);
+        settle();
+        ensure((ui.get_mb_height() - want).abs() < 0.01, || format!("size code {code}: height {}, expected {want}", ui.get_mb_height()))?;
+    }
+    Ok(())
+}
+
+/// MB2: Down, Down, Enter on the pull-down button activates the second item with its id and closes the list, and the focus is
+/// on the button; a click on an item does the same; the callback is called once each time.
+fn mb2_activate() -> Check {
+    let ui = probe()?;
+    open_mb_by_key(&ui, Key::DownArrow)?;
+    press(&ui, Key::DownArrow); // Compressor
+    ensure(ui.get_mb_active() == 4, || format!("active {}, expected 4", ui.get_mb_active()))?;
+    press(&ui, Key::Return);
+    ensure(!ui.get_mb_open() && ui.get_mb_last() == "comp" && ui.get_mb_activated() == 1, || {
+        format!("Enter: open {} last {:?} activated {}", ui.get_mb_open(), ui.get_mb_last(), ui.get_mb_activated())
+    })?;
+    ensure(ui.get_mb_focus(), || "the focus did not return to the pull-down button".into())?;
+    // a click on Limiter: the popup is 6 px under the 28 px button at (20, 100)
+    ui.invoke_show_mb();
+    settle();
+    advance(50);
+    let limiter = find(&ui, "Limiter").ok_or("no Limiter item")?;
+    let (x, y) = at_popup(&limiter, 20.0, 134.0);
+    click_at(&ui, x, y);
+    settle();
+    ensure(!ui.get_mb_open() && ui.get_mb_last() == "lim" && ui.get_mb_activated() == 2, || {
+        format!("click: open {} last {:?} activated {}", ui.get_mb_open(), ui.get_mb_last(), ui.get_mb_activated())
+    })?;
+    // a disabled item of the list does nothing
+    ui.invoke_show_mb();
+    settle();
+    advance(50);
+    let off = find(&ui, "Unavailable").ok_or("no disabled item")?;
+    let (x, y) = at_popup(&off, 20.0, 134.0);
+    click_at(&ui, x, y);
+    settle();
+    ensure(ui.get_mb_activated() == 2, || "a disabled item was activated".into())
 }
 
 /// MN6 (audit AU10): the Enter that opened the menu is still down when the list takes the focus; its auto-repeats must not

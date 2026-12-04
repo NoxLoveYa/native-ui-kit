@@ -10,7 +10,19 @@ pub fn checks() -> Vec<Entry> {
     vec![
         ("BA1", "the action and Dismiss buttons call action and dismissed; body content is shown", ba1_callbacks),
         ("BA2", "an error is an assertive live region, the other tones polite; the name is title and detail", ba2_live_regions),
+        ("BA3", "tone icons are decorative (no image node, not read twice), a one-line banner is 36 to 44 high", ba3_tone_icons),
     ]
+}
+
+/// BA3 (HIG redesign): every tone has a mark at the leading edge (an icon, or the turning arc for busy), and none of them is an
+/// accessible node: the tone is in the headline's live region and its words, never only in the glyph. A banner with a one-line title
+/// is a row of about 38 px (the icon's line and 10 px of padding above and below).
+fn ba3_tone_icons() -> Check {
+    use i_slint_backend_testing::AccessibleRole;
+    let ui = probe()?;
+    ensure(super::find_role(&ui, AccessibleRole::Image).is_none(), || "a tone icon is an accessible image".into())?;
+    let h = ui.get_plain_height();
+    ensure((36.0..=44.0).contains(&h), || format!("a one-line banner is {h} high, expected 36 to 44"))
 }
 
 fn probe() -> Result<BannerProbe, String> {

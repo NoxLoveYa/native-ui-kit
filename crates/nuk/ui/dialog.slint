@@ -1,6 +1,7 @@
-// Dialog: a modal over the area the app gives it (phase-3-widgets.md section 5.12). A Slint PopupWindow with
-// `no-auto-close`, as big as the Dialog element and drawn inside the window: everything outside that area (also the
-// title bar and its caption buttons: owner question 3) is inert while it is open, Tab and Shift+Tab cycle inside it,
+// Dialog: a modal over the area the app gives it (phase-3-widgets.md section 5.12), in the look of a HIG alert (phase-hig-redesign.md
+// 7.1: thick glass, radius `radius.sheet`, 300 px wide, centred title in Headline, informative text in Callout, an optional icon).
+// A Slint PopupWindow with `no-auto-close`, as big as the Dialog element and drawn inside the window: everything outside that area
+// (also the title bar and its caption buttons: owner question 3) is inert while it is open, Tab and Shift+Tab cycle inside it,
 // and the focus goes back to the control that had it when it closes (Slint).
 //
 // Closing (owner decision of 2026-12-03): Cancel, Escape and the scrim close the dialog themselves (the focus goes back
@@ -9,7 +10,14 @@
 // calls `close()` when it is done. `close()` is public and idempotent. Slint has no `dialog` role and no `aria-modal`
 // (gap A2): the panel is a group named by the title and described by the text.
 //
-// The popup's content exists only while it is open, so `@children` (extra body between the text and the buttons: a
+// Buttons (HIG Alerts): at most three. Side by side, Cancel leading and the primary button trailing; stacked full width (the
+// primary on top, the alternate under it, Cancel last) when there are three or when a label is longer than 14 characters.
+// The primary button is the prominent one, or, with `primary-danger`, the destructive one (a red label, as the mockup draws it;
+// HIG: never the default).
+// Return runs the primary button unless it is destructive; Escape is Cancel. The focus lands on the primary button, or on Cancel
+// when the primary button is destructive (`initial-focus: auto`, the default; `cancel` and `primary` force one).
+//
+// The popup's content exists only while it is open, so `@children` (the accessory view between the text and the buttons: a
 // list, a progress bar, an error line) is built then, and the elements the app puts there cannot be read from outside
 // the dialog (a Slint rule for popups).
 import { Theme } from "tokens.slint";
@@ -17,27 +25,37 @@ import { GlassScrim, GlassSurface, Material } from "glass.slint";
 import { Focusable } from "focus.slint";
 import { Button, ButtonKind } from "button.slint";
 import { KitTooltip } from "tooltip.slint";
+import { Motion } from "motion.slint";
 
-export enum DialogFocus { cancel, primary }
+// `auto` is the primary button unless it is destructive, then Cancel (HIG: a destructive button is never the default).
+export enum DialogFocus { cancel, primary, auto }
 
 export component Dialog inherits Rectangle {
     in property <string> title;
     in property <string> text;
     in property <string> primary-text;
     in property <string> cancel-text: @tr("Cancel");
+    // A third button, between Cancel and the primary one (HIG: at most three); it calls `alternated()` and does not close.
+    in property <string> alternate-text;
     in property <bool> primary-danger;
-    // Busy: both buttons are disabled, Escape and the scrim do nothing (BM `NvidiaPrompt`).
+    // Busy: every button is disabled, Escape and the scrim do nothing (BM `NvidiaPrompt`).
     in property <bool> busy;
     in property <bool> dismiss-on-scrim: true;
+    // An optional picture (48 px) above the title, as an alert shows the app icon.
+    in property <image> icon;
     // At most `area - 48 px` wide (BM `.modal`).
-    in property <length> panel-width: 460px;
-    in property <DialogFocus> initial-focus: DialogFocus.cancel;
+    in property <length> panel-width: 300px;
+    in property <DialogFocus> initial-focus: DialogFocus.auto;
     out property <bool> open: popup.is-open;
+    // The buttons are stacked full width (three buttons, or a label over 14 characters).
+    out property <bool> stacked: root.alternate-text != "" || root.cancel-text.character-count > 14 || root.primary-text.character-count > 14 || root.alternate-text.character-count > 14;
     // Which button has the real focus while it is open (the tests read them; a popup's elements cannot be read from
     // outside, so the buttons report here).
     out property <bool> cancel-focus: false;
     out property <bool> primary-focus: false;
+    out property <bool> alternate-focus: false;
     callback accepted();
+    callback alternated();
     callback cancelled();
     callback opened();
     callback closed();
@@ -57,6 +75,10 @@ export component Dialog inherits Rectangle {
 
     // The panel has been built and has started to fade in (set one tick after it exists).
     private property <bool> shown;
+    // The primary button takes the focus when the panel is shown.
+    private property <bool> focus-primary: root.primary-text != "" && (root.initial-focus == DialogFocus.primary || (root.initial-focus == DialogFocus.auto && !root.primary-danger));
+    private property <int> count: 1 + (root.primary-text != "" ? 1 : 0) + (root.alternate-text != "" ? 1 : 0);
+    private property <length> button-h: Theme.t.size.control;
 
     changed open => {
         // A popup draws above the tooltip layer, so the layer stays down while one is open (tooltip.slint).
@@ -68,6 +90,7 @@ export component Dialog inherits Rectangle {
             // The buttons are gone: no focus-lost reaches them.
             root.cancel-focus = false;
             root.primary-focus = false;
+            root.alternate-focus = false;
             root.closed();
         }
     }
@@ -83,7 +106,7 @@ export component Dialog inherits Rectangle {
             // The scrim: not blurred; a press on it cancels.
             GlassScrim {
                 opacity: root.shown ? 1 : 0;
-                animate opacity { duration: Theme.t.motion.normal; easing: ease-out; }
+                animate opacity { duration: Theme.t.motion.normal; easing: Motion.standard; }
             }
             TouchArea {
                 clicked => {
@@ -94,15 +117,16 @@ export component Dialog inherits Rectangle {
             }
 
             // The animation is on this wrapper, not on a component root (a Slint trap with `@children`, see popup.slint).
+            // In: the fade and a scale from 0.96 with the spring (HIG alert appear); out: instant (Slint, gap A15).
             panel := Rectangle {
                 width: min(root.panel-width, max(root.width - 48px, 160px));
                 height: col.preferred-height;
                 x: (parent.width - self.width) / 2;
                 y: max((parent.height - self.height) / 2, 0px);
                 opacity: root.shown ? 1 : 0;
-                transform-scale: root.shown ? 1 : 0.98;
-                animate opacity { duration: Theme.t.motion.normal; easing: ease-out; }
-                animate transform-scale { duration: Theme.t.motion.normal; easing: ease-out; }
+                transform-scale: root.shown ? 1 : 0.96;
+                animate opacity { duration: Theme.t.motion.normal; easing: Motion.standard; }
+                animate transform-scale { duration: Theme.t.motion.slow; easing: Motion.spatial; }
 
                 fs := Focusable {
                     focus-on-tab-navigation: false;
@@ -110,10 +134,18 @@ export component Dialog inherits Rectangle {
                     accessible-label: root.title;
                     accessible-description: root.text;
 
-                    // Escape closes and cancels; while busy it is swallowed.
+                    // Escape closes and cancels; while busy it is swallowed. Return, when no control took it (the focus is on
+                    // the panel or on an accessory that does not use Return), runs the primary button, unless that is
+                    // destructive (HIG: never the default) or the dialog is busy.
                     key-pressed(event) => {
                         if (event.text == Key.Escape) {
                             root.cancel-and-close();
+                            return accept;
+                        }
+                        if (event.text == Key.Return) {
+                            if (!event.repeat && !root.busy && !root.primary-danger && root.primary-text != "") {
+                                root.accepted();
+                            }
                             return accept;
                         }
                         reject
@@ -122,38 +154,59 @@ export component Dialog inherits Rectangle {
                     GlassSurface {
                         material: Material.thick;
                         elevated: true;
-                        radius: Theme.t.radius.surface;
+                        radius: Theme.t.radius.sheet;
                     }
                     // A press on the panel's own space stays on the panel (it must not reach the scrim).
                     TouchArea { }
 
                     col := VerticalLayout {
-                        padding-top: 22px;
-                        padding-left: 24px;
-                        padding-right: 24px;
-                        padding-bottom: 20px;
-                        spacing: Theme.t.space.s + Theme.t.space.xxs;
+                        padding: Theme.t.space.xl;
+                        spacing: Theme.t.space.s;
+                        if root.icon.width > 0: Rectangle {
+                            height: 48px;
+                            Image {
+                                source: root.icon;
+                                width: 48px;
+                                height: 48px;
+                                x: (parent.width - self.width) / 2;
+                                image-fit: contain;
+                                image-rendering: smooth;
+                            }
+                        }
                         Text {
                             text: root.title;
                             color: Theme.t.label-on-glass;
-                            font-size: Theme.t.font.title3;
-                            font-weight: Theme.t.font.weight-semibold;
+                            font-size: Theme.t.font.body;
+                            font-weight: Theme.t.font.weight-bold;
+                            line-height-factor: Theme.t.font.leading;
+                            horizontal-alignment: center;
                             wrap: word-wrap;
                             accessible-role: none;
                         }
                         if root.text != "": Text {
                             text: root.text;
                             color: Theme.t.label-secondary-on-glass;
-                            font-size: Theme.t.font.body;
+                            font-size: Theme.t.font.callout;
+                            line-height-factor: Theme.t.font.leading;
+                            horizontal-alignment: center;
                             wrap: word-wrap;
                             accessible-role: none;
                         }
                         @children
-                        HorizontalLayout {
-                            alignment: end;
-                            spacing: Theme.t.space.s;
-                            padding-top: Theme.t.space.m + Theme.t.space.xxs;
+                        // The buttons are placed by hand (one set of elements, so the focus code and the tests find them
+                        // whatever the layout): side by side as cancel, alternate, primary; stacked as primary, alternate, cancel.
+                        // A little more air above them than between the other parts.
+                        Rectangle {
+                            height: Theme.t.space.xs;
+                        }
+                        Rectangle {
+                            height: root.stacked ? root.count * root.button-h + (root.count - 1) * Theme.t.space.s : root.button-h;
+                            private property <length> w: root.stacked ? self.width : (self.width - (root.count - 1) * Theme.t.space.s) / root.count;
+
                             cancel-btn := Button {
+                                width: parent.w;
+                                x: 0px;
+                                y: root.stacked ? (root.count - 1) * (root.button-h + Theme.t.space.s) : 0px;
                                 text: root.cancel-text;
                                 enabled: !root.busy;
                                 private property <bool> focused: self.has-focus;
@@ -164,18 +217,35 @@ export component Dialog inherits Rectangle {
                                     root.cancel-and-close();
                                 }
                             }
+                            if root.alternate-text != "": Button {
+                                width: parent.w;
+                                x: root.stacked ? 0px : (parent.w + Theme.t.space.s);
+                                y: root.stacked && root.primary-text != "" ? root.button-h + Theme.t.space.s : 0px;
+                                text: root.alternate-text;
+                                enabled: !root.busy;
+                                private property <bool> focused: self.has-focus;
+                                changed focused => {
+                                    root.alternate-focus = self.focused;
+                                }
+                                clicked => {
+                                    root.alternated();
+                                }
+                            }
                             if root.primary-text != "": Button {
+                                width: parent.w;
+                                x: root.stacked ? 0px : (root.count - 1) * (parent.w + Theme.t.space.s);
+                                y: 0px;
                                 text: root.primary-text;
                                 kind: root.primary-danger ? ButtonKind.danger : ButtonKind.primary;
                                 enabled: !root.busy;
-                                // `initial-focus: primary`: it takes the focus when the panel is shown.
+                                // `initial-focus`: it takes the focus when the panel is shown.
                                 private property <bool> focused: self.has-focus;
                                 changed focused => {
                                     root.primary-focus = self.focused;
                                 }
                                 private property <bool> panel-shown: root.shown;
                                 changed panel-shown => {
-                                    if (self.panel-shown && root.initial-focus == DialogFocus.primary && !root.busy) {
+                                    if (self.panel-shown && root.focus-primary && !root.busy) {
                                         self.focus();
                                     }
                                 }
@@ -188,8 +258,8 @@ export component Dialog inherits Rectangle {
                 }
             }
 
-            // Starts the fade one tick after the panel exists, and puts the focus where `initial-focus` says (Cancel
-            // by default, as SC `PairDialog`). Stops itself.
+            // Starts the fade one tick after the panel exists, and puts the focus where `initial-focus` says (the primary
+            // button, or Cancel when that is destructive; the primary button does it itself above). Stops itself.
             Timer {
                 interval: 1ms;
                 running: !root.shown;
@@ -197,7 +267,7 @@ export component Dialog inherits Rectangle {
                     root.shown = true;
                     if (root.busy) {
                         fs.focus();
-                    } else if (root.initial-focus == DialogFocus.cancel || root.primary-text == "") {
+                    } else if (!root.focus-primary) {
                         cancel-btn.focus();
                     }
                 }

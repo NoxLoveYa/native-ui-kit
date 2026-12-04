@@ -1,7 +1,7 @@
 // ColorField (phase-4-themes-editor.md section 5): a swatch button that opens a Popover with a saturation/brightness
 // area, hue and alpha sliders, a hex field, presets and a "was / now" pair.
 //
-// The trigger is a field-looking button (ColorFieldSkin: a swatch and the hex text). The panel is a Popover (regular
+// The trigger is a bordered 28 px button (ColorFieldSkin: a 32 x 16 swatch and the hex text; the accent-soft fill while the panel is open). The panel is a Popover (regular
 // glass); its parts are drawn here, because the kit has no system picker: the SV area is three stacked fills (the pure
 // hue, a white -> clear gradient, a clear -> black gradient), the hue and alpha sliders are gradient tracks.
 //
@@ -75,10 +75,14 @@ component Checker inherits Rectangle {
 export component ColorSwatch inherits Rectangle {
     in property <color> value;
     in property <length> size: 16px;
+    // A swatch wider than tall (the trigger's 32 x 16): 0 is square.
+    in property <length> swatch-width: 0px;
+    // The corner radius: the inner radius up to half the height.
+    in property <length> corner: Theme.t.radius.inner;
 
-    private property <length> r: min(Theme.t.radius.inner, root.size / 2);
+    private property <length> r: min(root.corner, root.size / 2);
 
-    width: root.size;
+    width: root.swatch-width > 0px ? root.swatch-width : root.size;
     height: root.size;
 
     Rectangle {
@@ -112,25 +116,29 @@ export component ColorFieldSkin inherits Rectangle {
     // The text shown: `#rrggbb`, or `#rrggbbaa` with `alpha` and a translucent value.
     out property <string> hex: ColorMath.hex(root.value, root.alpha);
 
-    private property <length> r: Theme.radius-for(Theme.t.size.control-small);
-    private property <length> pad: (Theme.t.size.control-small - 16px) / 2;
+    // The regular size (28): a rounded rectangle (`Theme.radius-for`); the swatch is 32 x 16 with 4 px corners.
+    private property <length> r: Theme.radius-for(Theme.t.size.control);
+    private property <length> pad: (Theme.t.size.control - 16px) / 2;
+    private property <length> swatch-w: 32px;
 
-    height: Theme.t.size.control-small;
+    height: Theme.t.size.control;
     min-width: 96px;
     // As wide as the longest text (the monospace face makes it exact), so the box does not change with the alpha.
-    preferred-width: root.pad + 16px + Theme.t.space.s + widest.preferred-width + Theme.t.space.m;
+    preferred-width: root.pad + root.swatch-w + Theme.t.space.s + widest.preferred-width + Theme.t.space.m;
     opacity: root.enabled ? 1 : 0.45;
 
+    // A bordered button (HIG Color wells): the `fill` body with the 1 px `border`, which also holds the 3:1 edge in Light, where `fill`
+    // is white on a white section; while the panel is open the accent-soft fill marks it as active.
     Rectangle {
         border-radius: root.r;
-        background: Theme.t.text-background;
+        background: Theme.t.fill;
         border-width: 1px;
-        border-color: root.open ? Theme.t.accent : (root.hovered && root.enabled ? Theme.t.label-tertiary : Theme.t.border);
+        border-color: root.hovered && root.enabled && !root.open ? Theme.t.label-tertiary : Theme.t.border;
         animate border-color { duration: Theme.t.motion.fast; }
     }
     Rectangle {
         border-radius: root.r;
-        background: root.pressed && root.enabled ? Theme.t.fill-pressed : transparent;
+        background: root.pressed && root.enabled ? Theme.t.fill-pressed : (root.open ? Theme.t.accent-soft : (root.hovered && root.enabled ? Theme.t.fill-hover : transparent));
         animate background { duration: Theme.t.motion.fast; }
     }
     HorizontalLayout {
@@ -138,11 +146,13 @@ export component ColorFieldSkin inherits Rectangle {
         padding-right: Theme.t.space.m;
         spacing: Theme.t.space.s;
         Rectangle {
-            width: 16px;
+            width: root.swatch-w;
             ColorSwatch {
                 y: (parent.height - self.height) / 2;
                 value: root.value;
                 size: 16px;
+                swatch-width: root.swatch-w;
+                corner: 4px;
             }
         }
         Text {

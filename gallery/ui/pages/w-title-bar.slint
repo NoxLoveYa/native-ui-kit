@@ -1,34 +1,50 @@
-// TitleBar v1: a bar as Better-Mic draws it (a brand dot, the name, a status, the actions, a Settings button with its
-// popover), over the stripe board so the lite glass and its bottom edge show. The bar is live: it is the real component,
-// so its caption buttons are covered here by a pane that takes the pointer (the window's own bar is at the top), but
-// dragging an empty part of it still moves the window. Demo states: default; settings-open (the popover under the bar).
-// `demo-cmd title-bar toggle` toggles the popover from code. (Better-Mic's Mute button is left out so the bar fits a
-// narrow window; the slot takes any number of actions.)
+// TitleBar v2, the unified bar: the sidebar header (the app icon and name over the sidebar's width, lite glass), the toolbar (the sidebar
+// toggle, the page title, toolbar groups, a spacer, a prominent action and the Settings popover) and the Windows caption buttons on
+// the right, over the stripe board so the glass shows. The bar is live: it is the real component, so its caption buttons are covered
+// here by a pane that takes the pointer (the window's own bar is at the top), but dragging an empty part of it still moves the window.
+// Demo states: default; settings-open (the popover under the bar); no-sidebar (the header at 0: a narrow window).
+// `demo-cmd title-bar toggle` toggles the popover from code, `demo-cmd title-bar sidebar` the sidebar header (it slides over
+// `motion.slow` with the spring); events: clicked:<undo|redo|run|toggle-sidebar>, opened / closed.
 import { Theme } from "@nuk/tokens.slint";
-import { TitleBar } from "@nuk/title-bar.slint";
+import { TitleBar, ToolbarGroup, ToolbarSpacer } from "@nuk/title-bar.slint";
 import { Button, ButtonKind } from "@nuk/button.slint";
 import { ToggleRow } from "@nuk/switch.slint";
 import { Popover, PopoverAlign } from "@nuk/popup.slint";
 import { Icons } from "@nuk/icon.slint";
+import { Motion } from "@nuk/motion.slint";
 import { PageHeader } from "../parts/page-header.slint";
 import { StripeBoard } from "../parts/stripe-board.slint";
 import { Gallery } from "../state.slint";
 
 export global DemoTitleBar {
     in-out property <int> toggle-seq;
+    in-out property <int> sidebar-seq;
+}
+
+component Label inherits Text {
+    color: Theme.t.label-secondary;
+    font-size: Theme.t.font.subheadline;
+    // A label that does not wrap sets the page's minimum width, and the page then overflows its window.
+    wrap: word-wrap;
 }
 
 export component TitleBarPage inherits Rectangle {
     private property <string> want: Gallery.demo;
     private property <string> applied: "-";
     private property <int> seq: DemoTitleBar.toggle-seq;
+    private property <int> side-seq: DemoTitleBar.sidebar-seq;
     private property <bool> running: true;
-    private property <bool> previewing;
     private property <bool> autostart: true;
     private property <bool> tray;
+    // The sidebar header's width: it runs to its target, as a docked Sidebar's `docked-width` does.
+    private property <bool> side-open: true;
+    private property <length> header: root.side-open ? 148px : 0px;
+
+    animate header { duration: Theme.t.motion.slow; easing: root.side-open ? Motion.spatial : Motion.standard; }
 
     function apply() {
         pop.close();
+        root.side-open = root.want != "no-sidebar";
         if (root.want == "settings-open") {
             pop.show();
         }
@@ -45,6 +61,10 @@ export component TitleBarPage inherits Rectangle {
     changed seq => {
         pop.toggle();
     }
+    changed side-seq => {
+        root.side-open = !root.side-open;
+        Gallery.demo-event("title-bar", "clicked", "toggle-sidebar");
+    }
 
     Flickable {
         VerticalLayout {
@@ -54,9 +74,10 @@ export component TitleBarPage inherits Rectangle {
 
             PageHeader {
                 title: "TitleBar";
-                subtitle: "Lite glass with a bottom edge only, over whatever the window shows. The title and the caption buttons are the contract of Phase 2 (Minimize, Maximize or Restore, Close, 46 px wide, full height); the actions and the settings popover go in the one slot between them.";
+                subtitle: "One 48 px bar in three regions: the sidebar header (lite glass, the same surface as the Sidebar under it), the toolbar (toggle, page title, groups) and the Windows caption buttons, restyled and exactly where they were (Minimize, Maximize or Restore, Close; 46 px wide, full height) so the snap-layout flyout keeps working. No background over the content column, no line under the bar.";
             }
 
+            Label { text: "with a sidebar header (the toggle hides it over motion.slow; try the Toggle Sidebar button)"; }
             StripeBoard {
                 // the bar sits on the stripes (under the white, black and grey patches of the board)
                 height: 160px;
@@ -66,48 +87,41 @@ export component TitleBarPage inherits Rectangle {
 
                     bar := TitleBar {
                         title: "Better Mic";
+                        page-title: "Chain";
+                        sidebar-width: root.header;
+                        show-sidebar-toggle: true;
+                        sidebar-open: root.side-open;
+                        toggle-sidebar => {
+                            root.side-open = !root.side-open;
+                            Gallery.demo-event("title-bar", "clicked", "toggle-sidebar");
+                        }
 
                         HorizontalLayout {
                             spacing: Theme.t.space.s;
-                            padding-left: Theme.t.space.s;
                             padding-right: Theme.t.space.s;
-                            // the status: a dot and a word
-                            Rectangle {
-                                width: 52px;
-                                Rectangle {
-                                    x: 0px;
-                                    y: (parent.height - self.height) / 2;
-                                    width: 8px;
-                                    height: 8px;
-                                    border-radius: 4px;
-                                    background: root.running ? Theme.t.accent : Theme.t.label-tertiary;
-                                }
-                                Text {
-                                    x: 16px;
-                                    text: root.running ? "Live" : "Idle";
-                                    color: root.running ? Theme.t.accent : Theme.t.label-secondary;
-                                    font-size: Theme.t.font.subheadline;
-                                    vertical-alignment: center;
-                                }
-                            }
-                            Rectangle {
-                                horizontal-stretch: 1;
-                                min-width: 0px;
-                            }
-                            // The boxes take the buttons' own widths: fixed ones elided "Settings" in the monospace font.
-                            Rectangle {
-                                width: preview.preferred-width;
-                                preview := Button {
-                                    y: (parent.height - self.height) / 2;
-                                    text: root.previewing ? "Previewing" : "Preview";
-                                    checked: root.previewing;
-                                    enabled: root.running;
+                            ToolbarGroup {
+                                label: "Edit";
+                                Button {
+                                    icon: Icons.undo;
+                                    label: "Undo";
+                                    tooltip: "Undo (Ctrl+Z)";
+                                    kind: ButtonKind.ghost;
                                     clicked => {
-                                        root.previewing = !root.previewing;
-                                        Gallery.demo-event("title-bar", "clicked", "preview");
+                                        Gallery.demo-event("title-bar", "clicked", "undo");
+                                    }
+                                }
+                                Button {
+                                    icon: Icons.reset;
+                                    label: "Redo";
+                                    tooltip: "Redo (Ctrl+Y)";
+                                    kind: ButtonKind.ghost;
+                                    clicked => {
+                                        Gallery.demo-event("title-bar", "clicked", "redo");
                                     }
                                 }
                             }
+                            ToolbarSpacer { }
+                            // The prominent action: one per toolbar, outside a group.
                             Rectangle {
                                 width: run.preferred-width;
                                 run := Button {
@@ -163,6 +177,36 @@ export component TitleBarPage inherits Rectangle {
                         }
                     }
                     // The mock's caption buttons are the real ones: this pane keeps a click from closing the gallery.
+                    TouchArea {
+                        x: parent.width - 3 * Theme.t.size.caption-button;
+                        width: 3 * Theme.t.size.caption-button;
+                    }
+                }
+            }
+
+            Label { text: "without a sidebar header (a narrow window: the page title takes the bar's start, the toggle opens the overlay)"; }
+            StripeBoard {
+                height: 160px;
+                Rectangle {
+                    y: 108px;
+                    height: Theme.t.size.titlebar;
+                    TitleBar {
+                        title: "Better Mic";
+                        page-title: "Devices";
+                        show-sidebar-toggle: true;
+                        sidebar-open: false;
+                        sidebar-width: 0px;
+                        HorizontalLayout {
+                            spacing: Theme.t.space.s;
+                            padding-right: Theme.t.space.s;
+                            ToolbarSpacer { }
+                            ToolbarGroup {
+                                label: "View";
+                                Button { icon: Icons.search; label: "Search"; tooltip: "Search (Ctrl+F)"; kind: ButtonKind.ghost; }
+                                Button { icon: Icons.more; label: "More"; kind: ButtonKind.ghost; }
+                            }
+                        }
+                    }
                     TouchArea {
                         x: parent.width - 3 * Theme.t.size.caption-button;
                         width: 3 * Theme.t.size.caption-button;

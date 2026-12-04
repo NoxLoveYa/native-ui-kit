@@ -1,6 +1,9 @@
-// TextField (phase-3-widgets.md section 5.15): a 32 px field, `field` fill (opaque enough for text, liquid-glass section
-// 2), 1 px `line-strong`, an `accent` border and the focus ring while it has the focus (the reference's `:focus-within`),
-// a `danger` border and message on error, an optional leading icon, a label above and a hint below.
+// TextField (phase-hig-redesign.md section 7.1; phase-3-widgets.md section 5.15 is the v1 contract): a field as tall as a Button of
+// `size` (28 regular, 24 small, ...), the `text-background` fill (opaque enough for text), a 1 px `border`, the focus ring and nothing
+// else while it has the focus (HIG: "use a focus ring for a text or search field"; the accent does not colour the border any more),
+// a `system-red` border and message on error, an optional leading icon, a label above and a hint below. The shape follows the height
+// (`Theme.radius-for`: a rounded rectangle up to the regular size, a capsule from `radius.capsule-from`); `capsule: true` forces the
+// capsule (SearchField in a toolbar). The text is as big as a Button label of the same size.
 //
 // TextFieldSkin draws the box, the icon and (for the gallery) the text; TextField puts Slint's TextInput over it.
 // The TextInput is the focus item. The wrapper element carries the accessibility (role text-input, name, placeholder,
@@ -8,6 +11,7 @@
 import { Theme } from "tokens.slint";
 import { FocusRing, KitFocus } from "focus.slint";
 import { Icon } from "icon.slint";
+import { ButtonSize, ButtonMetrics } from "button.slint";
 
 export component TextFieldSkin inherits Rectangle {
     in property <string> text;
@@ -17,22 +21,32 @@ export component TextFieldSkin inherits Rectangle {
     in property <bool> error;
     in property <bool> enabled: true;
     in property <image> icon;
+    in property <ButtonSize> size: ButtonSize.normal;
+    // A capsule whatever the height (SearchField in a toolbar).
+    in property <bool> capsule: false;
+    // Room kept free at the trailing edge, for something drawn over the field (SearchField's Clear button).
+    in property <length> trailing-space: 0px;
     // false: the TextInput of the widget draws the text; the skin still draws the placeholder.
     in property <bool> draw-text: true;
     // Where the text starts and its right padding.
-    out property <length> text-x: Theme.t.space.m - Theme.t.space.xxs + (root.icon.width > 0 ? Theme.t.size.icon + Theme.t.space.s : 0px);
-    out property <length> text-pad: Theme.t.space.m - Theme.t.space.xxs;
+    out property <length> text-x: root.pad + (root.icon.width > 0 ? Theme.t.size.icon + Theme.t.space.s : 0px);
+    out property <length> text-pad: root.pad + root.trailing-space;
+    // The text size of this field's size (the TextInput of the widget reads it too).
+    out property <length> text-size: ButtonMetrics.font-size(root.size);
 
-    height: Theme.t.size.control;
-    border-radius: Theme.t.radius.control;
+    // The space between the edge and the content: a Button's padding less 2 px (10 px at the regular size).
+    private property <length> pad: ButtonMetrics.padding(root.size) - Theme.t.space.xxs;
+
+    height: ButtonMetrics.height(root.size);
+    border-radius: root.capsule ? root.height / 2 : Theme.radius-for(root.height);
     background: Theme.t.text-background;
     border-width: 1px;
-    border-color: root.error ? Theme.t.system-red : (root.focused ? Theme.t.accent : (root.hovered && root.enabled ? Theme.t.label-tertiary : Theme.t.border));
+    border-color: root.error ? Theme.t.system-red : (root.hovered && root.enabled ? Theme.t.label-tertiary : Theme.t.border);
     opacity: root.enabled ? 1 : 0.45;
     animate border-color { duration: Theme.t.motion.fast; }
 
     if root.icon.width > 0: Icon {
-        x: root.text-pad;
+        x: root.pad;
         y: (parent.height - self.height) / 2;
         source: root.icon;
         tint: Theme.t.label-tertiary;
@@ -43,7 +57,7 @@ export component TextFieldSkin inherits Rectangle {
         height: parent.height;
         text: root.draw-text && root.text != "" ? root.text : root.placeholder;
         color: root.draw-text && root.text != "" ? Theme.t.label : Theme.t.label-tertiary;
-        font-size: Theme.t.font.body;
+        font-size: root.text-size;
         vertical-alignment: center;
         overflow: elide;
         visible: root.text != "" ? root.draw-text : root.placeholder != "";
@@ -70,6 +84,11 @@ export component TextField inherits Rectangle {
     in property <InputType> input-type: InputType.text;
     in property <bool> read-only: false;
     in property <bool> enabled: true;
+    // The height of the field, as a Button of this size (28 regular, 24 small; the other sizes are for the shared metrics).
+    in property <ButtonSize> size: ButtonSize.normal;
+    // A capsule whatever the height, and room kept free at the trailing edge for something drawn over the field (SearchField).
+    in property <bool> capsule: false;
+    in property <length> trailing-space: 0px;
     // SC search: Escape clears the text first; with no text (or off) it goes on to the parent.
     in property <bool> clear-on-escape: false;
     // For a field whose text is applied by Enter (`accepted`) while a Save command sits above it: Ctrl+S applies a text
@@ -123,7 +142,7 @@ export component TextField inherits Rectangle {
         }
 
         box := Rectangle {
-            height: Theme.t.size.control;
+            height: ButtonMetrics.height(root.size);
 
             accessible-role: text-input;
             accessible-label: root.label;
@@ -149,6 +168,9 @@ export component TextField inherits Rectangle {
                 error: root.error != "";
                 enabled: root.enabled;
                 icon: root.icon;
+                size: root.size;
+                capsule: root.capsule;
+                trailing-space: root.trailing-space;
                 draw-text: false;
             }
 
@@ -179,7 +201,7 @@ export component TextField inherits Rectangle {
                     width: max(parent.width - self.text-cursor-width, self.preferred-width);
                     height: 100%;
                     vertical-alignment: center;
-                    font-size: Theme.t.font.body;
+                    font-size: skin.text-size;
                     color: Theme.t.label;
                     selection-background-color: Theme.t.accent.with-alpha(0.35);
                     selection-foreground-color: Theme.t.label;

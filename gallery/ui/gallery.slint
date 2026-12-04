@@ -1,23 +1,22 @@
-// The nuk gallery window: the window pattern of title-bar.slint, a page list on the left (grouped as HIG Sidebars are: Foundations,
-// Controls, Overlays, Structure, Patterns) and the page on the right. The theme switch (Dark, Light, Compare) is a Segmented in the
-// title bar; the status line is a line of the Themes page (HIG keeps nothing important at the bottom of a window). One
-// component, so compare mode is a second instance of it (own globals, own theme).
-//
-// The page list is the gallery's own (NavSection + NavItem) until WP4 of the HIG redesign has built the kit Sidebar; it swaps it in.
+// The nuk gallery window: the window pattern of title-bar.slint and sidebar.slint (HIG redesign WP4), the layout an app uses: the
+// unified TitleBar over a stage that holds the docked Sidebar (the page list, grouped as HIG Sidebars are: Foundations, Controls,
+// Overlays, Structure, Patterns), the page at `x: sb.docked-width`, and the overlay Sidebar last (a window narrower than 760 px hides the
+// docked one and the toolbar's toggle opens the overlay). The theme switch (Dark, Light, Compare) is in the toolbar; the status line is
+// a line of the Themes page (HIG keeps nothing important at the bottom of a window). One component, so compare mode is a second instance
+// of it (own globals, own theme).
 //
 // Registration of a page needs nothing here once WP1 has done it: every page has its import, its `if Gallery.page ==`
 // line and its `export { Demo<X> }` line below, and its own file (`pages/w-<id>.slint`) to fill.
 import { Theme } from "@nuk/tokens.slint";
 import { WindowChrome } from "@nuk/chrome.slint";
-import { TitleBar } from "@nuk/title-bar.slint";
+import { TitleBar, ToolbarSpacer } from "@nuk/title-bar.slint";
+import { Sidebar } from "@nuk/sidebar.slint";
 import { KitRoot } from "@nuk/root.slint";
 import { ScrollArea } from "@nuk/scroll.slint";
 import { Segmented, SegmentItem } from "@nuk/segmented.slint";
 import { Button, ButtonKind, ButtonSize } from "@nuk/button.slint";
 import { Icons } from "@nuk/icon.slint";
 import { Gallery } from "state.slint";
-import { NavItem } from "parts/nav-item.slint";
-import { NavSection } from "parts/nav-section.slint";
 import { ThemeChip } from "parts/theme-chip.slint";
 import { ThemesPage } from "pages/themes.slint";
 import { TokensPage } from "pages/tokens.slint";
@@ -29,16 +28,22 @@ import { ShellPage } from "pages/shell.slint";
 import { IconPage, DemoIcon } from "pages/w-icon.slint";
 import { ButtonPage, DemoButton } from "pages/w-button.slint";
 import { SwitchPage, DemoSwitch } from "pages/w-switch.slint";
+import { CheckboxPage, DemoCheckbox } from "pages/w-checkbox.slint";
+import { RadioPage, DemoRadio } from "pages/w-radio.slint";
+import { SearchFieldPage, DemoSearchField } from "pages/w-search-field.slint";
 import { ToggleRowPage, DemoToggleRow } from "pages/w-toggle-row.slint";
 import { SliderPage, DemoSlider } from "pages/w-slider.slint";
 import { SelectPage, DemoSelect } from "pages/w-select.slint";
 import { PopoverPage, DemoPopover } from "pages/w-popover.slint";
 import { MenuPage, DemoMenu } from "pages/w-menu.slint";
+import { SheetPage, DemoSheet } from "pages/w-sheet.slint";
+import { TooltipPage, DemoTooltip } from "pages/w-tooltip.slint";
 import { ToastPage, DemoToast } from "pages/w-toast.slint";
 import { CardPage, DemoCard } from "pages/w-card.slint";
 import { BannerPage, DemoBanner } from "pages/w-banner.slint";
 import { DialogPage, DemoDialog } from "pages/w-dialog.slint";
 import { TitleBarPage, DemoTitleBar } from "pages/w-title-bar.slint";
+import { SidebarPage, DemoSidebar } from "pages/w-sidebar.slint";
 import { MeterPage, DemoMeter } from "pages/w-meter.slint";
 import { TextFieldPage, DemoTextField } from "pages/w-text-field.slint";
 import { SegmentedPage, DemoSegmented } from "pages/w-segmented.slint";
@@ -60,22 +65,29 @@ export { KitToast } from "@nuk/root.slint";
 export { KitThemeEditor } from "@nuk/theme-editor.slint";
 export { KitColorText, KitColorParse } from "@nuk/color-field.slint";
 export { AppTheme, AppTokens } from "app-tokens.slint";
-export { Gallery, ThemeRow, DiagRow, PageRow } from "state.slint";
+export { Gallery, ThemeRow, DiagRow } from "state.slint";
+export { SidebarItem } from "@nuk/sidebar.slint";
 export { GalleryTray, TrayTheme } from "tray.slint";
 export { DemoForm } from "pages/w-form.slint";
 export { DemoIcon } from "pages/w-icon.slint";
 export { DemoButton } from "pages/w-button.slint";
 export { DemoSwitch } from "pages/w-switch.slint";
+export { DemoCheckbox } from "pages/w-checkbox.slint";
+export { DemoRadio } from "pages/w-radio.slint";
+export { DemoSearchField } from "pages/w-search-field.slint";
 export { DemoToggleRow } from "pages/w-toggle-row.slint";
 export { DemoSlider } from "pages/w-slider.slint";
 export { DemoSelect } from "pages/w-select.slint";
 export { DemoPopover } from "pages/w-popover.slint";
 export { DemoMenu } from "pages/w-menu.slint";
+export { DemoSheet } from "pages/w-sheet.slint";
+export { DemoTooltip } from "pages/w-tooltip.slint";
 export { DemoToast } from "pages/w-toast.slint";
 export { DemoCard } from "pages/w-card.slint";
 export { DemoBanner } from "pages/w-banner.slint";
 export { DemoDialog } from "pages/w-dialog.slint";
 export { DemoTitleBar } from "pages/w-title-bar.slint";
+export { DemoSidebar } from "pages/w-sidebar.slint";
 export { DemoMeter } from "pages/w-meter.slint";
 export { DemoTextField } from "pages/w-text-field.slint";
 export { DemoSegmented } from "pages/w-segmented.slint";
@@ -98,30 +110,66 @@ export component GalleryWindow inherits Window {
     // Not the page's: a row of fixed-width children in a stretch layout has a maximum width (their sum), and the window
     // would shrink to it on that page and stay small. 500 px minimum above stays.
     max-width: 16384px;
-    preferred-width: 880px;
+    preferred-width: 940px;
     preferred-height: 700px;
     default-font-family: Theme.t.font.family;
     default-font-size: Theme.t.font.body;
 
     // The theme switch of the title bar: the two built-ins.
     private property <string> switch-value: Gallery.theme-id == "builtin:liquid-light" ? "light" : "dark";
+    // Below 760 px the sidebar hides (HIG: hide it when the window narrows) and the toggle opens it as an overlay.
+    private property <bool> narrow: root.width < 760px;
+    private property <bool> sidebar-open: true;
+    private property <bool> menu-open: false;
+    // The title of the page that shows, for the toolbar (Slint has no lookup in a model, so each row keeps it up to date).
+    private property <string> page-label;
+    changed narrow => {
+        root.menu-open = false;
+    }
 
     // Feeds KitWindow (the popups place themselves with it) and owns Ctrl+Z.
     KitRoot {
         Rectangle {
             background: Theme.t.window-background;
         }
+        for p in Gallery.pages: Rectangle {
+            width: 0px;
+            height: 0px;
+            private property <bool> current: p.id == Gallery.page;
+            init => {
+                if (self.current) {
+                    root.page-label = p.label;
+                }
+            }
+            changed current => {
+                if (self.current) {
+                    root.page-label = p.label;
+                }
+            }
+        }
 
         VerticalLayout {
             TitleBar {
                 title: "nuk gallery";
                 icon: @image-url("assets/app.png");
+                sidebar-width: sb.docked-width;
+                // The toolbar's title is the page that shows (HIG: the title names the content, not the app).
+                page-title: root.page-label;
+                show-sidebar-toggle: true;
+                sidebar-open: root.narrow ? root.menu-open : root.sidebar-open;
+                toggle-sidebar => {
+                    if (root.narrow) {
+                        root.menu-open = !root.menu-open;
+                    } else {
+                        root.sidebar-open = !root.sidebar-open;
+                    }
+                }
 
                 HorizontalLayout {
-                    alignment: end;
                     spacing: Theme.t.space.xs;
                     padding-right: Theme.t.space.s;
 
+                    ToolbarSpacer { }
                     if !Gallery.fixed-theme: Segmented {
                         label: "Theme";
                         y: (parent.height - self.height) / 2;
@@ -159,52 +207,34 @@ export component GalleryWindow inherits Window {
                 }
             }
 
-            HorizontalLayout {
-                Rectangle {
-                    width: 168px;
-
-                    // 35 pages do not fit 700 px: the list scrolls.
-                    ScrollArea {
-                        content-padding: Theme.t.space.s;
-                        content-spacing: Theme.t.space.xxs;
-                        for p[i] in Gallery.pages: VerticalLayout {
-                            // A group header above the first page of a group.
-                            if i == 0 || Gallery.pages[max(i - 1, 0)].section != p.section: NavSection {
-                                text: p.section;
-                            }
-                            NavItem {
-                                text: p.title;
-                                badge: p.status;
-                                selected: Gallery.page == p.id;
-                                clicked => {
-                                    Gallery.page = p.id;
-                                    Gallery.page-changed(p.id);
-                                }
-                            }
-                        }
-                    }
-                    Rectangle {
-                        x: parent.width - self.width;
-                        width: 1px;
-                        background: Theme.t.separator;
+            // The stage: a plain Rectangle (not a layout), so the overlay Sidebar can be its last child and draw over the page.
+            stage := Rectangle {
+                // The page list. 35 pages do not fit 700 px: the list scrolls.
+                sb := Sidebar {
+                    items: Gallery.pages;
+                    current <=> Gallery.page;
+                    open: root.sidebar-open && !root.narrow;
+                    focus-id: "gallery-pages";
+                    selected(id) => {
+                        Gallery.page-changed(id);
                     }
                 }
 
                 Rectangle {
-                    horizontal-stretch: 1;
-                    min-width: 0px;
+                    x: sb.docked-width;
+                    width: parent.width - self.x;
                     clip: true;
 
                     if Gallery.page == "themes": ThemesPage { }
                     if Gallery.page == "tokens": TokensPage { }
                     if Gallery.page == "type": TypePage { }
                     if Gallery.page == "form": FormPage { }
-                    if Gallery.page == "checkbox": StubPage { title: "Checkbox"; package: "WP2 (controls)"; plan: "On, off and mixed; Space toggles; a click on the text toggles; role checkbox."; }
-                    if Gallery.page == "radio": StubPage { title: "Radio"; package: "WP2 (controls)"; plan: "A group of two to five exclusive options; the arrow keys move and select; roles radio-group and radio-button."; }
-                    if Gallery.page == "search-field": StubPage { title: "SearchField"; package: "WP2 (controls)"; plan: "A search icon, a clear button when the text is not empty, Escape clears; edited fires per keystroke."; }
-                    if Gallery.page == "tooltip": StubPage { title: "Tooltip"; package: "WP3 (overlays)"; plan: "The solid bubble, 500 ms, Footnote text."; }
-                    if Gallery.page == "sheet": StubPage { title: "Sheet"; package: "WP3 (overlays)"; plan: "A card that floats over its dimmed window; Cancel and Done at the bottom trailing."; }
-                    if Gallery.page == "sidebar": StubPage { title: "Sidebar"; package: "WP4 (structure)"; plan: "Lite glass, section headers, rows with an accent icon, a selection fill; one Tab stop."; }
+                    if Gallery.page == "checkbox": CheckboxPage { }
+                    if Gallery.page == "radio": RadioPage { }
+                    if Gallery.page == "search-field": SearchFieldPage { }
+                    if Gallery.page == "tooltip": TooltipPage { }
+                    if Gallery.page == "sheet": SheetPage { }
+                    if Gallery.page == "sidebar": SidebarPage { }
                     if Gallery.page == "settings": StubPage { title: "Settings"; package: "WP7 (integration)"; plan: "The template's Settings panes with demo data, as the mockup draws them."; }
                     if Gallery.page == "glass": GlassPage { }
                     if Gallery.page == "shell": ShellPage { }
@@ -230,6 +260,21 @@ export component GalleryWindow inherits Window {
                     if Gallery.page == "color-field": ColorFieldPage { }
                     if Gallery.page == "theme-editor": ThemeEditorPage { }
                     if Gallery.page == "typical": TypicalPage { }
+                }
+
+                // The overlay of a narrow window: the last child of the stage, so it draws over the page.
+                Sidebar {
+                    overlay: true;
+                    items: Gallery.pages;
+                    current <=> Gallery.page;
+                    open: root.narrow && root.menu-open;
+                    selected(id) => {
+                        Gallery.page-changed(id);
+                        root.menu-open = false;
+                    }
+                    dismissed => {
+                        root.menu-open = false;
+                    }
                 }
             }
         }

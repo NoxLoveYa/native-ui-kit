@@ -1,9 +1,9 @@
-// Drawer: the page is the stage. The content takes `stage width - reserved width`, and the Drawer is the last child so
-// it draws on top. Demo states: default (closed, mode auto: the gallery window is narrower than 980 px, so it would be
+// Drawer v2, the inspector (an `Inspector`, the Drawer under its HIG name): the page is the stage. The content takes
+// `stage width - reserved width`, and the inspector is the last child so it draws on top. Demo states: default (closed, mode auto: the gallery window is narrower than 980 px, so it would be
 // an overlay), docked (forced), overlay (forced). `demo-cmd drawer open|close|toggle`; events: opened, closed.
 import { Theme } from "@nuk/tokens.slint";
 import { Button, ButtonKind } from "@nuk/button.slint";
-import { Drawer, DrawerMode } from "@nuk/drawer.slint";
+import { Inspector, DrawerMode } from "@nuk/drawer.slint";
 import { Icons } from "@nuk/icon.slint";
 import { Select, SelectOption } from "@nuk/select.slint";
 import { PageHeader } from "../parts/page-header.slint";
@@ -22,7 +22,7 @@ component Group inherits VerticalLayout {
     Text {
         text: root.title;
         color: Theme.t.label-on-glass;
-        font-weight: Theme.t.font.weight-semibold;
+        font-weight: Theme.t.font.weight-bold;
     }
     Text {
         text: root.help;
@@ -93,7 +93,7 @@ export component DrawerPage inherits Rectangle {
             spacing: Theme.t.space.m;
             PageHeader {
                 title: "Drawer";
-                subtitle: "A panel at the right edge. Docked it sits beside the content (which gets the rest of the width); in a narrow window it is an overlay with a dimmed stage: Tab stays inside, a click on the dim area or Escape closes it, and the focus goes back to the button that opened it.";
+                subtitle: "The inspector: a 300 px panel at the trailing edge. Docked it is lite glass beside the content (which gets the rest of the width), with a 48 px header, the body and a footer; in a narrow window it is a thick-glass sheet over a dimmed stage: Tab stays inside, a click on the dim area or Escape closes it, and the focus goes back to the button that opened it.";
             }
             HorizontalLayout {
                 alignment: start;
@@ -111,7 +111,7 @@ export component DrawerPage inherits Rectangle {
         }
     }
 
-    drawer := Drawer {
+    drawer := Inspector {
         title: "Settings";
         open <=> root.is-open;
         mode: root.mode;

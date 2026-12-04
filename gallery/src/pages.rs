@@ -2,7 +2,8 @@
 //! `if Gallery.page == "<id>"` line and its `export { Demo<X> }` line in `ui/gallery.slint`, and its own files
 //! (`ui/pages/w-<id>.slint`, `src/demo/<module>.rs`). A work package fills its own files and edits none of these.
 
-use crate::ui::PageRow;
+/// A row of the page list is a row of the kit Sidebar.
+use crate::ui::SidebarItem as PageRow;
 
 /// Whether a page is finished.
 pub(crate) enum Status {
@@ -24,23 +25,23 @@ pub(crate) const PAGES: &[(&str, &str, &str, Status)] = &[
     ("button", "Button", "Controls", Status::Ready),
     ("switch", "Switch", "Controls", Status::Ready),
     ("toggle-row", "ToggleRow", "Controls", Status::Ready),
-    ("checkbox", "Checkbox", "Controls", Status::Planned("WP2")),
-    ("radio", "Radio", "Controls", Status::Planned("WP2")),
+    ("checkbox", "Checkbox", "Controls", Status::Ready),
+    ("radio", "Radio", "Controls", Status::Ready),
     ("slider", "Slider", "Controls", Status::Ready),
     ("segmented", "Segmented", "Controls", Status::Ready),
     ("select", "Select", "Controls", Status::Ready),
     ("text-field", "TextField", "Controls", Status::Ready),
-    ("search-field", "SearchField", "Controls", Status::Planned("WP2")),
+    ("search-field", "SearchField", "Controls", Status::Ready),
     ("color-field", "ColorField", "Controls", Status::Ready),
     ("meter", "Meter", "Controls", Status::Ready),
     ("popover", "Popover", "Overlays", Status::Ready),
     ("menu", "Menu", "Overlays", Status::Ready),
     ("toast", "Toast", "Overlays", Status::Ready),
-    ("tooltip", "Tooltip", "Overlays", Status::Planned("WP3")),
+    ("tooltip", "Tooltip", "Overlays", Status::Ready),
     ("dialog", "Dialog", "Overlays", Status::Ready),
-    ("sheet", "Sheet", "Overlays", Status::Planned("WP3")),
+    ("sheet", "Sheet", "Overlays", Status::Ready),
     ("title-bar", "TitleBar", "Structure", Status::Ready),
-    ("sidebar", "Sidebar", "Structure", Status::Planned("WP4")),
+    ("sidebar", "Sidebar", "Structure", Status::Ready),
     ("form", "Form", "Structure", Status::Ready),
     ("tabs", "Tabs", "Structure", Status::Ready),
     ("drawer", "Drawer", "Structure", Status::Ready),
@@ -61,9 +62,10 @@ pub(crate) fn rows() -> Vec<PageRow> {
         .iter()
         .map(|(id, title, section, status)| PageRow {
             id: (*id).into(),
-            title: (*title).into(),
+            label: (*title).into(),
+            icon: Default::default(),
             section: (*section).into(),
-            status: match status {
+            badge: match status {
                 Status::Ready => "".into(),
                 Status::Planned(phase) => (*phase).into(),
             },

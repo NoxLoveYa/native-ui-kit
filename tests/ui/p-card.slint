@@ -24,6 +24,8 @@ export component CardProbe inherits Window {
     out property <bool> folded-focus: folded.has-focus;
     out property <bool> hidden-focus: hidden-body.has-focus;
     out property <length> plain-height: plain.height;
+    out property <bool> plain-chevron-start: plain.chevron-start;
+    out property <bool> plain-active: plain.active;
     out property <length> folded-height: folded.height;
     public function focus-before() { before.focus(); }
     public function focus-plain() { plain.focus(); }

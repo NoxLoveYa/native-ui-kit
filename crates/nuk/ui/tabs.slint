@@ -1,41 +1,48 @@
-// Tabs (phase-3-widgets.md section 5.17): the tab bar under the title bar. The panels are the app's own TabPanel
-// elements (`if tabs.current == "x": TabPanel { … }`), so a hidden panel costs nothing.
+// Tabs v2 (phase-hig-redesign.md section 7.1), the tab view of HIG: a centred segmented-style control on the top edge of the
+// content it switches, over a `grouped-background` box (TabPanel) that holds the panel. The panels are the app's own TabPanel
+// elements (`if tabs.current == "x": TabPanel { … }`), so a hidden panel costs nothing. Use it for up to six panes inside a
+// page; the top-level areas of an app belong in a Sidebar (HIG Tab views).
+//
+// The control is a `track` rounded rectangle (the shape of its height, `Theme.radius-for`) with a `thumb` that slides under the
+// current tab over `motion.normal` with the spatial curve (movement only: the spring when the theme has `motion.spring`); it
+// jumps to its first place (no slide at creation). The selected label is emphasized (semibold) in `label`, the others are
+// `label-secondary`: no accent text (HIG: colour on fills and indicators only). Anything inside the Tabs element goes after the
+// tabs, at the right (the Settings button of esp32-procon-bridge).
 //
 // Keys: Right and Left move to the next and previous tab with wrap, Home and End to the first and last. The selection
 // follows the focus at once (automatic activation) and only the current tab is a Tab stop (roving tabindex), so Tab
-// enters the bar at the current tab and leaves it at the next one. The ring is inset (the capsule fills the bar's
-// height less a margin, and a parent's clip must not cut it).
+// enters the bar at the current tab and leaves it at the next one. The ring is inset (a parent's clip must not cut it).
 //
 // `current` is in-out: the bar writes it when a tab is chosen, which ends a one-way binding the app put on it. Bind it
 // two-way (`current <=> Nav.section`) or react to `changed`.
-//
-// The underline is one element that slides under the current tab over `motion.normal`; it jumps to its first place
-// (no slide at creation). The bar is flat: it sits on the window backdrop. Anything inside the Tabs element goes after
-// the tabs, at the right (the Settings button of esp32-procon-bridge).
 import { Theme } from "tokens.slint";
 import { FocusRing, Focusable } from "focus.slint";
 import { Icon } from "icon.slint";
+import { Motion } from "motion.slint";
 
 export struct TabItem { id: string, label: string, icon: image }
 
-// One tab drawn from plain flags (the gallery's state matrix uses it): capsule, icon 15 and label, `fill-hover` on hover,
-// `accent` text when selected. The underline belongs to the bar, because it slides.
+// One tab drawn from plain flags (the gallery's state matrix uses it): the icon and the label, `fill-hover` on hover, the
+// label emphasized when selected. The thumb belongs to the bar, because it slides: a selected skin on its own shows the
+// thumb's fill under it (`thumb-shown`), as the bar draws it.
 export component TabSkin inherits Rectangle {
     in property <TabItem> item;
     in property <bool> selected;
     in property <bool> hovered;
     in property <bool> focus-visible;
+    // The skin draws the selected fill itself (the gallery's matrix); the bar's thumb does it in a bar.
+    in property <bool> thumb-shown: false;
 
     private property <length> r: Theme.radius-for(root.height);
-    private property <color> fg: root.selected ? Theme.t.accent : root.hovered ? Theme.t.label : Theme.t.label-secondary;
+    private property <color> fg: root.selected || root.hovered ? Theme.t.label : Theme.t.label-secondary;
 
-    height: Theme.t.size.control;
+    height: Theme.t.size.control-small;
     min-width: root.height;
     preferred-width: row.preferred-width;
 
     Rectangle {
         border-radius: root.r;
-        background: root.hovered ? Theme.t.fill-hover : transparent;
+        background: root.selected && root.thumb-shown ? Theme.t.thumb : root.hovered && !root.selected ? Theme.t.fill-hover : transparent;
         animate background { duration: Theme.t.motion.fast; }
     }
 
@@ -45,19 +52,18 @@ export component TabSkin inherits Rectangle {
         padding-left: Theme.t.space.m;
         padding-right: Theme.t.space.m;
         if root.item.icon.width > 0: Rectangle {
-            width: 15px;
+            width: Theme.t.size.icon;
             Icon {
                 source: root.item.icon;
-                size: 15px;
-                tint: root.fg;
+                tint: root.selected ? Theme.t.accent : root.fg;
                 y: (parent.height - self.height) / 2;
             }
         }
         Text {
             text: root.item.label;
             color: root.fg;
-            font-size: Theme.t.font.body;
-            font-weight: root.selected ? Theme.t.font.weight-semibold : Theme.t.font.weight-medium;
+            font-size: Theme.t.font.callout;
+            font-weight: root.selected ? Theme.t.font.weight-semibold : Theme.t.font.weight-regular;
             vertical-alignment: center;
             accessible-role: none;
         }
@@ -88,7 +94,7 @@ component TabCell inherits Rectangle {
     callback activate();
     // An arrow, Home or End key (its text).
     callback navigate(string);
-    // The tab's place in the bar, while it is the selected one: the underline follows it.
+    // The tab's place in the bar, while it is the selected one: the thumb follows it.
     callback geometry(length, length);
     // This tab was the selected one and is not any more (the bar forgets its index).
     callback deselected();
@@ -180,9 +186,12 @@ component TabCell inherits Rectangle {
     }
 }
 
-// The panel of a tab. The app shows the current one only: `if tabs.current == "live": TabPanel { label: "Live"; … }`.
+// The panel of a tab, and the box of the tab view: `grouped-background`, the group radius. The app shows the current one only:
+// `if tabs.current == "live": TabPanel { label: "Live"; … }`. Give the content its own padding.
 export component TabPanel inherits Rectangle {
     in property <string> label;
+    background: Theme.t.grouped-background;
+    border-radius: Theme.t.radius.group;
     accessible-role: tab-panel;
     accessible-label: root.label;
     @children
@@ -211,13 +220,16 @@ export component Tabs inherits Rectangle {
     private property <int> stop-index: root.sel-index >= 0 ? root.sel-index : 0;
     private property <length> sel-x;
     private property <length> sel-w;
-    // False for the first moments: the underline jumps to its place instead of sliding in from the left.
+    // False for the first moments: the thumb jumps to its place instead of sliding in from the left.
     private property <bool> ready;
+    // The track: its padding and its height (the tabs' own height plus the padding).
+    private property <length> pad: Theme.t.space.xxs;
+    private property <length> track-h: Theme.t.size.control-small + 2 * root.pad;
 
     // `focus()` on the bar: this scope takes the focus and hands it to the Tab-stop tab (a cell is created per tab, so the
     // bar cannot forward to one directly).
     forward-focus: entry;
-    height: 44px;
+    height: root.track-h + 2 * Theme.t.space.xs;
     accessible-role: tab-list;
     accessible-label: root.label;
 
@@ -258,54 +270,75 @@ export component Tabs inherits Rectangle {
         }
     }
 
-    Rectangle {
-        y: root.height - 1px;
-        height: 1px;
-        background: Theme.t.separator;
+    // The control, centred in the bar (the trailing content does not push it off the centre; it only wins the room when the bar
+    // is too narrow for both).
+    track := Rectangle {
+        x: max((root.width - self.width) / 2, Theme.t.space.l);
+        y: (root.height - self.height) / 2;
+        width: min(row.preferred-width, max(root.width - 2 * Theme.t.space.l, 0px));
+        height: root.track-h;
+        border-radius: Theme.radius-for(self.height);
+        background: Theme.t.track;
+
+        // The thumb: one element that slides under the current tab.
+        Rectangle {
+            visible: root.sel-w > 0;
+            x: root.sel-x;
+            y: root.pad;
+            width: root.sel-w;
+            height: Theme.t.size.control-small;
+            border-radius: Theme.radius-for(self.height);
+            background: Theme.t.thumb;
+            drop-shadow-color: #00000026;
+            drop-shadow-blur: 2px;
+            drop-shadow-offset-y: 1px;
+            animate x { duration: root.ready ? Theme.t.motion.normal : 0ms; easing: Motion.spatial; }
+            animate width { duration: root.ready ? Theme.t.motion.normal : 0ms; easing: Motion.spatial; }
+        }
+
+        row := HorizontalLayout {
+            padding: root.pad;
+            spacing: root.pad;
+            for item[i] in root.tabs: TabCell {
+                item: item;
+                index: i;
+                count: root.tabs.length;
+                selected: item.id == root.current;
+                tab-stop: i == root.stop-index;
+                focus-id: root.focus-id;
+                focus-seq: root.focus-seq;
+                focus-target: root.focus-target;
+                activate => {
+                    root.pick(i);
+                }
+                navigate(key) => {
+                    root.navigate(i, key);
+                }
+                geometry(x, w) => {
+                    root.sel-index = i;
+                    root.sel-x = x;
+                    root.sel-w = w;
+                }
+                deselected => {
+                    if (root.sel-index == i) {
+                        root.sel-index = -1;
+                    }
+                }
+                changed has-focus => {
+                    if (self.has-focus) {
+                        root.focused-index = i;
+                    } else if (root.focused-index == i) {
+                        root.focused-index = -1;
+                    }
+                }
+            }
+        }
     }
 
+    // Trailing content, at the right, centred in the bar's height.
     HorizontalLayout {
-        padding-left: Theme.t.space.l;
         padding-right: Theme.t.space.l;
-        spacing: Theme.t.space.xxs;
-        for item[i] in root.tabs: TabCell {
-            item: item;
-            index: i;
-            count: root.tabs.length;
-            selected: item.id == root.current;
-            tab-stop: i == root.stop-index;
-            focus-id: root.focus-id;
-            focus-seq: root.focus-seq;
-            focus-target: root.focus-target;
-            activate => {
-                root.pick(i);
-            }
-            navigate(key) => {
-                root.navigate(i, key);
-            }
-            geometry(x, w) => {
-                root.sel-index = i;
-                root.sel-x = x;
-                root.sel-w = w;
-            }
-            deselected => {
-                if (root.sel-index == i) {
-                    root.sel-index = -1;
-                }
-            }
-            changed has-focus => {
-                if (self.has-focus) {
-                    root.focused-index = i;
-                } else if (root.focused-index == i) {
-                    root.focused-index = -1;
-                }
-            }
-        }
-        Rectangle {
-            horizontal-stretch: 1;
-            min-width: 0px;
-        }
-        // Trailing content, centred in the bar's height.
+        alignment: end;
         VerticalLayout {
             alignment: center;
             horizontal-stretch: 0;
@@ -314,19 +347,6 @@ export component Tabs inherits Rectangle {
                 @children
             }
         }
-    }
-
-    // The underline: 8 px in from each side of the tab (esp32-procon-bridge `.tab::after`).
-    Rectangle {
-        visible: root.sel-w > 0;
-        x: root.sel-x + 8px;
-        y: root.height - 2px;
-        width: max(root.sel-w - 16px, 0px);
-        height: 2px;
-        border-radius: 1px;
-        background: Theme.t.accent;
-        animate x { duration: root.ready ? Theme.t.motion.normal : 0ms; easing: ease-out; }
-        animate width { duration: root.ready ? Theme.t.motion.normal : 0ms; easing: ease-out; }
     }
 
     // Stops after it has fired once: no timer runs on a static bar.

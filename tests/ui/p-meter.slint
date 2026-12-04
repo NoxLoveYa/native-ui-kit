@@ -1,6 +1,26 @@
 // Probe of the meter checks (ME1 to ME4): meters with the peak in each zone, a progress bar, an indeterminate one and a
 // tick row. The probe reads the colour of each peak marker.
-import { Meter, MeterScale, ProgressBar } from "@nuk/meter.slint";
+import { Meter, MeterScale, ProgressBar, Spinner } from "@nuk/meter.slint";
+
+// SP1: a spinner that turns, one that is stopped, and one that can be taken out of the tree (a hidden spinner holds no animation).
+export component SpinnerProbe inherits Window {
+    width: 200px;
+    height: 100px;
+    in-out property <bool> running: true;
+    in-out property <bool> shown: true;
+    out property <int> head: turning.head;
+    out property <int> still-head: still.head;
+    out property <length> turning-size: turning.width;
+
+    HorizontalLayout {
+        padding: 16px;
+        spacing: 12px;
+        alignment: start;
+        turning := Spinner { label: "Loading"; running: root.running; }
+        still := Spinner { label: "Idle"; running: false; size: 24px; }
+        if root.shown: Spinner { label: "Conditional"; }
+    }
+}
 
 export component MeterProbe inherits Window {
     width: 400px;

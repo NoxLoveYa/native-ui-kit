@@ -1,37 +1,88 @@
-// Probe of the title-bar checks (TB1, TB2): a TitleBar with the actions in its slot: a Preview button and a Settings
-// button with a Popover over the same box (the settings popover). KitRoot feeds KitWindow, as in an app.
+// Probe of the structure checks (TB1 to TB4 of the title bar, SB1 to SB7 of the sidebar): the window layout of the HIG redesign. A
+// TitleBar over a stage; the bar has the sidebar header (`sidebar-width` follows the docked Sidebar), the toggle, the page title, a
+// ToolbarGroup of two ghost buttons, a spacer and the v1 actions (a Preview button and a Settings button with a Popover over the
+// same box: the settings popover). The stage holds the docked Sidebar, the content column at `x: docked-width` (a Button after the
+// sidebar in the Tab order) and the overlay Sidebar last. KitRoot feeds KitWindow, as in an app.
 //
 // P4 (the caption buttons) runs on `ProbeWindow` of probe.slint, not here.
-import { TitleBar } from "@nuk/title-bar.slint";
-import { Button } from "@nuk/button.slint";
+import { TitleBar, ToolbarGroup, ToolbarSpacer } from "@nuk/title-bar.slint";
+import { Button, ButtonKind } from "@nuk/button.slint";
 import { Popover, PopoverAlign } from "@nuk/popup.slint";
+import { Sidebar, SidebarItem } from "@nuk/sidebar.slint";
+import { Icons } from "@nuk/icon.slint";
 import { KitRoot } from "@nuk/root.slint";
 
 export component TitleBarProbe inherits Window {
     // preferred, not fixed: a Window with a width binding cannot be resized
-    preferred-width: 640px;
-    preferred-height: 300px;
+    preferred-width: 900px;
+    preferred-height: 400px;
     in-out property <int> preview-clicks;
     in-out property <int> panel-clicks;
+    in-out property <int> toggles;
+    in-out property <int> undo-clicks;
+    in-out property <int> after-clicks;
+    // The sidebar: the page it shows, the docked one open or not, the narrow mode (an overlay instead) and its menu state.
+    in-out property <string> nav: "chain";
+    in-out property <bool> sidebar-open: true;
+    in-out property <bool> narrow;
+    in-out property <bool> menu-open;
+    in-out property <int> selections;
+    in-out property <string> last-selected;
+    in-out property <int> dismissals;
     out property <bool> pop-open: pop.open;
     out property <bool> settings-focus: settings.has-focus;
+    out property <bool> after-focus: after.has-focus;
     out property <length> bar-height: bar.height;
     out property <length> bar-width: bar.width;
+    out property <length> header-width: sb.docked-width;
+    out property <length> toolbar-x: bar.toolbar-x;
+    out property <length> content-x: content.x;
+    out property <bool> sb-focus: sb.has-focus;
+    out property <int> sb-focused: sb.focused-index;
+    out property <bool> menu-focus: menu.has-focus;
+    out property <int> menu-focused: menu.focused-index;
     public function toggle-settings() { pop.toggle(); }
     public function focus-settings() { settings.focus(); }
+    public function focus-sidebar() { sb.focus(); }
+    public function focus-menu() { menu.focus(); }
+    public function focus-after() { after.focus(); }
+
+    private property <[SidebarItem]> items: [
+        { id: "chain", label: "Chain", icon: Icons.live, badge: "4", section: "" },
+        { id: "devices", label: "Devices", icon: Icons.monitor, badge: "", section: "" },
+        { id: "log", label: "Log", icon: Icons.log, badge: "", section: "" },
+        { id: "prefs", label: "Preferences", icon: Icons.latency, badge: "", section: "App" },
+    ];
 
     KitRoot {
         VerticalLayout {
             bar := TitleBar {
                 title: "Probe title";
+                page-title: "Chain";
+                sidebar-width: sb.docked-width;
+                show-sidebar-toggle: true;
+                sidebar-open: root.narrow ? root.menu-open : root.sidebar-open;
+                toggle-sidebar => {
+                    root.toggles += 1;
+                    if (root.narrow) {
+                        root.menu-open = !root.menu-open;
+                    } else {
+                        root.sidebar-open = !root.sidebar-open;
+                    }
+                }
                 HorizontalLayout {
-                    alignment: end;
                     spacing: 8px;
                     padding-right: 8px;
+                    ToolbarGroup {
+                        label: "Edit";
+                        Button { icon: Icons.undo; label: "Undo"; kind: ButtonKind.ghost; clicked => { root.undo-clicks += 1; } }
+                        Button { icon: Icons.plus; label: "Add"; kind: ButtonKind.ghost; }
+                    }
+                    ToolbarSpacer { }
                     Button { text: "Preview"; clicked => { root.preview-clicks += 1; } }
                     Rectangle {
                         width: 96px;
-                        settings := Button { text: "Settings"; checked: pop.open; clicked => { pop.toggle(); } }
+                        settings := Button { text: "Settings"; focus-id: "probe-settings"; checked: pop.open; clicked => { pop.toggle(); } }
                         pop := Popover {
                             label: "Settings panel";
                             align: PopoverAlign.end;
@@ -41,7 +92,38 @@ export component TitleBarProbe inherits Window {
                     }
                 }
             }
-            Rectangle { }
+            stage := Rectangle {
+                sb := Sidebar {
+                    items: root.items;
+                    current <=> root.nav;
+                    open: root.sidebar-open && !root.narrow;
+                    focus-id: "probe-sidebar";
+                    selected(id) => {
+                        root.selections += 1;
+                        root.last-selected = id;
+                    }
+                }
+                content := Rectangle {
+                    x: sb.docked-width;
+                    width: parent.width - self.x;
+                    after := Button { x: 16px; y: 16px; text: "After"; clicked => { root.after-clicks += 1; } }
+                }
+                menu := Sidebar {
+                    overlay: true;
+                    items: root.items;
+                    current <=> root.nav;
+                    open: root.narrow && root.menu-open;
+                    opener-focus-id: "probe-settings";
+                    selected(id) => {
+                        root.selections += 1;
+                        root.last-selected = id;
+                    }
+                    dismissed => {
+                        root.dismissals += 1;
+                        root.menu-open = false;
+                    }
+                }
+            }
         }
     }
 }

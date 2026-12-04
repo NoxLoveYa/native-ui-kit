@@ -1,4 +1,9 @@
-// Drawer: a side panel over (overlay) or beside (docked) the app's stage (phase-3-widgets.md section 5.18).
+// Drawer v2, the inspector (phase-hig-redesign.md section 7.1; phase-3-widgets.md section 5.18 is the v1 contract): a side panel over
+// (overlay) or beside (docked) the app's stage. HIG has no drawer; macOS inspectors are trailing sidebars, so the docked look is the
+// sidebar's: lite glass the height of the stage, a hairline on its leading edge (`GlassEdges.leading` and a 1 px `separator`), a 48 px
+// header (the height of the bar) with the title as a Headline and the close button, the body, and a footer with a note and the
+// prominent Done. The overlay is a thick-glass sheet that slides in from the trailing edge over a scrim. 300 px wide by default
+// (v1: 460; `panel-width: 460px` brings the old width back). `Inspector` is the same component under its new name.
 //
 // The Drawer fills the stage, the area it may cover, and is the LAST child there so it draws on top. It is not a popup:
 // one `@children` cannot move between a layout slot and a popup. Docked it draws only its panel at the right edge and
@@ -20,12 +25,13 @@
 // Accessibility: one constant role for both modes (`accessible-role` cannot depend on a property): the landmark
 // `complementary` named by the title. Overlay's modal group semantics (`dialog`) do not exist in Slint (gap A2).
 import { Theme } from "tokens.slint";
-import { GlassScrim, GlassSurface, Material } from "glass.slint";
+import { GlassEdges, GlassScrim, GlassSurface, Material } from "glass.slint";
 import { Focusable, KitFocus } from "focus.slint";
 import { Button, ButtonKind } from "button.slint";
 import { Icons } from "icon.slint";
 import { ScrollArea } from "scroll.slint";
 import { KitWindow } from "root.slint";
+import { Motion } from "motion.slint";
 
 export enum DrawerMode { auto, docked, overlay }
 
@@ -35,8 +41,8 @@ export component Drawer inherits Rectangle {
     in property <DrawerMode> mode: DrawerMode.auto;
     // SC `OVERLAY_QUERY`: below this window width the drawer covers the stage.
     in property <length> overlay-below: 980px;
-    // SC `--drawer-w`; at most the stage's width.
-    in property <length> panel-width: 460px;
+    // The inspector's width (v1: 460, SC `--drawer-w`); at most the stage's width.
+    in property <length> panel-width: 300px;
     in property <string> done-text: @tr("Done");
     in property <string> footer-note;
     in property <string> initial-focus-id;
@@ -72,7 +78,7 @@ export component Drawer inherits Rectangle {
     GlassScrim {
         visible: root.is-overlay;
         opacity: root.shown ? 1 : 0;
-        animate opacity { duration: Theme.t.motion.normal; easing: ease-out; }
+        animate opacity { duration: Theme.t.motion.normal; easing: Motion.standard; }
         TouchArea {
             enabled: root.is-overlay;
             clicked => {
@@ -81,14 +87,15 @@ export component Drawer inherits Rectangle {
         }
     }
 
-    // The panel. Overlay: slides in from the right over `motion.slow`. Docked: there at once (the layout reflows).
+    // The panel. Overlay: slides in from the right over `motion.slow`, on the standard curve (a slide of a whole panel does not
+    // overshoot). Docked: there at once (the layout reflows).
     // The slide is on this wrapper, not on the component root (a Slint trap with `@children`, see popup.slint).
     panel := Rectangle {
         x: root.width - root.pw + (root.is-overlay && !root.shown ? root.pw : 0px);
         y: 0px;
         width: root.pw;
         height: root.height;
-        animate x { duration: root.is-overlay ? Theme.t.motion.slow : 0ms; easing: ease-out; }
+        animate x { duration: root.is-overlay ? Theme.t.motion.slow : 0ms; easing: Motion.standard; }
 
         fs := Focusable {
             focus-on-tab-navigation: false;
@@ -104,15 +111,17 @@ export component Drawer inherits Rectangle {
                 reject
             }
 
-            // Overlay: thick glass with the right-hand corners pushed past the window edge. Docked: lite, flat, a left
-            // line.
+            // Overlay: thick glass with the right-hand corners pushed past the window edge. Docked: lite, flat, with the
+            // 1 px line below on its leading edge. The glass's own soft leading rim (`GlassEdges.leading`) is left unlit:
+            // glass.slint (WP1) draws it without an `x`, so Slint centres it in the surface (notes of WP4).
             GlassSurface {
                 x: 0px;
-                width: parent.width + (root.is-overlay ? Theme.t.radius.surface : 0px);
+                width: parent.width + (root.is-overlay ? Theme.t.radius.sheet : 0px);
                 material: root.is-overlay ? Material.thick : Material.lite;
                 elevated: root.is-overlay;
                 lit: root.is-overlay;
-                radius: root.is-overlay ? Theme.t.radius.surface : 0px;
+                edges: root.is-overlay ? GlassEdges.all : GlassEdges.leading;
+                radius: root.is-overlay ? Theme.t.radius.sheet : 0px;
             }
             Rectangle {
                 x: 0px;
@@ -120,7 +129,7 @@ export component Drawer inherits Rectangle {
                 width: 1px;
                 height: parent.height;
                 visible: !root.is-overlay;
-                background: Theme.t.border;
+                background: Theme.t.separator;
             }
             // A press on the panel's own space stays on the panel (it must not reach the scrim).
             TouchArea { }
@@ -137,33 +146,37 @@ export component Drawer inherits Rectangle {
                         }
                     }
                 }
+                // The header: the height of the bar, so the inspector's title sits level with the window's own.
                 HorizontalLayout {
-                    padding-top: Theme.t.space.m;
+                    height: Theme.t.size.titlebar;
                     padding-left: Theme.t.space.l;
-                    padding-right: Theme.t.space.m;
-                    padding-bottom: Theme.t.space.s;
+                    padding-right: Theme.t.space.s;
                     spacing: Theme.t.space.s;
                     Text {
                         text: root.title;
                         color: Theme.t.label-on-glass;
-                        font-size: Theme.t.font.title3;
-                        font-weight: Theme.t.font.weight-semibold;
+                        font-size: Theme.t.font.body;
+                        font-weight: Theme.t.font.weight-bold;
                         vertical-alignment: center;
                         overflow: elide;
                         horizontal-stretch: 1;
                         accessible-role: none;
                     }
-                    close-btn := Button {
-                        // An icon-only button in a layout takes its own width; without it the button stretched to
-                        // about 200 px (focus ring and hit area; it did so in Phase 3 too).
-                        width: self.preferred-width;
-                        kind: ButtonKind.ghost;
-                        icon: Icons.close;
-                        label: @tr("Close {}", root.title);
-                        tooltip: @tr("Close (Esc)");
-                        enabled: root.open;
-                        clicked => {
-                            root.open = false;
+                    // An icon-only button in a layout takes its own width (without it the button stretched to about 200 px:
+                    // focus ring and hit area; it did so in Phase 3 too), so it sits in a box of that width, centred in the
+                    // header's height.
+                    Rectangle {
+                        width: close-btn.preferred-width;
+                        close-btn := Button {
+                            y: (parent.height - self.height) / 2;
+                            kind: ButtonKind.ghost;
+                            icon: Icons.close;
+                            label: @tr("Close {}", root.title);
+                            tooltip: @tr("Close (Esc)");
+                            enabled: root.open;
+                            clicked => {
+                                root.open = false;
+                            }
                         }
                     }
                 }
@@ -241,3 +254,7 @@ export component Drawer inherits Rectangle {
         }
     }
 }
+
+// The inspector: the Drawer under its HIG name, for new code.
+export component Inspector inherits Drawer { }
+

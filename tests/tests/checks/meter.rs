@@ -1,8 +1,8 @@
-//! ME1 to ME4: Meter, MeterScale and ProgressBar.
+//! ME1 to ME5: Meter, MeterScale and ProgressBar. SP1: Spinner.
 
 use super::{Check, Entry, advance, color, ensure, find, settle};
 use i_slint_backend_testing as testing;
-use nuk_tests::ui::MeterProbe;
+use nuk_tests::ui::{MeterProbe, SpinnerProbe};
 use slint::ComponentHandle;
 
 pub fn checks() -> Vec<Entry> {
@@ -11,7 +11,60 @@ pub fn checks() -> Vec<Entry> {
         ("ME2", "ProgressBar: percentage value; none while indeterminate", me2_progress),
         ("ME3", "the indeterminate segment slides and comes back", me3_sweep),
         ("ME4", "the tick row is not an accessible node", me4_scale),
+        ("ME5", "a progress bar is a 6 px track", me5_bar_height),
+        ("SP1", "a spinner steps its head while it runs and holds no animation when stopped; progress-indicator without a value", sp1_spinner),
     ]
+}
+
+/// ME5: the bar is 6 px high (the capacity track of the Meter), determinate or not.
+fn me5_bar_height() -> Check {
+    let ui = probe()?;
+    for name in ["Download", "Working"] {
+        let bar = find(&ui, name).ok_or_else(|| format!("no progress bar named {name}"))?;
+        ensure(bar.size().height == 6.0, || format!("{name} is {} px high", bar.size().height))?;
+    }
+    Ok(())
+}
+
+/// SP1: a running spinner steps its head one tick every 100 ms (eight steps a revolution); `running: false` leaves a still frame whose
+/// head never moves; stopping it stops the head; it has the role and the name of a progress indicator and no value.
+fn sp1_spinner() -> Check {
+    let ui = SpinnerProbe::new().map_err(|e| e.to_string())?;
+    ui.show().map_err(|e| e.to_string())?;
+    settle();
+    let spinner = find(&ui, "Loading").ok_or("no spinner named Loading")?;
+    ensure(spinner.accessible_role() == Some(testing::AccessibleRole::ProgressIndicator), || format!("role {:?}", spinner.accessible_role()))?;
+    let v = spinner.accessible_value();
+    ensure(v.is_none() || v.as_deref() == Some(""), || format!("a spinner has a value: {v:?}"))?;
+    ensure(ui.get_turning_size() == 16.0, || format!("the default size is {}", ui.get_turning_size()))?;
+
+    let mut seen = std::collections::BTreeSet::new();
+    for _ in 0..16 {
+        advance(50);
+        seen.insert(ui.get_head());
+        ensure(ui.get_still_head() == 0, || format!("a stopped spinner turned: head {}", ui.get_still_head()))?;
+    }
+    ensure(seen.len() >= 7, || format!("the head visited only {seen:?} in 800 ms"))?;
+
+    // stopped: the head holds
+    ui.set_running(false);
+    settle();
+    let held = ui.get_head();
+    advance(300);
+    ensure(ui.get_head() == held && held == 0, || format!("a stopped spinner moved: {held} -> {}", ui.get_head()))?;
+    // and starts again
+    ui.set_running(true);
+    let mut moved = std::collections::BTreeSet::new();
+    for _ in 0..8 {
+        advance(50);
+        moved.insert(ui.get_head());
+    }
+    ensure(moved.len() >= 3, || format!("a spinner did not start again: the head stayed in {moved:?}"))?;
+    // a spinner under an `if` is gone with it (no element, so nothing to animate)
+    ensure(find(&ui, "Conditional").is_some(), || "no conditional spinner".into())?;
+    ui.set_shown(false);
+    settle();
+    ensure(find(&ui, "Conditional").is_none(), || "the spinner stayed after its `if` went false".into())
 }
 
 fn probe() -> Result<MeterProbe, String> {

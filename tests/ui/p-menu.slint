@@ -1,8 +1,9 @@
-// Probe of the menu checks (MN1 to MN5): an anchor Button and a Menu sharing a box, eight entries (two headings, a
-// separator, a disabled item). KitRoot feeds KitWindow.
-import { Button } from "@nuk/button.slint";
+// Probe of the menu checks (MN1 to MN7, MB1 and MB2): an anchor Button and a Menu sharing a box, eight entries (two headings, a
+// separator, a disabled item); a second Menu with a checked item, a shortcut and a destructive item (MN7); the row skins in the
+// states whose colours the checks read; and a MenuButton (pull-down). KitRoot feeds KitWindow.
+import { Button, ButtonSize } from "@nuk/button.slint";
 import { Icons } from "@nuk/icon.slint";
-import { Menu, MenuEntry, MenuEntryKind } from "@nuk/menu.slint";
+import { Menu, MenuButton, MenuEntry, MenuEntryKind, MenuRowSkin } from "@nuk/menu.slint";
 import { KitRoot } from "@nuk/root.slint";
 
 export component MenuProbe inherits Window {
@@ -30,6 +31,46 @@ export component MenuProbe inherits Window {
     public function focus-anchor() { anchor.focus(); }
     forward-focus: anchor;
 
+    // MN7: a checked item with a shortcut, an unchecked one, a destructive one with a shortcut.
+    in-out property <int> marks-activated;
+    in-out property <string> marks-last;
+    out property <bool> marks-open: marks.open;
+    private property <[MenuEntry]> mark-items: [
+        { label: "View", kind: MenuEntryKind.heading },
+        { id: "grid", label: "Show Grid", checked: true, shortcut: "Ctrl+G", kind: MenuEntryKind.item },
+        { id: "snap", label: "Snap to Guides", detail: "Aligns while you drag", kind: MenuEntryKind.item },
+        { kind: MenuEntryKind.separator },
+        { id: "del", label: "Delete Layer…", destructive: true, shortcut: "Del", kind: MenuEntryKind.item },
+    ];
+    public function show-marks() { marks.show(false); }
+
+    // The row skins: the colours they draw, and their heights.
+    out property <color> rest-label: rest.label-color;
+    out property <color> rest-fill: rest.fill-color;
+    out property <color> hot-label: hot.label-color;
+    out property <color> hot-fill: hot.fill-color;
+    out property <color> bad-label: bad.label-color;
+    out property <color> bad-fill: bad.fill-color;
+    out property <color> bad-hot-label: bad-hot.label-color;
+    out property <color> bad-hot-fill: bad-hot.fill-color;
+    out property <color> off-fill: off.fill-color;
+    out property <length> rest-height: rest.height;
+    out property <length> two-height: two.height;
+    out property <length> row-radius: rest.row-radius;
+
+    // The pull-down button.
+    in-out property <int> mb-activated;
+    in-out property <string> mb-last;
+    in-out property <bool> mb-enabled: true;
+    // 0 mini, 1 small, 2 normal, 3 large, 4 xl (the enum is not exported by probe.slint, so the checks pass a number).
+    in-out property <int> mb-size-code: 2;
+    out property <bool> mb-open: mb.open;
+    out property <bool> mb-focus: mb.has-focus;
+    out property <int> mb-active: mb.active-index;
+    out property <length> mb-height: mb.height;
+    public function show-mb() { mb.show(); }
+    public function focus-mb() { mb.focus(); }
+
     KitRoot {
         Rectangle {
             x: 200px;
@@ -43,6 +84,51 @@ export component MenuProbe inherits Window {
                 activated(id) => {
                     root.activated-count += 1;
                     root.last-id = id;
+                }
+            }
+        }
+        Rectangle {
+            x: 20px;
+            y: 160px;
+            width: 120px;
+            height: 32px;
+            Button { text: "Options"; clicked => { marks.toggle(false); } }
+            marks := Menu {
+                label: "Options";
+                entries: root.mark-items;
+                check-column: true;
+                activated(id) => {
+                    root.marks-activated += 1;
+                    root.marks-last = id;
+                }
+            }
+        }
+        VerticalLayout {
+            x: 330px;
+            y: 120px;
+            width: 200px;
+            alignment: start;
+            rest := MenuRowSkin { entry: { label: "Rest" }; }
+            hot := MenuRowSkin { entry: { label: "Hot" }; active: true; }
+            bad := MenuRowSkin { entry: { label: "Bad", destructive: true }; }
+            bad-hot := MenuRowSkin { entry: { label: "BadHot", destructive: true }; active: true; }
+            off := MenuRowSkin { entry: { label: "Off", disabled: true }; active: true; }
+            two := MenuRowSkin { entry: { label: "Two", detail: "second line" }; }
+        }
+        Rectangle {
+            x: 20px;
+            y: 100px;
+            width: mb.preferred-width;
+            height: mb.height;
+            mb := MenuButton {
+                text: "Actions";
+                label: "Actions";
+                size: root.mb-size-code == 0 ? ButtonSize.mini : root.mb-size-code == 1 ? ButtonSize.small : root.mb-size-code == 3 ? ButtonSize.large : root.mb-size-code == 4 ? ButtonSize.xl : ButtonSize.normal;
+                enabled: root.mb-enabled;
+                entries: root.items;
+                activated(id) => {
+                    root.mb-activated += 1;
+                    root.mb-last = id;
                 }
             }
         }

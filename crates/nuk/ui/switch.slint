@@ -1,5 +1,11 @@
-// Switch and ToggleRow (phase-3-widgets.md sections 5.3 and 5.4). Fills, not glass (liquid-glass section 2): the
-// track is `track` (off) or `accent-soft` with a 1 px accent ring (on, and on hover), the knob slides 14 px.
+// Switch and ToggleRow (phase-hig-redesign.md sections 7.1 and 7.2; phase-3-widgets.md sections 5.3 and 5.4 are the v1 contract). A
+// filled `accent` track with a `knob` when it is on, a `track` with a 1 px `border` ring when it is off (the off state meets 3:1
+// without the colour: pair U6; the on state is the filled track: U7), and the same knob in both. The knob slides with the spring
+// of `Motion.spatial` (it does not overshoot when the theme has `motion.spring` off, and it jumps when animations are off); the colour
+// change is a 120 ms fade; nothing moves at rest.
+//
+// Two sizes (HIG Toggles: a mini switch in a grouped form, a regular one on its own): `mini` 32 x 18 with a 14 px knob (the v1 size,
+// the default) and `regular` 40 x 24 with a 20 px knob.
 //
 // The widget is its skin plus behaviour: SwitchSkin draws every state from plain flags (so the gallery shows hover and
 // focus without a pointer), Switch adds the pointer, the keys and the accessibility.
@@ -7,33 +13,60 @@
 // `checked` is in-out and the switch assigns it, which ends a one-way binding the app put on it: bind it two-way
 // (`checked <=> state`) or react in `toggled`.
 import { Theme } from "tokens.slint";
+import { Motion } from "motion.slint";
 import { FocusRing, Focusable } from "focus.slint";
 import { TooltipSource } from "tooltip.slint";
+import { FormRow } from "form.slint";
+
+export enum SwitchSize { regular, mini }
 
 export component SwitchSkin inherits Rectangle {
     in property <bool> checked;
     in property <bool> hovered;
     in property <bool> focus-visible;
     in property <bool> enabled: true;
+    in property <SwitchSize> size: SwitchSize.mini;
+    // The whole switch fades to 45 % while disabled; a host that dims its whole row (ToggleRow) turns this off.
+    in property <bool> dim-disabled: true;
 
-    width: 32px;
-    height: 18px;
+    // The knob's diameter and its distance from the track's edge (2 px in both sizes).
+    out property <length> knob-size: root.size == SwitchSize.regular ? 20px : 14px;
+    out property <length> knob-inset: 2px;
+    // Where the knob is now (the tests read it; it follows `x` while the knob moves).
+    out property <length> knob-x: knob.x;
+
+    width: root.size == SwitchSize.regular ? 40px : 32px;
+    height: root.size == SwitchSize.regular ? 24px : 18px;
     border-radius: self.height / 2;
-    background: root.checked ? Theme.t.accent-soft : Theme.t.track;
+    background: root.checked ? Theme.t.accent : Theme.t.track;
+    // The off ring is part of the track (a 1 px inset line); the on track has none.
     border-width: 1px;
-    border-color: (root.checked || root.hovered) && root.enabled ? Theme.t.accent.with-alpha(0.55) : transparent;
-    opacity: root.enabled ? 1 : 0.45;
-    animate background, border-color { duration: Theme.t.motion.fast; }
+    border-color: root.checked ? transparent : Theme.t.border;
+    opacity: root.enabled || !root.dim-disabled ? 1 : 0.45;
+    animate background, border-color { duration: Theme.t.motion.fast; easing: Motion.standard; }
 
-    // The knob: 12 px, inset 3 px, slides 14 px.
+    // Hover: a faint lift over the track (colour only; hover is not motion).
     Rectangle {
-        x: 3px + (root.checked ? 14px : 0px);
-        y: 3px;
-        width: 12px;
-        height: 12px;
-        border-radius: 6px;
-        background: root.checked ? Theme.t.accent : Theme.t.label-secondary;
-        animate x, background { duration: Theme.t.motion.fast; }
+        border-radius: root.border-radius;
+        background: root.hovered && root.enabled ? Theme.t.fill-hover : transparent;
+        animate background { duration: Theme.t.motion.fast; easing: Motion.standard; }
+    }
+
+    // The knob: slides `width - knob - 2 * inset`. The 1 px edge keeps a white knob visible on a pale track and a teal one
+    // (pair U9, A7, A8), the soft shadow lifts it.
+    knob := Rectangle {
+        x: root.knob-inset + (root.checked ? root.width - root.knob-size - 2 * root.knob-inset : 0px);
+        y: (parent.height - self.height) / 2;
+        width: root.knob-size;
+        height: root.knob-size;
+        border-radius: self.width / 2;
+        background: Theme.t.knob;
+        border-width: 1px;
+        border-color: root.checked ? #0000004d : Theme.t.border;
+        drop-shadow-color: #00000040;
+        drop-shadow-blur: 2px;
+        drop-shadow-offset-y: 1px;
+        animate x { duration: Theme.t.motion.normal; easing: Motion.spatial; }
     }
 
     FocusRing {
@@ -45,6 +78,10 @@ export component SwitchSkin inherits Rectangle {
 export component Switch inherits Rectangle {
     in-out property <bool> checked;
     in property <bool> enabled: true;
+    // `mini` (32 x 18, the default, for a grouped form row) or `regular` (40 x 24).
+    in property <SwitchSize> size: SwitchSize.mini;
+    // See SwitchSkin: false when the host dims the whole row.
+    in property <bool> dim-disabled: true;
     // What it turns on or off ("Denoise enabled"). Required: the switch draws no text.
     in property <string> label;
     in property <string> description;
@@ -57,11 +94,14 @@ export component Switch inherits Rectangle {
     out property <bool> hovered: touch.has-hover && root.enabled;
     // The tooltip bubble is up.
     out property <bool> tooltip-shown: tip.shown;
+    // The knob's diameter and its x inside the track (the tests read them).
+    out property <length> knob-size: skin.knob-size;
+    out property <length> knob-x: skin.knob-x;
     callback toggled(bool);
 
     forward-focus: fs;
-    width: 32px;
-    height: 18px;
+    width: skin.width;
+    height: skin.height;
 
     // Show the tooltip now (the gallery's picture of it).
     public function show-tooltip() {
@@ -85,6 +125,8 @@ export component Switch inherits Rectangle {
         hovered: touch.has-hover && root.enabled;
         focus-visible: fs.focus-visible;
         enabled: root.enabled;
+        size: root.size;
+        dim-disabled: root.dim-disabled;
     }
 
     tip := TooltipSource {
@@ -135,13 +177,18 @@ export component Switch inherits Rectangle {
     }
 }
 
-// A row: label and hint on the left, a Switch at the end; a click anywhere on the row flips it. The Switch is the only
-// Tab stop and carries the accessible name (the label) and description (the hint); the texts are decorative.
+// A form row with a mini Switch at the end (HIG Toggles: "within a grouped form, consider using a mini switch"): the label in Body, the
+// hint in Subheadline under it, a click anywhere on the row flips the switch. Forms do not highlight their rows, so there is no hover fill.
+// The row is a FormRow (min height `size.form-row`, growing with the wrapped text): put it in a FormSection, and set `first` on the first
+// one so that no separator is drawn above it. The Switch is the only Tab stop and carries the accessible name (the label) and the
+// description (the hint); the texts are decorative.
 export component ToggleRow inherits Rectangle {
     in property <string> label;
     in property <string> hint;
     in-out property <bool> checked;
     in property <bool> enabled: true;
+    // No separator above the row (the first row of a FormSection).
+    in property <bool> first: false;
     in property <string> focus-id;
     out property <bool> has-focus: sw.has-focus;
     callback toggled(bool);
@@ -155,12 +202,10 @@ export component ToggleRow inherits Rectangle {
 
     // Never below its own content: a layout that is squeezed (a Flickable shorter than its content) would otherwise take
     // the row down to the bare row height and the hint would meet the next row (check TR3).
-    min-height: max(Theme.t.size.row, lay.min-height);
-    preferred-height: lay.preferred-height;
-    border-radius: Theme.t.radius.inner;
-    background: (touch.has-hover || sw.hovered) && root.enabled ? Theme.t.fill-hover : transparent;
-    animate background { duration: Theme.t.motion.fast; }
+    min-height: row.preferred-height;
+    preferred-height: row.preferred-height;
 
+    // Under the row: a press on the label side flips the switch (the Switch's own TouchArea takes a press on the switch).
     touch := TouchArea {
         enabled: root.enabled;
         mouse-cursor: pointer;
@@ -174,46 +219,22 @@ export component ToggleRow inherits Rectangle {
         }
     }
 
-    lay := HorizontalLayout {
-        padding-left: Theme.t.space.m;
-        padding-right: Theme.t.space.m;
-        padding-top: 10px;
-        padding-bottom: 10px;
-        spacing: Theme.t.space.m;
+    row := FormRow {
+        label: root.label;
+        description: root.hint;
+        first: root.first;
+        opacity: root.enabled ? 1 : 0.45;
 
-        VerticalLayout {
-            horizontal-stretch: 1;
-            alignment: center;
-            spacing: Theme.t.space.xxs;
-            Text {
-                text: root.label;
-                color: Theme.t.label;
-                font-size: Theme.t.font.body;
-                font-weight: Theme.t.font.weight-medium;
-                wrap: word-wrap;
-                opacity: root.enabled ? 1 : 0.45;
-                accessible-role: none;
-            }
-            if root.hint != "": Text {
-                text: root.hint;
-                color: Theme.t.label-tertiary;
-                font-size: Theme.t.font.subheadline;
-                wrap: word-wrap;
-                opacity: root.enabled ? 1 : 0.45;
-                accessible-role: none;
-            }
-        }
-        VerticalLayout {
-            alignment: center;
-            sw := Switch {
-                checked <=> root.checked;
-                enabled: root.enabled;
-                label: root.label;
-                description: root.hint;
-                focus-id: root.focus-id;
-                toggled(on) => {
-                    root.toggled(on);
-                }
+        sw := Switch {
+            size: SwitchSize.mini;
+            dim-disabled: false;
+            checked <=> root.checked;
+            enabled: root.enabled;
+            label: root.label;
+            description: root.hint;
+            focus-id: root.focus-id;
+            toggled(on) => {
+                root.toggled(on);
             }
         }
     }

@@ -248,6 +248,7 @@ export component GlassSurface inherits Rectangle {
     }
     Rectangle {
         visible: root.lit && root.edges == GlassEdges.leading;
+        x: 0px;
         width: 3phx;
         background: @linear-gradient(90deg, root.lv.rim.inner 0%, transparent 100%);
     }

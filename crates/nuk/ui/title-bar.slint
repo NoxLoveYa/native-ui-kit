@@ -1,4 +1,6 @@
-// TitleBar: the draggable caption area and the three caption buttons of a frameless nuk window.
+// TitleBar v2 (phase-hig-redesign.md sections 7.1 and 7.2): the unified bar of a frameless nuk window. It carries three regions in
+// one 48 px row: the sidebar header (the app icon and name over the width of the sidebar), the toolbar (the sidebar toggle, the
+// page title and the app's toolbar groups) and, flush at the right, the Windows caption buttons.
 //
 // The app's root window follows this pattern:
 //
@@ -10,13 +12,24 @@
 //       default-font-family: Theme.t.font.family;
 //       default-font-size: Theme.t.font.body;
 //       Rectangle { background: Theme.t.window-background; }  // tint over Mica
-//       VerticalLayout { TitleBar { title: "App"; } /* ... */ }
+//       VerticalLayout { TitleBar { title: "App"; sidebar-width: sb.docked-width; page-title: "Home"; … } /* the stage */ }
 //   }
 //
 // and re-exports the chrome global so Rust can reach it: `export { WindowChrome } from "@nuk/chrome.slint";`
+//
+// The bar has no background over the content column (HIG Toolbars: reduce toolbar backgrounds), and no line under it: the scroll
+// edge of the content below fades in while the content is scrolled. Only the sidebar-header region is glass (lite, the same
+// surface as the Sidebar below it, so the two read as one full-height sidebar) and each ToolbarGroup is a lite capsule.
+//
+// Owner answer Q1: the caption buttons stay the Windows ones, on the right, restyled in the v2 look (a hover pill of the control
+// shape instead of a flat block, the system red for Close, a thin glyph). Their geometry did not change: full height, `caption-button`
+// (46) wide, flush top-right, in the order Minimize, Maximize or Restore, Close, so the snap-layout `HTMAXBUTTON` hit test in
+// nuk-shell (chrome/hit_test.rs) stays right. The roles and names stay (Minimize, Maximize or Restore, Close).
 import { Theme } from "tokens.slint";
 import { WindowChrome } from "chrome.slint";
 import { GlassEdges, GlassSurface, Material } from "glass.slint";
+import { Button, ButtonKind } from "button.slint";
+import { Icons } from "icon.slint";
 
 // Move area: a drag starts a native window move (Aero Snap works), a double click toggles maximize, a right click
 // opens the system menu. Controls placed above it stay clickable; empty space and Text do not take pointer events.
@@ -38,6 +51,9 @@ export component TitleDragArea inherits WindowMoveArea {
 // One caption button: full height, `Theme.t.size.caption-button` wide, not in the Tab order (like the native ones),
 // named and invocable through UI Automation. `ext-hover` / `ext-pressed` are fed from Win32 for the maximize
 // button, which never receives mouse events (it is an HTMAXBUTTON area).
+//
+// v2 look: the hit area is the whole 46 x 48 cell, the fill is a pill of the regular control shape inside it (`size.control`
+// high, 3 px in from the sides), so a hover reads as one of the toolbar's own buttons. Close takes `system-red`.
 component CaptionButton inherits Rectangle {
     in property <string> label;
     in property <string> glyph;
@@ -48,15 +64,24 @@ component CaptionButton inherits Rectangle {
 
     private property <bool> hovered: touch.has-hover || root.ext-hover;
     private property <bool> pressed: touch.pressed || root.ext-pressed;
+    private property <length> pill-h: Theme.t.size.control;
 
     width: Theme.t.size.caption-button;
-    // The Windows 11 close red on hover; the other buttons use the neutral fills.
-    background: root.is-close ? (root.pressed ? #c42b1ce6 : root.hovered ? #c42b1c : transparent)
-        : (root.pressed ? Theme.t.fill-pressed : root.hovered ? Theme.t.fill-hover : transparent);
     accessible-role: button;
     accessible-label: root.label;
     accessible-action-default => {
         root.activated();
+    }
+
+    pill := Rectangle {
+        x: Theme.t.space.xs - 1px;
+        y: (parent.height - self.height) / 2;
+        width: parent.width - 2 * (Theme.t.space.xs - 1px);
+        height: root.pill-h;
+        border-radius: Theme.radius-for(self.height);
+        background: root.is-close ? (root.pressed ? Theme.t.system-red.with-alpha(0.8) : root.hovered ? Theme.t.system-red : transparent)
+            : (root.pressed ? Theme.t.fill-pressed : root.hovered ? Theme.t.fill-hover : transparent);
+        animate background { duration: Theme.t.motion.fast; }
     }
 
     touch := TouchArea {
@@ -73,93 +98,215 @@ component CaptionButton inherits Rectangle {
         viewbox-width: 10;
         viewbox-height: 10;
         commands: root.glyph;
-        stroke: root.is-close && root.hovered ? #ffffff : WindowChrome.active ? Theme.t.label : Theme.t.label-tertiary;
-        stroke-width: 1px;
+        stroke: root.is-close && root.hovered ? Theme.t.on-system-red : WindowChrome.active ? Theme.t.label : Theme.t.label-secondary;
+        stroke-width: 1.2px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
     }
 }
 
-// Phase 3 (phase-3-widgets.md section 5.13): the v1 glass, a bottom edge only (the rim of a title bar is the line it
-// stands on, not a ring around it), and the accessible role `window-title-bar` named by the title. The caption buttons
-// keep their geometry (full height, `caption-button` wide, flush top-right: Rust's HTMAXBUTTON hit test and the snap
-// layouts depend on it) and their names (Minimize, Maximize / Restore, Close).
+// A group of toolbar items: a lite-glass capsule (padding 4, gap 2) around Buttons of `kind: ghost` with an icon, centred in the
+// bar's height. HIG: items without bezels, grouped by function; at most one prominent action in a toolbar (a `primary` Button,
+// outside a group). The group takes the width of its items. Put the groups in the TitleBar's slot, in a HorizontalLayout, with a
+// `ToolbarSpacer` between a leading and a trailing set.
 //
-// The one `@children` is the slot between the title and the caption buttons, for BOTH of the app's extras: the actions
-// (kit Buttons: Better-Mic's Preview, Mute, Start) and the settings popover (a Button with a `Popover` over the same
-// box, placed last in the actions). Slint has one `@children` per component, so the app lays the two out itself:
-//
-//   TitleBar { title: "Better Mic";
-//       HorizontalLayout { alignment: end; spacing: Theme.t.space.s; padding-right: Theme.t.space.s;
-//           Button { text: @tr("Preview"); … }
-//           Rectangle { width: 92px;                              // the anchor box
-//               settings := Button { text: @tr("Settings"); checked: pop.open; clicked => { pop.toggle(); } }
-//               pop := Popover { align: PopoverAlign.end; label: @tr("Settings"); … } } } }
-//
-// The popover opens under the title bar (below the anchor). Keys: the caption buttons stay out of the Tab order, the
-// content follows the normal rules; Alt+Space, Alt+F4 and Win+arrows are native.
+//   TitleBar { …
+//       HorizontalLayout { spacing: Theme.t.space.s;
+//           ToolbarSpacer { }
+//           ToolbarGroup { label: @tr("Edit");
+//               Button { icon: Icons.undo; label: @tr("Undo"); tooltip: @tr("Undo (Ctrl+Z)"); kind: ButtonKind.ghost; } } } }
+export component ToolbarGroup inherits Rectangle {
+    // The accessible name of the group.
+    in property <string> label;
+
+    private property <length> h: Theme.t.size.control + 2 * Theme.t.space.xs;
+
+    horizontal-stretch: 0;
+    // The layout's own preferred and minimum widths already include its padding.
+    preferred-width: row.preferred-width;
+    min-width: row.min-width;
+    accessible-role: groupbox;
+    accessible-label: root.label;
+
+    capsule := Rectangle {
+        y: (parent.height - self.height) / 2;
+        height: root.h;
+        GlassSurface {
+            material: Material.lite;
+            radius: Theme.radius-for(parent.height);
+            elevated: false;
+        }
+        row := HorizontalLayout {
+            padding: Theme.t.space.xs;
+            spacing: Theme.t.space.xxs;
+            @children
+        }
+    }
+}
+
+// The flexible space between a leading and a trailing set of toolbar items.
+export component ToolbarSpacer inherits Rectangle {
+    horizontal-stretch: 1;
+    min-width: 0px;
+}
+
+// The `window-title-bar` role is named by `title`. The one `@children` is the toolbar's slot, between the page title and the
+// caption buttons: ONE root element (a HorizontalLayout) that fills the space, clipped at the caption buttons so content wider
+// than the room is cut, never drawn over them. A child with its own height centres itself: `y: (parent.height - self.height) / 2;`
+// (a ToolbarGroup does). Keys: the caption buttons stay out of the Tab order, the content follows the normal rules; Alt+Space,
+// Alt+F4 and Win+arrows are native.
 export component TitleBar inherits Rectangle {
-    // Drawn at the left when non-empty; also the accessible name of the bar.
+    // The app's name (Headline, with the icon) in the sidebar header, and the accessible name of the bar. Without a sidebar header
+    // and without a `page-title` it is drawn at the left of the bar, as in v1.
     in property <string> title;
     // 16 px, optional.
     in property <image> icon;
     in property <bool> show-minimize: true;
+    // The width of the sidebar header: the sidebar's `docked-width`. 0 = no header (a window without a sidebar, or a narrow one).
+    in property <length> sidebar-width: 0px;
+    // The page's title (Headline) after the sidebar toggle: a useful window title, not the app's name (HIG Toolbars).
+    in property <string> page-title;
+    // The `panel-left` button that shows and hides the sidebar, at the start of the toolbar.
+    in property <bool> show-sidebar-toggle: false;
+    // The toggle is "on" (the sidebar is showing).
+    in property <bool> sidebar-open: true;
+    // The toggle was pressed; the app shows or hides the sidebar (below 760 px: opens the overlay).
+    callback toggle-sidebar();
+    // Where the toolbar starts (the right edge of the sidebar header) and where its slot ends (the first caption button).
+    out property <length> toolbar-x: root.sidebar-width;
+    out property <length> toolbar-end: root.width - 3 * Theme.t.size.caption-button;
+
     // The maximize button shows when `WindowChrome.maximizable` is true.
+    private property <bool> header: root.sidebar-width > 0.5px;
+    // The name stays at the left of the bar when nothing else names the window.
+    private property <bool> brand-in-bar: !root.header && root.page-title == "";
+    private property <color> fg: WindowChrome.active ? Theme.t.label : Theme.t.label-secondary;
 
     height: Theme.t.size.titlebar;
     accessible-role: window-title-bar;
     accessible-label: root.title;
+    accessible-description: root.page-title;
 
-    // Title bar = the `lite` material (liquid-glass A2), a bottom edge only.
-    GlassSurface {
-        material: Material.lite;
-        radius: 0px;
-        elevated: false;
-        edges: GlassEdges.bottom;
+    // The sidebar header: lite glass, the same surface as the Sidebar below, a hairline on its trailing edge.
+    if root.header: Rectangle {
+        x: 0px;
+        width: root.sidebar-width;
+        clip: true;
+        GlassSurface {
+            material: Material.lite;
+            radius: 0px;
+            elevated: false;
+            edges: GlassEdges.trailing;
+        }
+        Rectangle {
+            x: parent.width - 1px;
+            width: 1px;
+            background: Theme.t.separator;
+        }
     }
 
     TitleDragArea { }
 
     HorizontalLayout {
-        padding-left: Theme.t.space.m;
-        spacing: Theme.t.space.s;
-
-        if root.icon.width > 0: Rectangle {
-            width: Theme.t.size.icon;
-            Image {
-                source: root.icon;
-                width: Theme.t.size.icon;
-                height: Theme.t.size.icon;
-                y: (parent.height - self.height) / 2;
+        // An `x` takes the layout out of the bar's size: the bar fills its parent, and the window's width (which an app reads for the
+        // narrow mode) must not depend on what is inside the bar.
+        x: 0px;
+        // The header: the icon and the name over the sidebar's width (the glass above is its box). The name keeps its own room
+        // while the sidebar opens and closes: it is clipped at the header's edge, not squeezed.
+        if root.header: Rectangle {
+            width: root.sidebar-width;
+            clip: true;
+            HorizontalLayout {
+                padding-left: Theme.t.space.l;
+                padding-right: Theme.t.space.s;
+                spacing: Theme.t.space.s;
+                if root.icon.width > 0: Rectangle {
+                    width: Theme.t.size.icon;
+                    Image {
+                        source: root.icon;
+                        width: Theme.t.size.icon;
+                        height: Theme.t.size.icon;
+                        y: (parent.height - self.height) / 2;
+                    }
+                }
+                Text {
+                    text: root.title;
+                    color: root.fg;
+                    font-size: Theme.t.font.body;
+                    font-weight: Theme.t.font.weight-bold;
+                    vertical-alignment: center;
+                    overflow: elide;
+                    // The bar is already named by the title (`accessible-label` above): the Text would be read twice.
+                    accessible-role: none;
+                }
             }
         }
-        if root.title != "": Text {
-            text: root.title;
-            color: WindowChrome.active ? Theme.t.label : Theme.t.label-tertiary;
-            font-size: Theme.t.font.body;
-            font-weight: Theme.t.font.weight-medium;
-            vertical-alignment: center;
-            overflow: elide;
-            // The bar is already named by the title (`accessible-label` above): the Text would be read twice.
-            accessible-role: none;
-        }
-        // The app's content: one root element (usually a HorizontalLayout) that fills the space between the
-        // title and the caption buttons. A child with its own height centres itself:
-        // `y: (parent.height - self.height) / 2;`.
-        // Clipped: content wider than the room is cut at the caption buttons, never drawn over them.
-        Rectangle {
+        // The toolbar: toggle, page title, the app's groups.
+        HorizontalLayout {
             horizontal-stretch: 1;
             min-width: 0px;
-            clip: true;
-            @children
+            padding-left: root.header ? Theme.t.space.s : root.brand-in-bar ? Theme.t.space.m : Theme.t.space.s;
+            spacing: Theme.t.space.s;
+
+            if root.show-sidebar-toggle: Rectangle {
+                width: toggle.preferred-width;
+                toggle := Button {
+                    y: (parent.height - self.height) / 2;
+                    icon: Icons.panel-left;
+                    kind: ButtonKind.ghost;
+                    label: @tr("Toggle Sidebar");
+                    tooltip: root.sidebar-open ? @tr("Hide Sidebar") : @tr("Show Sidebar");
+                    clicked => {
+                        root.toggle-sidebar();
+                    }
+                }
+            }
+            if root.brand-in-bar && root.icon.width > 0: Rectangle {
+                width: Theme.t.size.icon;
+                Image {
+                    source: root.icon;
+                    width: Theme.t.size.icon;
+                    height: Theme.t.size.icon;
+                    y: (parent.height - self.height) / 2;
+                }
+            }
+            if root.brand-in-bar && root.title != "": Text {
+                text: root.title;
+                color: root.fg;
+                font-size: Theme.t.font.body;
+                font-weight: Theme.t.font.weight-bold;
+                vertical-alignment: center;
+                overflow: elide;
+                accessible-role: none;
+            }
+            if root.page-title != "": Text {
+                min-width: min(self.preferred-width, 64px);
+                text: root.page-title;
+                color: root.fg;
+                font-size: Theme.t.font.body;
+                font-weight: Theme.t.font.weight-bold;
+                vertical-alignment: center;
+                overflow: elide;
+                accessible-role: none;
+            }
+            // The app's content: one root element (usually a HorizontalLayout) that fills the space between the title and the
+            // caption buttons. Clipped: content wider than the room is cut at the caption buttons, never drawn over them.
+            Rectangle {
+                horizontal-stretch: 1;
+                min-width: 0px;
+                clip: true;
+                @children
+            }
         }
         // The caption buttons are flush with each other and with the right edge: Rust's HTMAXBUTTON hit test
         // (nuk-shell chrome/hit_test.rs) puts the maximize button at [width - 2 x caption-button, width - caption-button).
-        // They sit in a layout of their own, because the spacing of the layout above would open a gap between them
+        // They sit in a layout of their own, because the spacing of the layouts above would open a gap between them
         // (check TB3 measures it).
         HorizontalLayout {
             spacing: 0px;
             if root.show-minimize: CaptionButton {
                 label: @tr("Minimize");
-                glyph: "M 0 5.5 H 10";
+                glyph: "M 0 5 H 10";
                 activated => {
                     WindowChrome.minimize();
                 }

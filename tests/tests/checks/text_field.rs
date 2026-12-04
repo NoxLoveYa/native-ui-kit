@@ -1,10 +1,10 @@
-//! TF1 to TF5: TextField.
+//! TF1 to TF7: TextField. SR1 to SR3: SearchField (HIG redesign WP2).
 
 use super::{Check, Entry, ensure, find, key, settle, type_text};
 use i_slint_backend_testing as testing;
-use nuk_tests::ui::TextFieldProbe;
+use nuk_tests::ui::{SearchProbe, TextFieldProbe};
 use slint::ComponentHandle;
-use slint::platform::Key;
+use slint::platform::{Key, PointerEventButton};
 
 pub fn checks() -> Vec<Entry> {
     vec![
@@ -14,7 +14,93 @@ pub fn checks() -> Vec<Entry> {
         ("TF4", "role text-input, name, placeholder, description is the error or the hint, read-only", tf4_a11y),
         ("TF5", "KitFocus.text-editing follows the focus", tf5_text_editing),
         ("TF6", "a read-only or disabled field ignores the set-value accessibility action", tf6_set_value_guard),
+        ("TF7", "a field is as tall as a Button of its size: 28 regular, 24 small", tf7_sizes),
+        ("SR1", "the Clear button shows only with text; a click clears, calls edited(\"\") and keeps the focus in the field", sr1_clear),
+        ("SR2", "Escape clears first and is accepted; with no text it goes on to the parent", sr2_escape),
+        ("SR3", "edited per keystroke; role text-input named Search; Clear is a button and no Tab stop", sr3_edited_and_a11y),
     ]
+}
+
+/// TF7.
+fn tf7_sizes() -> Check {
+    let ui = probe()?;
+    let regular = find(&ui, "Search settings").ok_or("no field named Search settings")?;
+    let small = find(&ui, "Small field").ok_or("no field named Small field")?;
+    ensure(regular.size().height == 28.0 && small.size().height == 24.0, || format!("heights {} / {}", regular.size().height, small.size().height))
+}
+
+fn search_probe() -> Result<SearchProbe, String> {
+    let ui = SearchProbe::new().map_err(|e| e.to_string())?;
+    ui.show().map_err(|e| e.to_string())?;
+    settle();
+    Ok(ui)
+}
+
+fn search_focused(ui: &SearchProbe) -> Result<(), String> {
+    ui.invoke_focus_search();
+    settle();
+    ensure(ui.get_search_focus(), || "the search field did not take the focus".into())
+}
+
+/// SR1: no Clear button while the text is empty; one while it is not; a click empties the text, says so with `edited("")`, and the focus
+/// stays in the field (it goes back there after the click).
+fn sr1_clear() -> Check {
+    let ui = search_probe()?;
+    ensure(find(&ui, "Clear").is_none() && !ui.get_clear_shown(), || "a Clear button on an empty field".into())?;
+    search_focused(&ui)?;
+    type_text(&ui, "abc");
+    ensure(ui.get_clear_shown(), || "no Clear button with text".into())?;
+    let clear = find(&ui, "Clear").ok_or("no Clear button once there is text")?;
+    ensure(clear.accessible_role() == Some(testing::AccessibleRole::Button), || format!("Clear role {:?}", clear.accessible_role()))?;
+    ui.invoke_focus_button();
+    settle();
+    clear.mock_single_click(PointerEventButton::Left);
+    settle();
+    ensure(ui.get_query().is_empty(), || format!("the text after Clear: {:?}", ui.get_query()))?;
+    ensure(ui.get_edits() == 4 && ui.get_last_edited().is_empty(), || format!("edited(\"\") expected: edits {} last {:?}", ui.get_edits(), ui.get_last_edited()))?;
+    ensure(ui.get_search_focus(), || "the focus did not go back to the field".into())?;
+    ensure(find(&ui, "Clear").is_none(), || "the Clear button stayed on an empty field".into())?;
+    // the default action (a screen reader) does the same
+    type_text(&ui, "x");
+    find(&ui, "Clear").ok_or("no Clear button")?.invoke_accessible_default_action();
+    settle();
+    ensure(ui.get_query().is_empty(), || "the default action did not clear".into())
+}
+
+/// SR2: Escape clears and does not reach the parent; Escape with no text does.
+fn sr2_escape() -> Check {
+    let ui = search_probe()?;
+    search_focused(&ui)?;
+    type_text(&ui, "abc");
+    key(&ui, Key::Escape);
+    ensure(ui.get_query().is_empty() && ui.get_escapes() == 0, || format!("Escape: text {:?}, {} escapes reached the parent", ui.get_query(), ui.get_escapes()))?;
+    ensure(ui.get_last_edited().is_empty() && ui.get_edits() == 4, || format!("edited(\"\") expected: edits {} last {:?}", ui.get_edits(), ui.get_last_edited()))?;
+    key(&ui, Key::Escape);
+    ensure(ui.get_escapes() == 1, || format!("an Escape with no text should bubble: {}", ui.get_escapes()))
+}
+
+/// SR3: `edited` once per key; the field is a text-input named by `label`; Tab goes from the field to the next control (Clear is no stop);
+/// Enter calls `accepted`.
+fn sr3_edited_and_a11y() -> Check {
+    let ui = search_probe()?;
+    let f = find(&ui, "Search settings").ok_or("no field named Search settings")?;
+    ensure(f.accessible_role() == Some(testing::AccessibleRole::TextInput), || format!("role {:?}", f.accessible_role()))?;
+    ensure(f.accessible_placeholder_text().as_deref() == Some("Search"), || format!("placeholder {:?}", f.accessible_placeholder_text()))?;
+    search_focused(&ui)?;
+    for (n, c) in ["a", "b", "c"].into_iter().enumerate() {
+        type_text(&ui, c);
+        ensure(ui.get_edits() == n as i32 + 1, || format!("after {c:?}: {} edits", ui.get_edits()))?;
+    }
+    ensure(ui.get_query() == "abc" && ui.get_last_edited() == "abc", || format!("text {:?} last {:?}", ui.get_query(), ui.get_last_edited()))?;
+    key(&ui, Key::Return);
+    ensure(ui.get_accepts() == 1 && ui.get_last_accepted() == "abc", || format!("accepts {} last {:?}", ui.get_accepts(), ui.get_last_accepted()))?;
+    key(&ui, Key::Tab);
+    settle();
+    ensure(ui.get_btn_focus() && !ui.get_search_focus(), || "Tab from the field did not go to the button (Clear is a Tab stop?)".into())?;
+    // a disabled field shows no Clear button
+    ui.set_field_enabled(false);
+    settle();
+    ensure(!ui.get_clear_shown() && find(&ui, "Clear").is_none(), || "a disabled field shows its Clear button".into())
 }
 
 /// TF6 (audit AU9): set-value is the screen reader's way to type; a read-only or disabled field must refuse it as typing does.

@@ -6,19 +6,24 @@
 // below (or above), and closing on a window resize or when the anchor moves.
 //
 // A press outside the popup only closes it: it is not passed on to the control under the pointer (Slint, S5).
+//
+// HIG redesign (WP3): no arrow (owner answer Q8, spike S1): the panel sits 6 px from its anchor, as in v1. It comes in with a
+// small spring (scale 0.98 to 1, `Motion.spatial`) and a fade; HIG's 120 ms fade out cannot be drawn: Slint's PopupWindow
+// destroys its content in `close()` (gap A15), so closing stays instant.
 import { Theme } from "tokens.slint";
 import { GlassSurface, Material } from "glass.slint";
 import { Focusable } from "focus.slint";
 import { ScrollArea } from "scroll.slint";
 import { KitWindow } from "root.slint";
 import { KitTooltip } from "tooltip.slint";
+import { Motion } from "motion.slint";
 
 export enum PopoverAlign { start, end }
 
 // What a popup shows: the glass (regular, elevated), a scroll area, and a focus scope around both. The scope takes
 // the focus when the panel is built, so Escape and Tab work at once; it is not a Tab stop itself, so the first Tab
-// lands on the first control inside. It is a group with a label (Slint has no menu or dialog role). It fades and
-// rises 4 px over `motion.fast`; closing is instant.
+// lands on the first control inside. It is a group with a label (Slint has no menu or dialog role). It fades in over
+// `motion.fast` and scales 0.98 to 1 with the spring over `motion.normal`; closing is instant.
 export component PopupPanel inherits Rectangle {
     in property <string> label;
     in property <Material> material: Material.regular;
@@ -46,10 +51,10 @@ export component PopupPanel inherits Rectangle {
     // The animation is on this wrapper, not on the root: an animated `opacity` or `y` on the root of a component
     // whose `@children` sit inside breaks the placement of the children (found by WP1, Slint 1.19.1).
     Rectangle {
-        y: root.shown ? 0px : 4px;
+        transform-scale: root.shown ? 1 : 0.98;
         opacity: root.shown ? 1 : 0;
-        animate y { duration: Theme.t.motion.fast; easing: ease-out; }
-        animate opacity { duration: Theme.t.motion.fast; easing: ease-out; }
+        animate transform-scale { duration: Theme.t.motion.normal; easing: Motion.spatial; }
+        animate opacity { duration: Theme.t.motion.fast; easing: Motion.standard; }
 
         fs := Focusable {
             focus-on-tab-navigation: false;

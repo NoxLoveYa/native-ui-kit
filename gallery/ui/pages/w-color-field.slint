@@ -33,7 +33,7 @@ component Cell inherits Rectangle {
     in property <bool> enabled: true;
     in property <bool> open;
 
-    width: 104px;
+    width: 120px;
     height: 56px;
 
     ColorFieldSkin {
@@ -189,6 +189,7 @@ export component ColorFieldPage inherits Rectangle {
         alpha: false;
     }
 
+    // The states, three to a row: the trigger is 117 px wide with a hex and an alpha (a 32 px swatch), six in a row would not fit.
     Text {
         x: Theme.t.space.xl;
         y: 250px;
@@ -206,20 +207,28 @@ export component ColorFieldPage inherits Rectangle {
         Cell { name: "rest"; }
         Cell { name: "hover"; hovered: true; }
         Cell { name: "pressed"; hovered: true; pressed: true; }
+    }
+    HorizontalLayout {
+        x: Theme.t.space.xl;
+        y: 330px;
+        width: parent.width - 2 * Theme.t.space.xl;
+        height: 60px;
+        spacing: Theme.t.space.s;
+        alignment: start;
         Cell { name: "focus"; focus-visible: true; }
         Cell { name: "open"; open: true; }
         Cell { name: "disabled"; enabled: false; }
     }
     Text {
         x: Theme.t.space.xl;
-        y: 346px;
+        y: 406px;
         text: "States, with alpha (a translucent value)";
         color: Theme.t.label-secondary;
         font-size: Theme.t.font.subheadline;
     }
     HorizontalLayout {
         x: Theme.t.space.xl;
-        y: 366px;
+        y: 426px;
         width: parent.width - 2 * Theme.t.space.xl;
         height: 60px;
         spacing: Theme.t.space.s;
@@ -227,6 +236,14 @@ export component ColorFieldPage inherits Rectangle {
         Cell { name: "rest"; alpha: true; value: #2ee6d680; }
         Cell { name: "hover"; alpha: true; value: #2ee6d680; hovered: true; }
         Cell { name: "pressed"; alpha: true; value: #2ee6d680; hovered: true; pressed: true; }
+    }
+    HorizontalLayout {
+        x: Theme.t.space.xl;
+        y: 486px;
+        width: parent.width - 2 * Theme.t.space.xl;
+        height: 60px;
+        spacing: Theme.t.space.s;
+        alignment: start;
         Cell { name: "focus"; alpha: true; value: #2ee6d680; focus-visible: true; }
         Cell { name: "open"; alpha: true; value: #2ee6d680; open: true; }
         Cell { name: "disabled"; alpha: true; value: #2ee6d680; enabled: false; }

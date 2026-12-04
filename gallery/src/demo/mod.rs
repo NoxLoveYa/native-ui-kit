@@ -11,6 +11,7 @@ use std::rc::Rc;
 pub(crate) mod banner;
 pub(crate) mod button;
 pub(crate) mod card;
+pub(crate) mod checkbox;
 pub(crate) mod color_field;
 pub(crate) mod dialog;
 pub(crate) mod drawer;
@@ -20,9 +21,13 @@ pub(crate) mod icon;
 pub(crate) mod menu;
 pub(crate) mod meter;
 pub(crate) mod popover;
+pub(crate) mod radio;
 pub(crate) mod reorder_list;
+pub(crate) mod search_field;
 pub(crate) mod segmented;
 pub(crate) mod select;
+pub(crate) mod sheet;
+pub(crate) mod sidebar;
 pub(crate) mod slider;
 pub(crate) mod stubs;
 pub(crate) mod switch;
@@ -31,6 +36,7 @@ pub(crate) mod text_field;
 pub(crate) mod theme_editor;
 pub(crate) mod title_bar;
 pub(crate) mod toast;
+pub(crate) mod tooltip;
 pub(crate) mod toggle_row;
 pub(crate) mod typical;
 pub(crate) mod typography;
@@ -44,16 +50,22 @@ pub(crate) fn wire(app: &Rc<App>, ui: &GalleryWindow) {
     icon::wire(app, ui);
     button::wire(app, ui);
     switch::wire(app, ui);
+    checkbox::wire(app, ui);
+    radio::wire(app, ui);
+    search_field::wire(app, ui);
     toggle_row::wire(app, ui);
     slider::wire(app, ui);
     select::wire(app, ui);
     popover::wire(app, ui);
     menu::wire(app, ui);
     toast::wire(app, ui);
+    sheet::wire(app, ui);
+    tooltip::wire(app, ui);
     card::wire(app, ui);
     banner::wire(app, ui);
     dialog::wire(app, ui);
     title_bar::wire(app, ui);
+    sidebar::wire(app, ui);
     meter::wire(app, ui);
     text_field::wire(app, ui);
     segmented::wire(app, ui);
@@ -93,12 +105,12 @@ pub(crate) fn command(app: &Rc<App>, page: &str, args: &[&str]) -> Result<Value,
         "typical" => typical::command(app, args),
         "type" => typography::command(app, args),
         "form" => form::command(app, args),
-        "checkbox" => stubs::command("checkbox", args),
-        "radio" => stubs::command("radio", args),
-        "search-field" => stubs::command("search-field", args),
-        "sheet" => stubs::command("sheet", args),
-        "sidebar" => stubs::command("sidebar", args),
-        "tooltip" => stubs::command("tooltip", args),
+        "checkbox" => checkbox::command(app, args),
+        "radio" => radio::command(app, args),
+        "search-field" => search_field::command(app, args),
+        "sheet" => sheet::command(app, args),
+        "sidebar" => sidebar::command(app, args),
+        "tooltip" => tooltip::command(app, args),
         "settings" => stubs::command("settings", args),
         other => Err(format!("page '{other}' has no demo commands")),
     }

@@ -93,7 +93,7 @@ export component PopoverPage inherits Rectangle {
         spacing: Theme.t.space.l;
         PageHeader {
             title: "Popover";
-            subtitle: "A panel under its anchor: 6 px gap, at least 280 px wide, as high as the room below (or above, when it flips); it closes on Escape, on a click outside, when the window changes size, and when the anchor moves.";
+            subtitle: "A panel under its anchor, with no arrow (owner decision): 6 px gap, at least 280 px wide, as high as the room below (or above, when it flips). It comes in with a small spring (scale 0.98 to 1). It closes on Escape, on a click outside, when the window changes size, and when the anchor moves.";
         }
     }
 
@@ -101,9 +101,9 @@ export component PopoverPage inherits Rectangle {
         x: Theme.t.space.xl;
         y: 150px;
         width: 140px;
-        height: 32px;
+        height: 28px;
         start-anchor := Button {
-            text: "Align start";
+            text: "Align Start";
             icon: Icons.sliders;
             checked: pop-start.open;
             clicked => {
@@ -125,9 +125,9 @@ export component PopoverPage inherits Rectangle {
         x: parent.width - self.width - Theme.t.space.xl;
         y: 150px;
         width: 140px;
-        height: 32px;
+        height: 28px;
         end-anchor := Button {
-            text: "Align end";
+            text: "Align End";
             icon: Icons.sliders;
             checked: pop-end.open;
             clicked => {
@@ -150,9 +150,9 @@ export component PopoverPage inherits Rectangle {
         x: Theme.t.space.xl;
         y: parent.height - self.height - Theme.t.space.xl;
         width: 140px;
-        height: 32px;
+        height: 28px;
         flip-anchor := Button {
-            text: "Flips up";
+            text: "Flips Up";
             icon: Icons.up;
             checked: pop-flip.open;
             clicked => {

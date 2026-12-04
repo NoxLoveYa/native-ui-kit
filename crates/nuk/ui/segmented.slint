@@ -1,6 +1,12 @@
-// Segmented (phase-3-widgets.md section 5.16): a lite capsule track (padding 2, gap 2) with one raised lite thumb
-// under the checked segment, which slides over `motion.normal`. A radio group: Right/Down and Left/Up move the
-// choice with the focus and wrap, skipping `state-only` segments; only one segment is a Tab stop (roving).
+// Segmented (phase-hig-redesign.md section 7.1; phase-3-widgets.md section 5.16 is the v1 contract): a lite-glass track (padding 2,
+// gap 2; owner answer Q3 keeps the glass on the content layer) with one raised lite thumb under the checked segment, which slides
+// with the spring of `Motion.spatial` over `motion.normal`. The segments are of equal width (HIG: "equal-width segments"; `equal-width:
+// false` sizes each to its label). The checked label is semibold in `label`, the others `label-secondary` (the accent is not a text
+// colour any more); an icon-only segment (`SegmentItem.icon` with no label) needs its `tooltip`, which is its accessible name and its
+// bubble. The track is as tall as a Button of `size` (28 regular, 24 small, ...), a rounded rectangle up to the regular size and a
+// capsule from `radius.capsule-from`; the toolbar variant (`toolbar: true`, padding 3) is always a capsule.
+// A radio group: Right/Down and Left/Up move the choice with the focus and wrap, skipping `state-only` segments; only one segment is
+// a Tab stop (roving).
 //
 // Slint has no loops in code and cannot measure a model, so the segments are cells of one `for` in SegmentedSkin: each
 // cell compares its value with `value` and reports back (`checked-index`, the thumb's place), and the arrow keys look
@@ -11,10 +17,48 @@
 // behaviour: a Focusable with the radio-button accessibility, and the pointer. That is a deviation from the plain
 // "skin plus behaviour": the cells' geometry depends on their labels and only the skin's layout knows it.
 import { Theme } from "tokens.slint";
+import { Motion } from "motion.slint";
 import { GlassSurface, Material } from "glass.slint";
 import { FocusRing, Focusable } from "focus.slint";
+import { ButtonSize, ButtonMetrics } from "button.slint";
+import { Icon } from "icon.slint";
+import { TooltipSource } from "tooltip.slint";
 
-export struct SegmentItem { value: string, label: string, tooltip: string, state-only: bool }
+// `icon` (with an empty `label`) makes an icon-only segment: then `tooltip` is required, it is the accessible name and the bubble.
+export struct SegmentItem { value: string, label: string, tooltip: string, state-only: bool, icon: image }
+
+// The content of one segment: its label, or its icon when it has no label. Also the measure of the equal width (a hidden copy per
+// item, laid out in a column, whose preferred width is the widest).
+component SegmentCaption inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <color> tint: Theme.t.label;
+    in property <int> weight: 400;
+    in property <length> font-size: Theme.t.font.callout;
+    in property <length> icon-size: Theme.t.size.icon;
+
+    private property <bool> icon-only: root.text == "" && root.icon.width > 0;
+
+    preferred-width: root.icon-only ? root.icon-size : label.preferred-width;
+    preferred-height: root.icon-only ? root.icon-size : label.preferred-height;
+
+    label := Text {
+        text: root.text;
+        color: root.tint;
+        font-size: root.font-size;
+        font-weight: root.weight;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        accessible-role: none;
+    }
+    if root.icon-only: Icon {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        source: root.icon;
+        size: root.icon-size;
+        tint: root.tint;
+    }
+}
 
 export component SegmentedSkin inherits Rectangle {
     in property <[SegmentItem]> items;
@@ -28,6 +72,12 @@ export component SegmentedSkin inherits Rectangle {
     in property <Material> material: Material.auto;
     in property <bool> interactive: false;
     in property <string> focus-id;
+    // The height of the track, as a Button of this size (28 regular, 24 small, 20 mini, 34 large, 44 extra large).
+    in property <ButtonSize> size: ButtonSize.normal;
+    // The toolbar variant: always a capsule, padding 3.
+    in property <bool> toolbar: false;
+    // Every segment as wide as the widest label (HIG), or each as wide as its own.
+    in property <bool> equal-width: true;
     // Reported by the cells.
     out property <int> checked-index: -1;
     out property <int> focused-index: -1;
@@ -42,15 +92,24 @@ export component SegmentedSkin inherits Rectangle {
     private property <int> tab-index: (root.checked-index >= 0 && !root.items[root.checked-index].state-only) ? root.checked-index : root.step(-1, 1);
     private property <int> focus-target: -1;
     private property <int> focus-seq: 0;
-    // The track's radius (a capsule from `radius.capsule-from` up).
-    private property <length> track-r: Theme.radius-for(root.height);
-    // The radius of a segment and of the thumb: the track's less its 2 px padding (concentric).
-    private property <length> segment-radius: max(root.track-r - 2px, 0px);
+    // The space between the track's edge and the segments: 2 px, 3 px in a toolbar.
+    private property <length> pad: root.toolbar ? 3px : 2px;
+    // The track's radius (a capsule from `radius.capsule-from` up, and in a toolbar).
+    private property <length> track-r: root.toolbar ? root.height / 2 : Theme.radius-for(root.height);
+    // The radius of a segment and of the thumb: the track's less its padding (concentric).
+    private property <length> segment-radius: max(root.track-r - root.pad, 0px);
+    // The label size by the track's size: the mini and small tracks are set smaller.
+    private property <length> label-size: root.size == ButtonSize.mini ? Theme.t.font.footnote :
+        root.size == ButtonSize.small ? Theme.t.font.subheadline :
+        root.size == ButtonSize.xl ? Theme.t.font.body : Theme.t.font.callout;
+    // The width of the widest segment (the hidden column below measures it) and of one segment with its own padding.
+    private property <length> cell-pad: Theme.t.space.s + Theme.t.space.xxs;
+    private property <length> equal-w: measure.preferred-width + 2 * root.cell-pad;
 
     // `focus()` on the group: this scope takes the focus and hands it to the Tab-stop segment (the segments are cells of
     // a `for`, which a `forward-focus` cannot name).
     forward-focus: entry;
-    height: 28px;
+    height: ButtonMetrics.height(root.size);
     min-width: row.min-width;
     preferred-width: row.preferred-width;
     opacity: root.enabled ? 1 : 0.45;
@@ -151,14 +210,14 @@ export component SegmentedSkin inherits Rectangle {
     }
     // The thumb, under the labels: lite glass, the `thumb` fill (lighter than the track in both themes) and a 1 px
     // `dim` outline, which is what tells it from the track at 3:1 (WCAG 1.4.11; the fills alone cannot: white on a
-    // light track is 1.2:1). The animation is on this wrapper, which holds no `@children`.
+    // light track is 1.2:1). It slides with the spring. The animation is on this wrapper, which holds no `@children`.
     Rectangle {
         x: root.thumb-x;
-        y: 2px;
+        y: root.pad;
         width: root.thumb-w;
-        height: root.height - 4px;
+        height: root.height - 2 * root.pad;
         visible: root.checked-index >= 0 && root.thumb-w > 0px;
-        animate x, width { duration: Theme.t.motion.normal; easing: ease-out; }
+        animate x, width { duration: Theme.t.motion.normal; easing: Motion.spatial; }
 
         GlassSurface {
             material: Material.lite;
@@ -174,8 +233,22 @@ export component SegmentedSkin inherits Rectangle {
         }
     }
 
+    // The equal width: one hidden caption per item, in a column, whose preferred width is the widest (semibold, the weight of the
+    // checked label, so checking a segment never changes it). A layout holds them: Slint cannot take the maximum of a model.
+    measure := VerticalLayout {
+        height: 0px;
+        visible: false;
+        for item in root.items: SegmentCaption {
+            text: item.label;
+            icon: item.icon;
+            weight: Theme.t.font.weight-semibold;
+            font-size: root.label-size;
+            icon-size: ButtonMetrics.icon-size(root.size);
+        }
+    }
+
     row := HorizontalLayout {
-        padding: 2px;
+        padding: root.pad;
         spacing: 2px;
 
         for item[i] in root.items: cell := Rectangle {
@@ -186,7 +259,8 @@ export component SegmentedSkin inherits Rectangle {
             private property <length> cw: self.width;
 
             horizontal-stretch: 1;
-            min-width: sizer.preferred-width + 2 * (Theme.t.space.s + Theme.t.space.xxs);
+            min-width: root.equal-width ? root.equal-w : sizer.preferred-width + 2 * root.cell-pad;
+            preferred-width: root.equal-width ? root.equal-w : sizer.preferred-width + 2 * root.cell-pad;
 
             function report() {
                 if (self.checked) {
@@ -213,21 +287,22 @@ export component SegmentedSkin inherits Rectangle {
             }
 
             // Sized with the semibold label, so that checking a segment does not move the others.
-            sizer := Text {
+            sizer := SegmentCaption {
                 text: item.label;
-                font-size: Theme.t.font.subheadline + 1px;
-                font-weight: Theme.t.font.weight-semibold;
+                icon: item.icon;
+                weight: Theme.t.font.weight-semibold;
+                font-size: root.label-size;
+                icon-size: ButtonMetrics.icon-size(root.size);
                 visible: false;
-                accessible-role: none;
             }
-            Text {
+            // The label: `label` and semibold when checked (HIG: the monochrome label, not the accent), `label-secondary` otherwise.
+            SegmentCaption {
                 text: item.label;
-                color: cell.checked ? Theme.t.accent : (cell.hot && cell.choosable ? Theme.t.label : Theme.t.label-secondary);
-                font-size: Theme.t.font.subheadline + 1px;
-                font-weight: cell.checked ? Theme.t.font.weight-semibold : Theme.t.font.weight-regular;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-                accessible-role: none;
+                icon: item.icon;
+                tint: cell.checked || (cell.hot && cell.choosable) ? Theme.t.label : Theme.t.label-secondary;
+                weight: cell.checked ? Theme.t.font.weight-semibold : Theme.t.font.weight-regular;
+                font-size: root.label-size;
+                icon-size: ButtonMetrics.icon-size(root.size);
             }
 
             if root.interactive: fsc := Focusable {
@@ -237,8 +312,8 @@ export component SegmentedSkin inherits Rectangle {
                 focus-on-tab-navigation: i == root.tab-index;
                 focus-id: i == root.tab-index ? root.focus-id : "";
                 accessible-role: radio-button;
-                accessible-label: item.label;
-                accessible-description: item.tooltip;
+                accessible-label: item.label != "" ? item.label : item.tooltip;
+                accessible-description: item.label != "" ? item.tooltip : "";
                 accessible-enabled: cell.choosable;
                 accessible-checkable: true;
                 accessible-checked: cell.checked;
@@ -302,6 +377,14 @@ export component SegmentedSkin inherits Rectangle {
                     inset: true;
                     shape-radius: root.segment-radius;
                 }
+                // An icon-only segment has no label to read: its tooltip is the bubble (and its accessible name, above).
+                if item.label == "" && item.tooltip != "": TooltipSource {
+                    text: item.tooltip;
+                    hovered: cell.hot && cell.choosable;
+                    focus-visible: fsc.focus-visible;
+                    pressed: false;
+                    enabled: cell.choosable;
+                }
             }
             if !root.interactive: FocusRing {
                 show: root.focus-visible && cell.checked && root.enabled;
@@ -322,6 +405,12 @@ export component Segmented inherits Rectangle {
     in property <string> focus-id;
     // auto: lite (clear over video later).
     in property <Material> material: Material.auto;
+    // The height of the track, as a Button of this size (28 regular, 24 small, 20 mini, 34 large, 44 extra large).
+    in property <ButtonSize> size: ButtonSize.normal;
+    // The toolbar variant: always a capsule, padding 3 (a pane picker in a TitleBar).
+    in property <bool> toolbar: false;
+    // Every segment as wide as the widest label (HIG), or each as wide as its own.
+    in property <bool> equal-width: true;
     out property <bool> has-focus: skin.focused-index >= 0;
     // The segment that has the focus, -1 when none (additive to the spec: the tests and apps read it).
     out property <int> focused-index: skin.focused-index;
@@ -343,6 +432,9 @@ export component Segmented inherits Rectangle {
         enabled: root.enabled;
         material: root.material;
         focus-id: root.focus-id;
+        size: root.size;
+        toolbar: root.toolbar;
+        equal-width: root.equal-width;
         interactive: true;
         chosen(j) => {
             if (root.items[j].value != root.value) {

@@ -1,7 +1,83 @@
 // Probe of the segmented checks (SG1 to SG3): four segments, one of them state-only, between two buttons (to see the
 // Tab stops).
 import { Segmented, SegmentItem } from "@nuk/segmented.slint";
-import { Button } from "@nuk/button.slint";
+import { Button, ButtonSize } from "@nuk/button.slint";
+import { Icons } from "@nuk/icon.slint";
+
+// SG5 and SG6: the same three labels in an equal-width group and a fitted one, a small track, an icon-only group (names and bubbles
+// from the tooltips) and the toolbar variant.
+export component SegmentedSizesProbe inherits Window {
+    width: 520px;
+    height: 300px;
+    in-out property <string> equal: "a";
+    in-out property <string> view: "list";
+    out property <length> equal-height: equal-group.height;
+    out property <length> small-height: small-group.height;
+    out property <length> large-height: large-group.height;
+    out property <length> toolbar-height: toolbar-group.height;
+    out property <length> icons-width: icon-group.width;
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 12px;
+        alignment: start;
+        HorizontalLayout {
+            alignment: start;
+            equal-group := Segmented {
+                label: "Equal";
+                items: [{ value: "a", label: "A" }, { value: "lo", label: "Longest" }, { value: "m", label: "Mid" }];
+                value <=> root.equal;
+            }
+        }
+        HorizontalLayout {
+            alignment: start;
+            Segmented {
+                label: "Fit";
+                equal-width: false;
+                items: [{ value: "a", label: "Bb" }, { value: "lo", label: "Lengthy" }, { value: "m", label: "Cc" }];
+                value: "a";
+            }
+        }
+        HorizontalLayout {
+            alignment: start;
+            small-group := Segmented {
+                label: "Small";
+                size: ButtonSize.small;
+                items: [{ value: "a", label: "Dd" }, { value: "b", label: "Ee" }];
+                value: "a";
+            }
+        }
+        HorizontalLayout {
+            alignment: start;
+            large-group := Segmented {
+                label: "Large";
+                size: ButtonSize.large;
+                items: [{ value: "a", label: "Ff" }, { value: "b", label: "Gg" }];
+                value: "a";
+            }
+        }
+        HorizontalLayout {
+            alignment: start;
+            icon-group := Segmented {
+                label: "View";
+                items: [
+                    { value: "list", label: "", tooltip: "List view", icon: Icons.log },
+                    { value: "grid", label: "", tooltip: "Grid view", icon: Icons.monitor },
+                ];
+                value <=> root.view;
+            }
+        }
+        HorizontalLayout {
+            alignment: start;
+            toolbar-group := Segmented {
+                label: "Pane";
+                toolbar: true;
+                items: [{ value: "a", label: "General" }, { value: "b", label: "About" }];
+                value: "a";
+            }
+        }
+    }
+}
 
 export component SegmentedProbe inherits Window {
     width: 420px;

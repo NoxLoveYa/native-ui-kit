@@ -1,7 +1,8 @@
 // Probe of the text-field checks (TF1 to TF5): a search field that clears on Escape, a field with an error, a read-only
 // field with a hint, and a button, all inside a FocusScope that counts the Escape keys that reach it.
 import { TextField } from "@nuk/text-field.slint";
-import { Button } from "@nuk/button.slint";
+import { SearchField } from "@nuk/search-field.slint";
+import { Button, ButtonSize } from "@nuk/button.slint";
 import { KitFocus } from "@nuk/focus.slint";
 import { Icons } from "@nuk/icon.slint";
 
@@ -74,6 +75,65 @@ export component TextFieldProbe inherits Window {
                 label: "Frozen";
                 enabled: false;
                 text: "frozen";
+            }
+            btn := Button { text: "After"; }
+            // TF7: the small size.
+            TextField {
+                label: "Small field";
+                size: ButtonSize.small;
+                text: "tiny";
+            }
+        }
+    }
+}
+
+// SR1 to SR3: a search field (a capsule in a toolbar), then a button, inside a FocusScope that counts the Escape keys that reach it.
+export component SearchProbe inherits Window {
+    width: 400px;
+    height: 160px;
+    in-out property <string> query;
+    in-out property <string> last-edited;
+    in-out property <int> edits;
+    in-out property <string> last-accepted;
+    in-out property <int> accepts;
+    in-out property <int> escapes;
+    in-out property <bool> field-enabled: true;
+    out property <bool> search-focus: search.has-focus;
+    out property <bool> btn-focus: btn.has-focus;
+    out property <bool> clear-shown: search.clear-shown;
+    public function focus-search() {
+        search.focus();
+    }
+    public function focus-button() {
+        btn.focus();
+    }
+
+    FocusScope {
+        focus-on-tab-navigation: false;
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.escapes += 1;
+                return accept;
+            }
+            reject
+        }
+
+        VerticalLayout {
+            padding: 16px;
+            spacing: 8px;
+            alignment: start;
+            search := SearchField {
+                label: "Search settings";
+                enabled: root.field-enabled;
+                text <=> root.query;
+                edited(s) => {
+                    root.edits += 1;
+                    root.last-edited = s;
+                }
+                accepted(s) => {
+                    root.accepts += 1;
+                    root.last-accepted = s;
+                }
             }
             btn := Button { text: "After"; }
         }

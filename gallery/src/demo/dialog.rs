@@ -14,11 +14,11 @@ pub(crate) fn wire(_app: &Rc<App>, _ui: &GalleryWindow) {}
 /// `demo-cmd dialog open <pair|danger|busy>` and `demo-cmd dialog close|accept|cancel`.
 pub(crate) fn command(app: &Rc<App>, args: &[&str]) -> Result<Value, String> {
     let (cmd, arg) = match args {
-        ["open", kind @ ("pair" | "danger" | "busy")] => ("open", *kind),
+        ["open", kind @ ("pair" | "danger" | "busy" | "three")] => ("open", *kind),
         ["close"] => ("close", ""),
         ["accept"] => ("accept", ""),
         ["cancel"] => ("cancel", ""),
-        _ => return Err("dialog: demo-cmd dialog open <pair|danger|busy> | close | accept | cancel".into()),
+        _ => return Err("dialog: demo-cmd dialog open <pair|danger|busy|three> | close | accept | cancel".into()),
     };
     let ui = app.main_window().ok_or("no main window")?;
     let d = ui.global::<DemoDialog>();

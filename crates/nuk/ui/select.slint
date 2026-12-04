@@ -1,5 +1,8 @@
-// Select: a dropdown in the kit's own style (phase-3-widgets.md section 5.6). The trigger is a field-looking button;
-// the list is a Popover (a Slint PopupWindow drawn inside the window: regular glass, elevated).
+// Select: a dropdown in the kit's own style (phase-3-widgets.md section 5.6; HIG redesign v2: a pop-up button, phase-hig-redesign.md
+// 7.1). The trigger is the look of a standard Button (lite glass, the sizes and shape of `ButtonSize`) with the current label and a
+// `chevrons-up-down` at its trailing edge; the list is a Popover (a Slint PopupWindow drawn inside the window: regular glass,
+// elevated) in the look of a Menu: rows 24 high with the concentric radius 8, a check mark column, the active row the accent
+// highlight of a macOS menu.
 //
 // The active option takes the REAL focus (each row is a Focusable), so a screen reader reads it: Slint has no
 // `aria-activedescendant` (gap A4). Slint has no loops, so "the next enabled option" is found by the options
@@ -14,9 +17,11 @@
 // `value` is in-out: a pick writes it, which ends a one-way binding the app put on it. Bind it two-way
 // (`value <=> state`) or handle `selected` and set it yourself.
 import { Theme } from "tokens.slint";
+import { GlassSurface, GlassTone, Material } from "glass.slint";
 import { FocusRing, Focusable } from "focus.slint";
 import { Icon, Icons } from "icon.slint";
 import { Popover, PopoverAlign } from "popup.slint";
+import { ButtonMetrics, ButtonSize } from "button.slint";
 import { TooltipBubble, TooltipMath } from "tooltip.slint";
 
 export struct SelectOption { value: string, label: string, disabled: bool, reason: string }
@@ -24,67 +29,73 @@ export struct SelectOption { value: string, label: string, disabled: bool, reaso
 // The trigger drawn from plain flags, so the gallery can show every state without a pointer.
 export component SelectSkin inherits Rectangle {
     in property <string> text;
-    // `text` is the placeholder: drawn in `faint`.
+    // `text` is the placeholder: drawn in `label-tertiary`.
     in property <bool> placeholder;
+    in property <ButtonSize> size: ButtonSize.normal;
     in property <bool> open;
     in property <bool> hovered;
     in property <bool> focus-visible;
     in property <bool> enabled: true;
 
-    height: Theme.t.size.control;
+    // The corner: the shape of the height, as a Button of that size.
+    out property <length> radius: root.r;
+
+    private property <length> r: Theme.radius-for(ButtonMetrics.height(root.size));
+
+    height: ButtonMetrics.height(root.size);
     min-width: 96px;
     preferred-width: 200px;
     opacity: root.enabled ? 1 : 0.45;
 
-    // `field` fill, 1 px line, radius.control; open: the border takes the accent.
+    // The body of a standard button: lite glass, lit under the pointer, with the focus and while the list is open.
+    GlassSurface {
+        material: Material.lite;
+        radius: root.r;
+        elevated: false;
+        tone: GlassTone.neutral;
+        lit: root.hovered || root.focus-visible || root.open;
+    }
+    // Open: a soft accent fill (the state, not colour alone: the chevron and the list say it too); hover: the fill.
     Rectangle {
-        border-radius: Theme.t.radius.control;
-        background: Theme.t.text-background;
-        border-width: 1px;
-        border-color: root.open ? Theme.t.accent : Theme.t.border;
-        animate border-color { duration: Theme.t.motion.fast; }
+        border-radius: root.r;
+        background: root.open ? Theme.t.accent-soft : transparent;
     }
     Rectangle {
-        border-radius: Theme.t.radius.control;
+        border-radius: root.r;
         background: root.hovered && !root.open ? Theme.t.fill-hover : transparent;
         animate background { duration: Theme.t.motion.fast; }
     }
     HorizontalLayout {
-        padding-left: Theme.t.space.m;
-        padding-right: Theme.t.space.s + Theme.t.space.xxs;
+        padding-left: ButtonMetrics.padding(root.size);
+        padding-right: ButtonMetrics.padding(root.size) - Theme.t.space.xs;
         spacing: Theme.t.space.s;
         Text {
             text: root.text;
             color: root.placeholder ? Theme.t.label-tertiary : Theme.t.label;
-            font-size: Theme.t.font.body;
+            font-size: ButtonMetrics.font-size(root.size);
             vertical-alignment: center;
             overflow: elide;
             horizontal-stretch: 1;
             accessible-role: none;
         }
         Rectangle {
-            width: Theme.t.size.icon;
-            // The chevron turns 180 degrees while the list is open. (An Image: Icon is a Rectangle, which cannot
-            // rotate.)
-            Image {
-                source: Icons.chevron;
-                width: Theme.t.size.icon;
-                height: Theme.t.size.icon;
+            width: ButtonMetrics.icon-size(root.size);
+            Icon {
+                source: Icons.chevrons-up-down;
+                size: ButtonMetrics.icon-size(root.size);
+                tint: Theme.t.label-secondary;
                 y: (parent.height - self.height) / 2;
-                colorize: Theme.t.label-secondary;
-                image-rendering: smooth;
-                transform-rotation: root.open ? 180deg : 0deg;
-                animate transform-rotation { duration: Theme.t.motion.fast; }
             }
         }
     }
     FocusRing {
         show: root.focus-visible && root.enabled;
-        shape-radius: Theme.t.radius.control;
+        shape-radius: root.r;
     }
 }
 
-// One row of the list. Fills only (the glass is the Popover's); the ring is inset so the popup's clip cannot cut it.
+// One row of the list, in the look of a menu row. Fills only (the glass is the Popover's); the highlight is the focus
+// indicator, with an inner ring in the on-accent colour for the keyboard.
 component OptionRow inherits Rectangle {
     in property <SelectOption> option;
     in property <int> index;
@@ -105,13 +116,15 @@ component OptionRow inherits Rectangle {
 
     private property <int> t: root.tick;
     private property <bool> focused: fs.has-focus;
+    private property <bool> lit: root.active && !root.option.disabled;
+    private property <length> row-radius: max(Theme.t.radius.surface - Theme.t.space.xs, Theme.t.radius.inner);
 
     changed focused => {
         root.focus-changed(root.focused);
     }
 
-    height: Theme.t.size.row;
-    opacity: root.option.disabled ? 0.4 : 1;
+    height: Theme.t.size.control-small;
+    opacity: root.option.disabled ? 0.45 : 1;
 
     changed active => {
         if (root.active && !root.option.disabled) {
@@ -128,32 +141,38 @@ component OptionRow inherits Rectangle {
 
     body := Rectangle {
         Rectangle {
-            border-radius: Theme.t.radius.inner;
-            background: root.active && !root.option.disabled ? Theme.t.fill-hover : transparent;
+            border-radius: root.row-radius;
+            background: root.lit ? Theme.t.accent : transparent;
         }
         HorizontalLayout {
             padding-left: Theme.t.space.s + Theme.t.space.xxs;
             padding-right: Theme.t.space.s + Theme.t.space.xxs;
             spacing: Theme.t.space.s;
+            // The check mark column: the selected option, as a menu shows its current choice.
             Rectangle {
-                width: 14px;
+                width: Theme.t.size.icon-small + Theme.t.space.xxs;
                 if root.selected: Icon {
                     source: Icons.check;
-                    size: 14px;
-                    tint: Theme.t.accent;
+                    size: Theme.t.size.icon-small + Theme.t.space.xxs;
+                    tint: root.lit ? Theme.t.on-accent : Theme.t.accent;
                     y: (parent.height - self.height) / 2;
                 }
             }
             Text {
                 text: root.option.label;
-                color: Theme.t.label-on-glass;
+                color: root.lit ? Theme.t.on-accent : Theme.t.label-on-glass;
                 font-size: Theme.t.font.body;
-                font-weight: root.selected ? Theme.t.font.weight-semibold : Theme.t.font.weight-regular;
                 vertical-alignment: center;
                 overflow: elide;
                 horizontal-stretch: 1;
                 accessible-role: none;
             }
+        }
+        Rectangle {
+            visible: fs.focus-visible && root.keyboard && root.lit;
+            border-radius: root.row-radius;
+            border-width: 1.5px;
+            border-color: Theme.t.on-accent.with-alpha(0.7);
         }
     }
 
@@ -195,12 +214,6 @@ component OptionRow inherits Rectangle {
         changed has-hover => {
             root.reason-hover(self.has-hover);
         }
-    }
-
-    FocusRing {
-        inset: true;
-        show: fs.focus-visible && root.keyboard && !root.option.disabled;
-        shape-radius: Theme.t.radius.inner;
     }
 }
 
@@ -307,7 +320,7 @@ component SelectList inherits Focusable {
             text: @tr("Nothing to choose from.");
             color: Theme.t.label-secondary-on-glass;
             font-size: Theme.t.font.body;
-            height: Theme.t.size.row;
+            height: Theme.t.size.control-small;
             vertical-alignment: center;
             horizontal-alignment: center;
             accessible-role: text;
@@ -320,7 +333,7 @@ component SelectList inherits Focusable {
         text: root.tip-text;
         max-bubble-width: max(root.width - 2 * TooltipMath.margin(), 120px);
         x: TooltipMath.place-x(0px, root.width, self.width, root.width);
-        y: TooltipMath.place-y(root.tip-row * Theme.t.size.row, Theme.t.size.row, self.height, root.height);
+        y: TooltipMath.place-y(root.tip-row * Theme.t.size.control-small, Theme.t.size.control-small, self.height, root.height);
     }
     // After the tooltip delay the reason shows; moving to another row or leaving, or a press, takes it down.
     Timer {
@@ -354,6 +367,8 @@ export component Select inherits Rectangle {
     // The accessible name of the trigger and of the list (the visible label is the app's).
     in property <string> label;
     in property <bool> enabled: true;
+    // The trigger's size: `normal` is the regular 28, `small` 24 (the Button sizes).
+    in property <ButtonSize> size: ButtonSize.normal;
     in property <string> focus-id;
     out property <bool> open: pop.open;
     out property <bool> has-focus: fs.has-focus;
@@ -507,6 +522,7 @@ export component Select inherits Rectangle {
     skin := SelectSkin {
         text: root.cur-label != "" ? root.cur-label : root.placeholder;
         placeholder: root.cur-label == "";
+        size: root.size;
         open: root.open;
         hovered: touch.has-hover && root.enabled;
         focus-visible: fs.focus-visible;

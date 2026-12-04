@@ -16,13 +16,129 @@
 // The message is a text node and a polite live region (the references' `role=status`), so a screen reader says it
 // without the focus moving. Whether Narrator speaks it is an owner check (notes WP4).
 //
-// The Undo button is a ghost Button with `checked: true`: that is how `ButtonSkin` draws accent text on a ghost
-// button (Button has no accent kind); it is not a toggle (`accessible-checkable` stays false).
+// HIG redesign (WP3): a regular-glass capsule, 36 px high (radius = half the height), a leading info icon, the message in Body,
+// Undo as a borderless link in the accent colour (the one accent text the kit keeps, as a link: HIG Color, Q6) and a ghost
+// Dismiss. It comes in with a spring rise of 8 px and a fade; it leaves instantly: a fade-out would keep the Undo link in the
+// accessibility tree after the toast has closed (check TO6) and the timer (4000 + 40 ms per character, `nuk::toast`) is Rust's.
 import { Theme } from "tokens.slint";
 import { GlassSurface, Material } from "glass.slint";
 import { Button, ButtonKind } from "button.slint";
-import { Icons } from "icon.slint";
+import { FocusRing, Focusable } from "focus.slint";
+import { Icon, Icons } from "icon.slint";
+import { TooltipSource } from "tooltip.slint";
 import { KitToast, KitWindow } from "root.slint";
+import { Motion } from "motion.slint";
+
+// The Undo link: no body, an accent label (HIG: the accent marks a link), a soft fill under the pointer, the focus ring. Not a
+// toggle. A button for a screen reader: `accessible-description` is the tooltip text (the shortcut).
+component ToastLink inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <string> tooltip;
+    in property <bool> enabled: true;
+    out property <bool> has-focus: fs.has-focus;
+    callback clicked();
+
+    private property <bool> space-down;
+    private property <length> r: Theme.radius-for(root.height);
+
+    forward-focus: fs;
+    height: Theme.t.size.control;
+    preferred-width: row.preferred-width;
+    opacity: root.enabled ? 1 : 0.45;
+
+    Rectangle {
+        border-radius: root.r;
+        background: (touch.pressed || root.space-down) && root.enabled ? Theme.t.fill-pressed : touch.has-hover && root.enabled ? Theme.t.fill-hover : transparent;
+        animate background { duration: Theme.t.motion.fast; }
+    }
+    row := HorizontalLayout {
+        alignment: center;
+        spacing: Theme.t.space.xs + Theme.t.space.xxs;
+        padding-left: Theme.t.space.s;
+        padding-right: Theme.t.space.s;
+        if root.icon.width > 0: Rectangle {
+            width: Theme.t.size.icon;
+            Icon {
+                source: root.icon;
+                tint: Theme.t.accent;
+                y: (parent.height - self.height) / 2;
+            }
+        }
+        Text {
+            text: root.text;
+            color: Theme.t.accent;
+            font-size: Theme.t.font.body;
+            vertical-alignment: center;
+            overflow: elide;
+            accessible-role: none;
+        }
+    }
+    FocusRing {
+        show: fs.focus-visible && root.enabled;
+        shape-radius: root.r;
+    }
+
+    tip := TooltipSource {
+        text: root.tooltip;
+        hovered: touch.has-hover && root.enabled;
+        focus-visible: fs.focus-visible;
+        pressed: touch.pressed;
+        enabled: root.enabled;
+    }
+
+    // Under the TouchArea: a pointer press reaches the TouchArea first, which hands the focus over.
+    fs := Focusable {
+        enabled: root.enabled;
+        accessible-role: button;
+        accessible-label: root.text;
+        accessible-description: root.tooltip;
+        accessible-enabled: root.enabled;
+        accessible-action-default => {
+            root.clicked();
+        }
+        // Enter clicks on press (not on auto-repeat); Space looks pressed on press and clicks on release, as Button does.
+        key-pressed(event) => {
+            if (event.text == Key.Return) {
+                if (!event.repeat) {
+                    root.clicked();
+                }
+                return accept;
+            }
+            if (event.text == " ") {
+                root.space-down = true;
+                return accept;
+            }
+            reject
+        }
+        key-released(event) => {
+            if (event.text == " " && root.space-down) {
+                root.space-down = false;
+                root.clicked();
+                return accept;
+            }
+            reject
+        }
+    }
+    private property <bool> focused: fs.has-focus;
+    changed focused => {
+        if (!root.focused) {
+            root.space-down = false;
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        pointer-event(event) => {
+            if (event.button == PointerEventButton.left && event.kind == PointerEventKind.down) {
+                fs.focus-by-pointer();
+            }
+        }
+        clicked => {
+            root.clicked();
+        }
+    }
+}
 
 export component Toast inherits Rectangle {
     // The pointer is over the toast, or the focus is on one of its buttons.
@@ -85,35 +201,47 @@ export component Toast inherits Rectangle {
     }
 
     // The animation is on this wrapper, not on the root: the app places the root (x, y), and a Toast out of the
-    // app's hands must not fight the placement. In: opacity 0 to 1 and 8 px up over `motion.normal`; out: instant.
+    // app's hands must not fight the placement. In: opacity 0 to 1 over `motion.normal` and a spring rise of 8 px;
+    // out: instant.
     Rectangle {
         y: root.shown ? 0px : 8px;
         opacity: root.shown ? 1 : 0;
         animate y {
             duration: root.shown ? Theme.t.motion.normal : 0ms;
-            easing: ease-out;
+            easing: Motion.spatial;
         }
         animate opacity {
             duration: root.shown ? Theme.t.motion.normal : 0ms;
-            easing: ease-out;
+            easing: Motion.standard;
         }
 
+        // The capsule: radius = half the height (one line is 36 px; a toast of three lines is as high as its text, and its
+        // radius stops at the 36 px capsule's).
         GlassSurface {
             material: Material.regular;
             elevated: true;
-            radius: Theme.t.radius.surface;
+            radius: min(root.height / 2, Theme.t.size.control + Theme.t.space.s);
         }
 
         // Around the content, so the hover covers the buttons too (a TouchArea only tracks the hover of what is
         // under it or inside it).
         touch := TouchArea {
             row := HorizontalLayout {
-                padding: Theme.t.space.s;
-                padding-left: Theme.t.space.l;
+                padding: Theme.t.space.xs;
+                padding-left: Theme.t.space.m + Theme.t.space.xxs;
                 // No `spacing`: a hidden Undo (no undo offered) would still leave a gap in the layout. The gap before each
                 // button is in its slot instead.
                 spacing: 0px;
 
+                // The tone icon (HIG: status is not colour alone): informational.
+                Rectangle {
+                    width: Theme.t.size.icon + Theme.t.space.s + Theme.t.space.xxs;
+                    Icon {
+                        source: Icons.info;
+                        tint: Theme.t.label-secondary-on-glass;
+                        y: (parent.height - self.height) / 2;
+                    }
+                }
                 Text {
                     horizontal-stretch: 1;
                     text: KitToast.text;
@@ -127,19 +255,17 @@ export component Toast inherits Rectangle {
                     accessible-label: KitToast.text;
                     accessible-live-region: AccessibleLiveness.polite;
                 }
-                // Hidden, not removed: a Button destroyed while it has the focus never reports the loss, and `undo-focus`
+                // Hidden, not removed: a control destroyed while it has the focus never reports the loss, and `undo-focus`
                 // would hold every later toast. Hidden and disabled it is out of the Tab order and the accessibility tree.
                 Rectangle {
                     visible: KitToast.can-undo;
-                    width: KitToast.can-undo ? Theme.t.space.m + undo.preferred-width : 0px;
-                    undo := Button {
-                        x: Theme.t.space.m;
+                    width: KitToast.can-undo ? Theme.t.space.s + undo.preferred-width : 0px;
+                    undo := ToastLink {
+                        x: Theme.t.space.s;
                         y: (parent.height - self.height) / 2;
                         enabled: KitToast.can-undo;
                         text: @tr("Undo");
                         icon: Icons.undo;
-                        kind: ButtonKind.ghost;
-                        checked: true;
                         tooltip: @tr("Undo (Ctrl+Z)");
                         clicked => {
                             KitToast.undo();
@@ -150,9 +276,11 @@ export component Toast inherits Rectangle {
                     }
                 }
                 Rectangle {
-                    width: Theme.t.space.m + dismiss.preferred-width;
+                    width: Theme.t.space.xs + dismiss.preferred-width;
+                    // The toast is as high as this slot: the Dismiss button plus the row's padding (36).
+                    preferred-height: Theme.t.size.control;
                     dismiss := Button {
-                        x: Theme.t.space.m;
+                        x: Theme.t.space.xs;
                         y: (parent.height - self.height) / 2;
                         icon: Icons.close;
                         label: @tr("Dismiss");

@@ -2,7 +2,7 @@
 
 use super::{Check, Entry, advance, click_at, ensure, find, find_role, key, settle, type_text};
 use i_slint_backend_testing::AccessibleRole;
-use nuk_tests::ui::SelectProbe;
+use nuk_tests::ui::{SelectProbe, Theme};
 use slint::platform::Key;
 use slint::{ComponentHandle, LogicalPosition, SharedString};
 
@@ -18,7 +18,33 @@ pub fn checks() -> Vec<Entry> {
         ("SE8", "an empty list says so, and Escape and Tab still work", se8_empty),
         ("SE9", "an auto-repeated Enter or Space does not pick in a list opened by the keyboard", se9_repeat),
         ("SE10", "a disabled Select takes neither choose() nor a pick", se10_disabled),
+        ("SE11", "pop-up button: the trigger is 28 (small 24) high and a Button's shape; the list rows are 24 high; the current option is a selected item", se11_look),
     ]
+}
+
+/// SE11: the trigger has the Button sizes (regular 28, small 24); the list is in the look of a menu, rows 24 high with the
+/// concentric radius; the current option is the one `item-selected` says (the check mark column).
+fn se11_look() -> Check {
+    let ui = probe()?;
+    let t = ui.global::<Theme>().get_t();
+    let trigger = find(&ui, "Noise model").ok_or("no trigger")?;
+    ensure((trigger.size().height - t.size.control).abs() < 0.01, || format!("regular trigger is {} high, expected {}", trigger.size().height, t.size.control))?;
+    let small = find(&ui, "Small").ok_or("no small trigger")?;
+    ensure((small.size().height - t.size.control_small).abs() < 0.01, || format!("small trigger is {} high, expected {}", small.size().height, t.size.control_small))?;
+    ui.set_value("c".into());
+    settle();
+    ui.invoke_show_list();
+    settle();
+    advance(50);
+    ensure(ui.get_open(), || "show() did not open it".into())?;
+    for label in ["Alpha", "Charlie", "Echo"] {
+        let row = find(&ui, label).ok_or_else(|| format!("no row {label}"))?;
+        ensure((row.size().height - t.size.control_small).abs() < 0.01, || format!("row {label} is {} high, expected {}", row.size().height, t.size.control_small))?;
+    }
+    let current = find(&ui, "Charlie").ok_or("no Charlie")?;
+    ensure(current.accessible_item_selected() == Some(true), || "the current option is not the selected item".into())?;
+    let other = find(&ui, "Alpha").ok_or("no Alpha")?;
+    ensure(other.accessible_item_selected() == Some(false), || "another option says it is selected".into())
 }
 
 fn repeat(ui: &SelectProbe, k: Key) {

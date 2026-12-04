@@ -4,6 +4,7 @@
 // `demo-cmd select pick <std|long> <value>` picks an option of a live select; events: selected, opened, closed.
 import { Theme } from "@nuk/tokens.slint";
 import { Select, SelectSkin, SelectOption } from "@nuk/select.slint";
+import { ButtonSize } from "@nuk/button.slint";
 import { PageHeader } from "../parts/page-header.slint";
 import { Gallery } from "../state.slint";
 
@@ -26,6 +27,7 @@ component Cell inherits Rectangle {
     in property <bool> hovered;
     in property <bool> focus-visible;
     in property <bool> enabled: true;
+    in property <ButtonSize> size: ButtonSize.normal;
 
     width: 104px;
     height: 56px;
@@ -33,6 +35,7 @@ component Cell inherits Rectangle {
     SelectSkin {
         y: 0px;
         width: parent.width;
+        size: root.size;
         text: root.text;
         placeholder: root.placeholder;
         open: root.open;
@@ -113,7 +116,7 @@ export component SelectPage inherits Rectangle {
         spacing: Theme.t.space.m;
         PageHeader {
             title: "Select";
-            subtitle: "A field-looking trigger and a glass list under it, as wide as the trigger (at least 280 px). The active option takes the real focus: Down/Up skip disabled options, Home/End jump, Enter or Space pick, Escape closes; Tab closes and keeps the focus on the trigger.";
+            subtitle: "A pop-up button and a glass list in the look of a menu under it, as wide as the trigger; the current option has a check mark. Down/Up skip disabled options, Enter or Space pick, Escape closes; Tab closes and keeps the focus.";
         }
     }
 
@@ -139,23 +142,38 @@ export component SelectPage inherits Rectangle {
         Cell { name: "disabled"; enabled: false; }
     }
 
+    // The sizes (the Button sizes: a rounded rectangle up to the regular one, a capsule from 34 px).
+    HorizontalLayout {
+        x: Theme.t.space.xl;
+        y: 212px;
+        width: parent.width - 2 * Theme.t.space.xl;
+        height: 60px;
+        spacing: Theme.t.space.s;
+        alignment: start;
+        Cell { name: "mini"; size: ButtonSize.mini; }
+        Cell { name: "small"; size: ButtonSize.small; }
+        Cell { name: "regular"; }
+        Cell { name: "large"; size: ButtonSize.large; }
+        Cell { name: "small open"; size: ButtonSize.small; open: true; }
+    }
+
     Text {
         x: Theme.t.space.xl;
-        y: 250px;
+        y: 306px;
         text: "Live";
         color: Theme.t.label-secondary;
         font-size: Theme.t.font.subheadline;
     }
     Text {
         x: Theme.t.space.xl;
-        y: 272px;
+        y: 328px;
         text: "Noise model";
         color: Theme.t.label-secondary;
         font-size: Theme.t.font.subheadline;
     }
     std := Select {
         x: Theme.t.space.xl;
-        y: 292px;
+        y: 348px;
         width: 220px;
         label: "Noise model";
         options: root.std-options;
@@ -167,14 +185,14 @@ export component SelectPage inherits Rectangle {
     }
     Text {
         x: 260px;
-        y: 272px;
+        y: 328px;
         text: "Long list (40)";
         color: Theme.t.label-secondary;
         font-size: Theme.t.font.subheadline;
     }
     long := Select {
         x: 260px;
-        y: 292px;
+        y: 348px;
         width: 200px;
         label: "Long list";
         options: DemoSelect.long-options;
@@ -185,14 +203,14 @@ export component SelectPage inherits Rectangle {
     }
     Text {
         x: 500px;
-        y: 272px;
+        y: 328px;
         text: "Empty";
         color: Theme.t.label-secondary;
         font-size: Theme.t.font.subheadline;
     }
     empty := Select {
         x: 500px;
-        y: 292px;
+        y: 348px;
         width: 180px;
         label: "Empty list";
         options: root.no-options;

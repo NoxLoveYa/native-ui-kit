@@ -2,7 +2,7 @@
 // zone without peaks, determinate bars), peaks (a peak marker in each zone), progress (adds the indeterminate bar,
 // the only thing in the kit that animates on its own). `demo-cmd meter level <0..1>` moves the live In meter.
 import { Theme } from "@nuk/tokens.slint";
-import { Meter, MeterScale, MeterTick, ProgressBar } from "@nuk/meter.slint";
+import { Meter, MeterScale, MeterTick, ProgressBar, Spinner } from "@nuk/meter.slint";
 import { PageHeader } from "../parts/page-header.slint";
 import { Gallery } from "../state.slint";
 
@@ -29,7 +29,7 @@ export component MeterPage inherits Rectangle {
 
             PageHeader {
                 title: "Meter";
-                subtitle: "The level meter of Better-Mic: a label, a 6 px track lit up to the value, a 3 px peak marker, the value text. The zones start at -20 and -9 dB. Progress bars are 4 px, or 8 px, or indeterminate.";
+                subtitle: "The level meter of Better-Mic: a label, a 6 px track lit up to the value, a 2 px peak marker, the value text, in Footnote. The zones start at -20 and -9 dB. Progress bars are 6 px, or 8 px, or indeterminate; a spinner is for work of unknown length (it turns only in the progress state).";
             }
 
             SectionLabel { text: "Levels (-60 to 0 dB)"; }
@@ -118,6 +118,18 @@ export component MeterPage inherits Rectangle {
                     if Gallery.demo == "progress": ProgressBar { label: "Working"; indeterminate: true; }
                     if Gallery.demo == "progress": ProgressBar { label: "Working, big"; indeterminate: true; bar-height: 8px; }
                 }
+            }
+
+            // Still frames unless the progress state runs them: a static screen holds no animation.
+            SectionLabel { text: "Spinner"; }
+            HorizontalLayout {
+                alignment: start;
+                spacing: Theme.t.space.l;
+                Spinner { label: "Loading"; size: 12px; running: Gallery.demo == "progress"; }
+                Spinner { label: "Loading"; running: Gallery.demo == "progress"; }
+                Spinner { label: "Loading"; size: 24px; running: Gallery.demo == "progress"; }
+                Spinner { label: "Loading"; size: 32px; running: Gallery.demo == "progress"; }
+                Spinner { label: "Loading"; size: 32px; running: Gallery.demo == "progress"; tint: Theme.t.accent; }
             }
         }
     }

@@ -2,6 +2,8 @@
 // group is disabled). `demo-cmd segmented select <auto|low|high>` chooses a segment of the live group.
 import { Theme } from "@nuk/tokens.slint";
 import { Segmented, SegmentedSkin, SegmentItem } from "@nuk/segmented.slint";
+import { ButtonSize } from "@nuk/button.slint";
+import { Icons } from "@nuk/icon.slint";
 import { PageHeader } from "../parts/page-header.slint";
 import { RectReporter } from "../parts/reporter.slint";
 import { Gallery } from "../state.slint";
@@ -49,7 +51,7 @@ export component SegmentedPage inherits Rectangle {
 
             PageHeader {
                 title: "Segmented";
-                subtitle: "A lite capsule with a raised thumb under the chosen segment; the thumb slides. Arrows move the choice and wrap, Tab goes in at the chosen segment and out of the group. A state-only segment shows a state but cannot be chosen.";
+                subtitle: "A glass track with a raised thumb under the chosen segment; the thumb springs to it. Segments are as wide as the widest label, and the chosen label is semibold. Arrows move the choice and wrap, Tab goes in at the chosen segment and out of the group. A state-only segment shows a state but cannot be chosen; an icon-only segment is named by its tooltip.";
             }
 
             MatrixRow {
@@ -93,6 +95,38 @@ export component SegmentedPage inherits Rectangle {
                         { value: "e", label: "16x", tooltip: "", state-only: false },
                     ];
                     value: "c";
+                }
+            }
+            MatrixRow {
+                name: "fit";
+                SegmentedSkin { items: root.modes; value: "low"; equal-width: false; }
+            }
+            MatrixRow {
+                name: "small";
+                SegmentedSkin { items: root.modes; value: "low"; size: ButtonSize.small; }
+            }
+            MatrixRow {
+                name: "large";
+                SegmentedSkin { items: root.modes; value: "low"; size: ButtonSize.large; }
+            }
+            MatrixRow {
+                name: "toolbar";
+                SegmentedSkin {
+                    items: [{ value: "a", label: "General" }, { value: "b", label: "Appearance" }, { value: "c", label: "About" }];
+                    value: "b";
+                    toolbar: true;
+                    size: ButtonSize.small;
+                }
+            }
+            MatrixRow {
+                name: "icons";
+                SegmentedSkin {
+                    items: [
+                        { value: "list", label: "", tooltip: "List", icon: Icons.sliders },
+                        { value: "grid", label: "", tooltip: "Grid", icon: Icons.monitor },
+                        { value: "more", label: "", tooltip: "More", icon: Icons.more },
+                    ];
+                    value: "grid";
                 }
             }
 

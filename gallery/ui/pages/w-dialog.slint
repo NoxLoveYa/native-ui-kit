@@ -1,8 +1,8 @@
-// Dialog: three dialogs behind three buttons (a pair prompt, a danger confirm, a busy install with a progress line in
-// the extra body). The dialog covers the page; everything outside it is inert while it is open. Demo states: default,
-// open, open-busy. `demo-cmd dialog open <pair|danger|busy>`, `demo-cmd dialog close|accept|cancel`; events: opened,
-// closed, accepted, cancelled. Cancel, Escape and the scrim close the dialog by themselves; accept does not: the page
-// closes it in its `accepted` handler.
+// Dialog: four alerts behind four buttons (a pair prompt, a destructive confirm, a busy install with a progress line in the extra body,
+// and one with three buttons, which stack). The dialog covers the page; everything outside it is inert while it is open. Demo
+// states: default, open, open-danger, open-busy, open-three. `demo-cmd dialog open <pair|danger|busy|three>`,
+// `demo-cmd dialog close|accept|cancel`; events: opened, closed, accepted, cancelled. Cancel, Escape and the scrim close the
+// dialog by themselves; accept does not: the page closes it in its `accepted` handler.
 import { Theme } from "@nuk/tokens.slint";
 import { Button, ButtonKind } from "@nuk/button.slint";
 import { Dialog } from "@nuk/dialog.slint";
@@ -19,9 +19,11 @@ export component DialogPage inherits Rectangle {
     private property <string> want: Gallery.demo;
     private property <string> applied;
     private property <int> seq: DemoDialog.seq;
-    // pair, danger or busy: what the dialog says
+    // pair, danger, busy or three: what the dialog says
     private property <string> kind: "pair";
     private property <bool> dlg-open: dlg.open;
+    // No picture: the default value of an image.
+    private property <image> no-icon;
 
     function open-kind(k: string) {
         root.kind = k;
@@ -31,8 +33,12 @@ export component DialogPage inherits Rectangle {
         dlg.close();
         if (root.want == "open") {
             root.open-kind("pair");
+        } else if (root.want == "open-danger") {
+            root.open-kind("danger");
         } else if (root.want == "open-busy") {
             root.open-kind("busy");
+        } else if (root.want == "open-three") {
+            root.open-kind("three");
         }
         root.applied = root.want;
     }
@@ -76,29 +82,35 @@ export component DialogPage inherits Rectangle {
         spacing: Theme.t.space.m;
         PageHeader {
             title: "Dialog";
-            subtitle: "A modal on thick glass over a dimmed page. Cancel has the focus when it opens; Tab and Shift+Tab stay inside; Escape, Cancel or a click on the dimmed area closes it (not while busy); the primary button leaves it open until the app closes it; the focus goes back to the button that opened it.";
+            subtitle: "An alert on thick glass over a dimmed page: an optional picture, a title, a line of text and up to three buttons (stacked at three, or when a label is long). Return is the primary button unless it is destructive (then Cancel has the focus); Tab and Shift+Tab stay inside; Escape, Cancel or a click on the dimmed area closes it (not while busy); the primary button leaves it open until the app closes it.";
         }
         HorizontalLayout {
             alignment: start;
             spacing: Theme.t.space.s;
             Button {
-                text: "Pair a new Switch…";
+                text: "Pair a New Switch…";
                 focus-id: "demo-dialog";
                 clicked => {
                     root.open-kind("pair");
                 }
             }
             Button {
-                text: "Remove preset…";
+                text: "Remove Preset…";
                 kind: ButtonKind.danger;
                 clicked => {
                     root.open-kind("danger");
                 }
             }
             Button {
-                text: "Install runtime…";
+                text: "Install Runtime…";
                 clicked => {
                     root.open-kind("busy");
+                }
+            }
+            Button {
+                text: "Close Document…";
+                clicked => {
+                    root.open-kind("three");
                 }
             }
         }
@@ -107,16 +119,23 @@ export component DialogPage inherits Rectangle {
     dlg := Dialog {
         width: parent.width;
         height: parent.height;
-        title: root.kind == "pair" ? "Pair a new Switch?" : root.kind == "danger" ? "Remove this preset?" : "Install the GPU runtime?";
+        icon: root.kind == "pair" || root.kind == "three" ? @image-url("../assets/app.png") : root.no-icon;
+        title: root.kind == "pair" ? "Pair a New Switch?" : root.kind == "danger" ? "Remove “Podcast Voice”?" : root.kind == "three" ? "Save Changes Before Closing?" : "Install the GPU Runtime?";
         text: root.kind == "pair" ? "It will replace the Switch that is paired now. The old pairing is forgotten." :
-            root.kind == "danger" ? "The preset “Podcast voice” and its filter chain are deleted. This cannot be undone." :
+            root.kind == "danger" ? "Its filter chain is deleted too. You can't undo this." :
+            root.kind == "three" ? "Your changes will be lost if you don't save them." :
             "Better Mic downloads about 380 MB and installs it for this user. Keep the window open.";
-        primary-text: root.kind == "pair" ? "Pair" : root.kind == "danger" ? "Remove" : "Install";
+        primary-text: root.kind == "pair" ? "Pair" : root.kind == "danger" ? "Remove" : root.kind == "three" ? "Save" : "Install";
+        alternate-text: root.kind == "three" ? "Don't Save" : "";
         primary-danger: root.kind == "danger";
         busy: root.kind == "busy";
         // Accept does not close: the page does (an app would validate or run its action first).
         accepted => {
             Gallery.demo-event("dialog", "accepted", root.kind);
+            dlg.close();
+        }
+        alternated => {
+            Gallery.demo-event("dialog", "alternated", root.kind);
             dlg.close();
         }
         // Cancel, Escape and the scrim have closed the dialog already.
@@ -127,6 +146,7 @@ export component DialogPage inherits Rectangle {
             text: "Downloading… 42 %";
             color: Theme.t.label-secondary-on-glass;
             font-size: Theme.t.font.subheadline;
+            horizontal-alignment: center;
         }
     }
 }

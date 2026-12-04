@@ -3,7 +3,7 @@
 use super::{Check, Entry, advance, chord, ensure, find, key, settle};
 use i_slint_backend_testing as testing;
 use nuk::toast::{ToastQueue, ToastView};
-use nuk_tests::ui::{KitFocus, KitToast, ToastBareProbe, ToastProbe};
+use nuk_tests::ui::{KitFocus, KitToast, Theme, ToastBareProbe, ToastProbe};
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition};
 use std::cell::Cell;
@@ -21,7 +21,60 @@ pub fn checks() -> Vec<Entry> {
         ("TO8", "Dismiss by a click hides it, and the next toast still times out", to8_dismiss),
         ("TO9", "a bare `Toast { }` compiles and sits at the bottom centre of the window", to9_bare),
         ("TO10", "an Undo that goes away with the focus does not hold later toasts", to10_undo_focus_gone),
+        ("TO11", "a one-line toast is a 36 px capsule (two 4 px paddings round the 28 px Dismiss button)", to11_capsule),
+        ("TO12", "the Undo link is a Tab stop and runs the undo once by Enter and by Space, never twice on a held Enter", to12_link_keys),
     ]
+}
+
+/// TO11: one line of text: the toast is 36 high (`size.control` + 2 x `space.xs`), so its radius, half of that, is a capsule; it
+/// is as wide as its content (icon, text, Dismiss) and no wider than `limit-width`.
+fn to11_capsule() -> Check {
+    let (ui, q) = probe()?;
+    q.show("Saved");
+    settle();
+    advance(300);
+    let t = ui.global::<Theme>().get_t();
+    let want = t.size.control + 2.0 * t.space.xs;
+    ensure((ui.get_toast_height() - want).abs() < 0.01, || format!("height {}, expected {want}", ui.get_toast_height()))?;
+    ensure(want == 36.0, || format!("the spec's toast is 36 high, the tokens give {want}"))?;
+    ensure(ui.get_toast_width() > 100.0 && ui.get_toast_width() <= 400.0, || format!("width {}", ui.get_toast_width()))?;
+    // the Undo link adds its width, not its height
+    q.show_with_undo("Saved", || {});
+    settle();
+    advance(300);
+    ensure((ui.get_toast_height() - want).abs() < 0.01, || format!("height with Undo {}, expected {want}", ui.get_toast_height()))
+}
+
+/// TO12: Tab, Tab puts the focus on the Undo link (Anchor, Other, Undo); Enter runs the undo once and hides the toast; a held
+/// Enter (auto-repeat) runs nothing; Space runs it on release.
+fn to12_link_keys() -> Check {
+    let (ui, q) = probe()?;
+    let (ran, undo) = counter();
+    q.show_with_undo("Removed Denoise", undo);
+    settle();
+    key(&ui, Key::Tab);
+    key(&ui, Key::Tab);
+    settle();
+    ensure(ui.get_held(), || "the Undo link did not take the focus on the second Tab".into())?;
+    ui.window().dispatch_event(WindowEvent::KeyPressRepeated { text: Key::Return.into() });
+    settle();
+    ensure(ran.get() == 0, || "a held Enter ran the undo".into())?;
+    key(&ui, Key::Return);
+    settle();
+    ensure(ran.get() == 1 && !ui.get_open(), || format!("Enter: ran {} times, open {}", ran.get(), ui.get_open()))?;
+
+    let (ran, undo) = counter();
+    q.show_with_undo("Removed Denoise", undo);
+    settle();
+    ui.invoke_focus_anchor();
+    settle();
+    key(&ui, Key::Tab);
+    key(&ui, Key::Tab);
+    settle();
+    ensure(ui.get_held(), || "setup: the Undo link has no focus".into())?;
+    key(&ui, Key::Space);
+    settle();
+    ensure(ran.get() == 1 && !ui.get_open(), || format!("Space: ran {} times, open {}", ran.get(), ui.get_open()))
 }
 
 /// TO9 (review gap R3): `Toast { }` with no `x`, `y` or width used to fail to compile ("Cannot specify both 'width' and

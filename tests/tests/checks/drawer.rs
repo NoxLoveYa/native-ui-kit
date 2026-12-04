@@ -12,10 +12,25 @@ pub fn checks() -> Vec<Entry> {
         ("DR2", "docked: Escape closes; the opener has the focus", dr2_docked_escape),
         ("DR3", "overlay: a press on the scrim closes it", dr3_scrim),
         ("DR4", "overlay: Tab from Done lands on Close, Shift+Tab from Close on Done (the sentinel hop)", dr4_trap),
-        ("DR5", "reserved-width: 460 docked and open, 0 overlay or closed", dr5_reserved),
+        ("DR5", "reserved-width: 300 docked and open, 0 overlay or closed", dr5_reserved),
         ("DR6", "role, labels and the focus-in target", dr6_roles),
         ("DR7", "a wrong initial-focus-id falls back to the close button, and the overlay trap holds", dr7_wrong_initial),
+        ("DR8", "the inspector: 300 wide at the trailing edge, a 48 px header with the close button centred in it", dr8_inspector),
     ]
+}
+
+/// DR8 (HIG redesign): the docked inspector is 300 px wide against the trailing edge, its header is 48 px high (the height of the bar)
+/// with the close button centred in it at the right, and the footer's Done button ends 16 px from the edge.
+fn dr8_inspector() -> Check {
+    let ui = probe()?;
+    open(&ui)?;
+    ensure(!ui.get_is_overlay(), || "expected docked at 1000 px".into())?;
+    let close = find(&ui, "Close Settings").ok_or("no close button")?;
+    let (cp, cs) = (close.absolute_position(), close.size());
+    ensure((cp.y + cs.height / 2.0 - 24.0).abs() < 0.5, || format!("the close button is centred at y {}, expected 24 (a 48 px header)", cp.y + cs.height / 2.0))?;
+    ensure(cp.x > 700.0 && cp.x + cs.width <= 1000.0, || format!("the close button is at x {}, expected inside the 300 px panel (700 to 1000)", cp.x))?;
+    let done = find(&ui, "Done").ok_or("no Done button")?;
+    ensure((done.absolute_position().x + done.size().width - 984.0).abs() < 1.5, || format!("Done ends at {}, expected 984", done.absolute_position().x + done.size().width))
 }
 
 /// DR7 (audit item 8): `initial-focus-id` names no widget; nobody answers the request, so the focus would stay behind the
@@ -102,7 +117,7 @@ fn dr2_docked_escape() -> Check {
     ensure(ui.get_opener_focus(), || "the opener did not get the focus back (opener-focus-id)".into())
 }
 
-/// DR3: overlay: a press on the scrim (left of the panel, which is 460 px wide at the right edge) closes it; a press on
+/// DR3: overlay: a press on the scrim (left of the panel, which is 300 px wide at the right edge) closes it; a press on
 /// the panel's own space does not; the stage below the scrim is inert (the opener's click does not arrive).
 fn dr3_scrim() -> Check {
     let ui = probe()?;
@@ -179,12 +194,12 @@ fn dr4_trap() -> Check {
     })
 }
 
-/// DR5: `reserved-width` is the panel width while docked and open, 0 for an overlay and while closed.
+/// DR5: `reserved-width` is the panel width (300; 460 in v1) while docked and open, 0 for an overlay and while closed.
 fn dr5_reserved() -> Check {
     let ui = probe()?;
     ensure(ui.get_reserved_width() == 0.0, || format!("closed: {}", ui.get_reserved_width()))?;
     open(&ui)?;
-    ensure(ui.get_reserved_width() == 460.0, || format!("docked and open: {}, expected 460", ui.get_reserved_width()))?;
+    ensure(ui.get_reserved_width() == 300.0, || format!("docked and open: {}, expected 300 (the inspector's width; v1 was 460)", ui.get_reserved_width()))?;
     resize(&ui, 800.0);
     ensure(ui.get_reserved_width() == 0.0, || format!("overlay: {}, expected 0", ui.get_reserved_width()))?;
     resize(&ui, 1000.0);

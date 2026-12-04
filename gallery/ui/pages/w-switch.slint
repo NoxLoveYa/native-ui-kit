@@ -1,8 +1,8 @@
 // Switch: the state matrix (drawn with SwitchSkin, so a quiet window that cannot hover or focus still shows every
-// state) and a live demo. Demo states: default, disabled (the live switches are disabled).
+// state) in both sizes, and a live demo. Demo states: default, disabled (the live switches are disabled).
 // `demo-cmd switch flip <denoise|gate>` flips a live switch.
 import { Theme } from "@nuk/tokens.slint";
-import { Switch, SwitchSkin } from "@nuk/switch.slint";
+import { Switch, SwitchSize, SwitchSkin } from "@nuk/switch.slint";
 import { PageHeader } from "../parts/page-header.slint";
 import { Gallery } from "../state.slint";
 
@@ -12,10 +12,11 @@ export global DemoSwitch {
     in-out property <int> flip-seq;
 }
 
-// One row of the matrix: off or on in every state.
+// One row of the matrix: off or on in every state, in one size.
 component StateRow inherits Rectangle {
     in property <string> name;
     in property <bool> checked;
+    in property <SwitchSize> size: SwitchSize.mini;
 
     height: 40px;
 
@@ -23,7 +24,7 @@ component StateRow inherits Rectangle {
         spacing: Theme.t.space.xs;
         alignment: start;
         Text {
-            width: 72px;
+            width: 96px;
             text: root.name;
             color: Theme.t.label-secondary;
             font-size: Theme.t.font.subheadline;
@@ -35,6 +36,7 @@ component StateRow inherits Rectangle {
                 x: 12px;
                 y: (parent.height - self.height) / 2;
                 checked: root.checked;
+                size: root.size;
                 hovered: i == 1;
                 focus-visible: i == 2;
                 enabled: i != 3;
@@ -47,6 +49,7 @@ component StateRow inherits Rectangle {
 component LiveSwitch inherits Rectangle {
     in property <string> text;
     in property <bool> enabled: true;
+    in property <SwitchSize> size: SwitchSize.mini;
     in-out property <bool> checked;
     in property <string> focus-id;
     callback toggled(bool);
@@ -61,6 +64,7 @@ component LiveSwitch inherits Rectangle {
         sw := Switch {
             y: (parent.height - self.height) / 2;
             label: root.text;
+            size: root.size;
             checked <=> root.checked;
             enabled: root.enabled;
             focus-id: root.focus-id;
@@ -98,11 +102,13 @@ export component SwitchPage inherits Rectangle {
 
             PageHeader {
                 title: "Switch";
-                subtitle: "A 32 by 18 capsule: off is a quiet track, on is the accent with a 1 px ring; the knob slides 14 px. Space and Enter flip it. Rows are off and on; columns are rest, hover, keyboard focus, disabled.";
+                subtitle: "The accent track with a white knob when it is on, a quiet track with a 1 px ring when it is off. The mini switch (32 by 18) is for form rows; the regular one (40 by 24) stands alone. The knob springs to its end. Space and Enter flip it. Columns are rest, hover, keyboard focus, disabled.";
             }
 
-            StateRow { name: "off"; checked: false; }
-            StateRow { name: "on"; checked: true; }
+            StateRow { name: "mini off"; checked: false; }
+            StateRow { name: "mini on"; checked: true; }
+            StateRow { name: "regular off"; checked: false; size: SwitchSize.regular; }
+            StateRow { name: "regular on"; checked: true; size: SwitchSize.regular; }
 
             Text {
                 text: "Live";
@@ -119,6 +125,7 @@ export component SwitchPage inherits Rectangle {
             }
             gate := LiveSwitch {
                 text: "Noise gate";
+                size: SwitchSize.regular;
                 checked: true;
                 enabled: root.live-enabled;
                 toggled(on) => {

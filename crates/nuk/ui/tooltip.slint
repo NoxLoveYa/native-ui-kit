@@ -35,7 +35,7 @@ export global KitTooltip {
     in-out property <int> popups: 0;
     // Heartbeat. A control that goes away (a page change destroys it) cannot say so: Slint has no destructor hook and
     // `changed` does not run. So the source that shows the bubble pings while it exists (`beat`), and the layer hides a
-    // bubble that has gone silent for two of its checks (`seen`, `missed`).
+    // bubble that has gone silent for two of its checks (`seen`, `missed`): 200 to 300 ms.
     in-out property <int> beat;
     in-out property <int> seen;
     in-out property <int> missed;
@@ -101,8 +101,8 @@ export global TooltipMath {
     }
 }
 
-// The bubble: solid glass (the text must read over any backdrop and a blur per tooltip is not worth it), up to 280 px
-// wide, then wrapping. The text is an accessible text node while the bubble is up (the control carries the same text
+// The bubble (HIG redesign: radius 6, Footnote text): solid glass (the text must read over any backdrop and a blur per tooltip is
+// not worth it), up to 280 px wide, then wrapping. The text is an accessible text node while the bubble is up (the control carries the same text
 // as its description); the tests find the bubble by it.
 export component TooltipBubble inherits Rectangle {
     in property <string> text;
@@ -114,17 +114,18 @@ export component TooltipBubble inherits Rectangle {
     GlassSurface {
         material: Material.solid;
         elevated: true;
-        radius: Theme.t.radius.control;
+        radius: Theme.t.radius.inner;
     }
     lay := HorizontalLayout {
-        padding-left: Theme.t.space.s + Theme.t.space.xxs;
-        padding-right: Theme.t.space.s + Theme.t.space.xxs;
-        padding-top: Theme.t.space.xs + Theme.t.space.xxs;
-        padding-bottom: Theme.t.space.xs + Theme.t.space.xxs;
+        padding-left: Theme.t.space.s;
+        padding-right: Theme.t.space.s;
+        padding-top: Theme.t.space.xs;
+        padding-bottom: Theme.t.space.xs;
         Text {
             text: root.text;
             color: Theme.t.label-on-glass;
-            font-size: Theme.t.font.subheadline + 1px;
+            font-size: Theme.t.font.footnote;
+            line-height-factor: Theme.t.font.leading;
             wrap: word-wrap;
             vertical-alignment: center;
             accessible-role: AccessibleRole.text;
@@ -150,10 +151,13 @@ export component TooltipLayer inherits Rectangle {
         y: TooltipMath.place-y(KitTooltip.anchor-y, KitTooltip.anchor-h, self.height, root.window-height);
     }
 
-    // The source of the bubble pings every 100 ms while it exists; no ping in two checks (600 to 900 ms) means the control
-    // is gone (destroyed by an `if`, a page change), so the bubble goes too. Runs only while a bubble is up.
+    // The source of the bubble pings every 50 ms while it exists; no ping in two checks of 100 ms (200 to 300 ms after the control
+    // went) means the control is gone (destroyed by an `if`, a page change), so the bubble goes too. A check is longer than a
+    // ping, so a live source never misses one, and a stall of the UI thread delays both timers alike. Runs only while a bubble
+    // is up. (It was 100 and 300 ms, 600 to 900 ms: long enough for a picture taken a page change later to show the old bubble.)
+    // An app that swaps pages can also call `KitTooltip.hide-all()` itself, which is immediate.
     Timer {
-        interval: 300ms;
+        interval: 100ms;
         running: root.up;
         triggered => {
             if (KitTooltip.beat != KitTooltip.seen) {
@@ -251,7 +255,7 @@ export component TooltipSource inherits Rectangle {
 
     // The heartbeat of KitTooltip: while the bubble is up for this source, say it is still here.
     Timer {
-        interval: 100ms;
+        interval: 50ms;
         running: root.presented && root.live;
         triggered => {
             KitTooltip.ping(root.mine);

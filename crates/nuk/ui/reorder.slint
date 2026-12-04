@@ -80,7 +80,9 @@ export global ReorderMath {
     }
 }
 
-// The row: a grip and the app's content (`@children`: a Card, a navigator row).
+// The row: a grip and the app's content (`@children`: a Card, a navigator row). v2 look: the grip is a `label-secondary` glyph in a
+// regular-size hit box (`size.control-small` high, the inner radius) that fills on hover, `accent` while its row is held; a held
+// row dims to 40 %; the drop line is a 2 px `accent` indicator; the ghost is a regular-glass capsule.
 //
 // Pointer: press the grip and move 4 px (`DRAG_THRESHOLD`), so a click stays a click. Keyboard: Space or Enter on the grip
 // lifts the row, Up, Down, Home and End move the gap, Space or Enter drops it, Escape cancels, Tab cancels and moves on,
@@ -460,7 +462,8 @@ export component ReorderList inherits Rectangle {
         @children
     }
 
-    // The drop line: 2 px, `accent` where a drop would move the row, dim where it would do nothing.
+    // The drop line: 2 px, `accent` where a drop would move the row (an indicator, so accent is allowed), `label-tertiary` where
+    // it would do nothing.
     if root.state.mode != ReorderMode.idle: Rectangle {
         visible: root.line-top > -2px && root.line-top < root.height + 2px;
         x: Theme.t.space.xs;
@@ -471,9 +474,10 @@ export component ReorderList inherits Rectangle {
         background: ReorderMath.snap-to-source(root.state.from, root.state.gap) == root.state.from ? Theme.t.label-tertiary : Theme.t.accent;
     }
 
-    // The ghost: a regular-glass pill with the row's name, following the pointer (pointer mode only).
+    // The ghost: a regular-glass capsule (a large control, so a capsule by the shape rule) with the row's name, following the pointer
+    // (pointer mode only).
     if root.state.mode == ReorderMode.pointer: Rectangle {
-        height: Theme.t.size.control;
+        height: Theme.t.size.control-large;
         width: min(root.width - 2 * Theme.t.space.m, ghost-text.preferred-width + 2 * Theme.t.space.l);
         x: Theme.t.space.m;
         y: Math.max(0px, Math.min(root.height - self.height, root.state.pointer-y - root.absolute-position.y - self.height / 2));
@@ -488,7 +492,7 @@ export component ReorderList inherits Rectangle {
             text: root.state.label;
             color: Theme.t.label-on-glass;
             font-size: Theme.t.font.body;
-            font-weight: Theme.t.font.weight-medium;
+            font-weight: Theme.t.font.weight-regular;
             vertical-alignment: center;
             overflow: elide;
             accessible-role: none;

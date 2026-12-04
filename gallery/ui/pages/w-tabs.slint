@@ -14,7 +14,8 @@ export global DemoTabs {
     in-out property <int> select-seq;
 }
 
-// One row of the matrix: a tab in every state. The underline is the bar's; it is drawn here under the selected cells.
+// One row of the matrix: a tab in every state, on the control's own track (`track` fill). The selected thumb is the bar's (it slides);
+// the skin draws the same fill here with `thumb-shown`.
 component StateRow inherits Rectangle {
     in property <string> name;
     in property <string> label;
@@ -33,27 +34,28 @@ component StateRow inherits Rectangle {
             vertical-alignment: center;
         }
         for s[i] in ["rest", "hover", "selected", "selected + focus", "focus"]: Rectangle {
-            width: 100px;
+            width: 104px;
             Text {
                 y: 0px;
                 text: s;
                 color: Theme.t.label-tertiary;
                 font-size: Theme.t.font.footnote;
             }
-            TabSkin {
-                y: 14px;
-                item: { id: root.label, label: root.label, icon: root.icon };
-                hovered: i == 1;
-                selected: i == 2 || i == 3;
-                focus-visible: i == 3 || i == 4;
-            }
-            if i == 2 || i == 3: Rectangle {
-                x: 8px;
-                y: 48px;
-                width: parent.width - 16px;
-                height: 2px;
-                border-radius: 1px;
-                background: Theme.t.accent;
+            Rectangle {
+                y: 16px;
+                height: Theme.t.size.control;
+                border-radius: Theme.radius-for(self.height);
+                background: Theme.t.track;
+                TabSkin {
+                    x: Theme.t.space.xxs;
+                    y: Theme.t.space.xxs;
+                    width: parent.width - 2 * Theme.t.space.xxs;
+                    item: { id: root.label, label: root.label, icon: root.icon };
+                    hovered: i == 1;
+                    selected: i == 2 || i == 3;
+                    focus-visible: i == 3 || i == 4;
+                    thumb-shown: true;
+                }
             }
         }
     }
@@ -86,7 +88,7 @@ export component TabsPage inherits Rectangle {
 
             PageHeader {
                 title: "Tabs";
-                subtitle: "The bar under the title bar. Right and Left move with wrap, Home and End jump, the selection follows the focus, and only the current tab is a Tab stop. The accent underline slides under the current tab.";
+                subtitle: "The tab view of HIG: a segmented-style control centred on the top edge of the box it switches (TabPanel). Right and Left move with wrap, Home and End jump, the selection follows the focus, and only the current tab is a Tab stop. The thumb slides under the current tab; the labels stay monochrome. For an app's own areas use the Sidebar.";
             }
 
             StateRow { name: "icon + text"; label: "Live"; icon: Icons.live; }
@@ -98,7 +100,7 @@ export component TabsPage inherits Rectangle {
                 font-size: Theme.t.font.subheadline;
             }
             Rectangle {
-                height: 44px + 96px;
+                height: 36px + 104px;
                 bar := Tabs {
                     y: 0px;
                     tabs: [
@@ -120,23 +122,23 @@ export component TabsPage inherits Rectangle {
                     }
                 }
                 Rectangle {
-                    y: 52px;
-                    height: 80px;
+                    y: 40px;
+                    height: 96px;
                     if root.current == "live": TabPanel {
                         label: "Live panel";
-                        Text { x: Theme.t.space.l; text: "Live: the panel of the first tab."; color: Theme.t.label; }
+                        Text { x: Theme.t.space.l; y: Theme.t.space.m; text: "Live: the panel of the first tab."; color: Theme.t.label; }
                     }
                     if root.current == "latency": TabPanel {
                         label: "Latency panel";
-                        Text { x: Theme.t.space.l; text: "Latency: the panel of the second tab."; color: Theme.t.label; }
+                        Text { x: Theme.t.space.l; y: Theme.t.space.m; text: "Latency: the panel of the second tab."; color: Theme.t.label; }
                     }
                     if root.current == "firmware": TabPanel {
                         label: "Firmware panel";
-                        Text { x: Theme.t.space.l; text: "Firmware: the panel of the third tab."; color: Theme.t.label; }
+                        Text { x: Theme.t.space.l; y: Theme.t.space.m; text: "Firmware: the panel of the third tab."; color: Theme.t.label; }
                     }
                     if root.current == "log": TabPanel {
                         label: "Log panel";
-                        Text { x: Theme.t.space.l; text: "Log: the panel of the fourth tab."; color: Theme.t.label; }
+                        Text { x: Theme.t.space.l; y: Theme.t.space.m; text: "Log: the panel of the fourth tab."; color: Theme.t.label; }
                     }
                 }
             }

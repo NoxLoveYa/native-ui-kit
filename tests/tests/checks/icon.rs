@@ -23,11 +23,14 @@ fn i1_embedded() -> Check {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let bytes = std::fs::read(&exe).map_err(|e| format!("{}: {e}", exe.display()))?;
     let marker = |name: &str| format!("nuk-icon:{name}").into_bytes();
-    // `chevron-right` is in the binary because LinkRow (form.slint) draws it; `arrow-left` and `plus` because the spike probe uses them.
-    for used in ["check", "chevron", "chevron-right", "arrow-left", "plus"] {
+    // `chevron-right` is in the binary because LinkRow (form.slint) and Card draw it; `arrow-left` and `plus` because the spike probe uses
+    // them; `panel-left` because the TitleBar's sidebar toggle draws it, and `circle-check`, `circle-x` and `info` because Banner draws
+    // its tone icons (HIG redesign WP4); `minus` because the mixed Checkbox draws it (HIG redesign WP2); `chevrons-up-down` because the
+    // Select trigger is a pop-up button (HIG redesign WP3).
+    for used in ["check", "chevron", "chevron-right", "arrow-left", "plus", "panel-left", "circle-check", "circle-x", "minus", "chevrons-up-down"] {
         ensure(contains(&bytes, &marker(used)), || format!("the icon `{used}` is used by the probe but is not in the binary"))?;
     }
-    for unused in ["eyedropper", "camera", "sliders", "gamepad", "trash", "panel-left", "palette", "house", "settings", "power", "minus", "circle-check", "circle-x", "chevrons-up-down"] {
+    for unused in ["eyedropper", "camera", "sliders", "gamepad", "trash", "palette", "house", "settings", "power"] {
         ensure(!contains(&bytes, &marker(unused)), || format!("the icon `{unused}` is not used by any probe but is in the binary"))?;
     }
     Ok(())

@@ -72,7 +72,7 @@ pub(crate) struct App {
     store: ThemeStore,
     log: Log,
     windows: RefCell<Vec<Entry>>,
-    pages: Rc<VecModel<crate::ui::PageRow>>,
+    pages: Rc<VecModel<crate::ui::SidebarItem>>,
     themes: Rc<VecModel<ThemeRow>>,
     diagnostics: Rc<VecModel<DiagRow>>,
     tray_themes: Rc<VecModel<TrayTheme>>,

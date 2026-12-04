@@ -2,7 +2,7 @@
 //! Switch and Slider, and the reason of a disabled Select option.
 
 use super::{Check, Entry, advance, centre, ensure, find, key, settle};
-use nuk_tests::ui::{SelectProbe, TooltipProbe};
+use nuk_tests::ui::{SelectProbe, Theme, TooltipProbe};
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition};
 
@@ -16,8 +16,51 @@ pub fn checks() -> Vec<Entry> {
         ("TT6", "Switch and Slider show theirs; an empty tooltip shows nothing; the description stays", tt6_others),
         ("TT7", "the bubble goes under the control, flips above near the bottom and stays inside the window", tt7_placement),
         ("TT8", "Select: the reason of a disabled option shows after the delay and goes with the pointer", tt8_select_reason),
-        ("TT9", "the bubble goes when its control is destroyed, and stays while the control is there", tt9_anchor_destroyed),
+        ("TT9", "the bubble goes within 300 ms when its control is destroyed, and stays while the control is there", tt9_anchor_destroyed),
+        ("TT10", "the bubble text is Footnote (10 px on a 0.6 em grid) in a 8 x 4 px padding", tt10_footnote),
+        ("TT11", "a bubble shown by the keyboard focus of a Drawer's close button goes within 300 ms when a page change destroys the Drawer", tt11_drawer_destroyed),
     ]
+}
+
+/// TT11 (bug report of WP4): the Drawer's close button takes the focus when the drawer opens (the ring is drawn, so its tooltip shows
+/// after the delay); the page is then destroyed (an `if`, as the gallery's page change does) with the pointer nowhere near. The layer
+/// must hide the bubble by itself, as TT9 shows for a hovered control.
+fn tt11_drawer_destroyed() -> Check {
+    let ui = probe()?;
+    ui.set_drawer_present(true);
+    settle();
+    ui.set_drawer_open(true);
+    settle();
+    steps(700);
+    ensure(ui.get_open() && ui.get_text() == "Close (Esc)", || format!("the close button's tooltip is not up: open {} text {:?}", ui.get_open(), ui.get_text()))?;
+    steps(10_000);
+    ensure(ui.get_open(), || "the bubble went while the drawer was still there".into())?;
+    ui.set_drawer_present(false);
+    settle();
+    steps(350);
+    ensure(!ui.get_open(), || format!("the bubble {:?} stayed after the drawer was destroyed", ui.get_text()))?;
+    steps(5000);
+    ensure(!ui.get_open(), || "the bubble came back".into())
+}
+
+/// TT10: the bubble is set in Footnote (HIG redesign): the text of "Rescan audio devices" (20 characters) is one line high and as
+/// wide as 20 characters of the Footnote size; the bubble is the text plus 2 x `space.s` across and 2 x `space.xs` down. The testing
+/// backend measures text with a fixed advance of 0.47 em (not the font's 0.6 em: it has no font), which is what the width is
+/// calibrated to here; at the old 12 px the same text is 112.8 px, at 10 px 94 px.
+fn tt10_footnote() -> Check {
+    let ui = probe()?;
+    let t = ui.global::<Theme>().get_t();
+    let btn = find(&ui, "Rescan").ok_or("no Rescan")?;
+    move_to(&ui, centre(&btn));
+    advance(500);
+    ensure(ui.get_open(), || "not shown".into())?;
+    let bubble = find(&ui, "Rescan audio devices").ok_or("no bubble text")?;
+    let bs = bubble.size();
+    let want = 20.0 * 0.47 * t.font.footnote;
+    ensure((bs.width - want).abs() < 1.5, || format!("the text is {} wide, expected {want} (Footnote {} px)", bs.width, t.font.footnote))?;
+    ensure(bs.height < 1.2 * t.font.footnote * 1.32, || format!("the text is {} high: it wrapped or is not Footnote", bs.height))?;
+    let (bp, p) = (bubble.absolute_position(), btn.absolute_position());
+    ensure((bp.y - (p.y + btn.size().height) - 6.0 - t.space.xs).abs() < 1.0, || "the vertical padding is not space.xs".into())
 }
 
 const AWAY: (f32, f32) = (430.0, 140.0);
@@ -184,8 +227,9 @@ fn tt7_placement() -> Check {
     let bubble = find(&ui, "Rescan audio devices").ok_or("no bubble text in the accessibility tree")?;
     let (b, bs) = (bubble.absolute_position(), bubble.size());
     ensure(bs.width > 0.0 && bs.height > 0.0, || format!("the bubble has no size: {bs:?}"))?;
-    ensure(b.y > p.y + s.height && (b.y - (p.y + s.height) - 6.0 - 6.0).abs() < 1.0, || {
-        // the text sits inside 6 px of padding: its top is the bubble's top + 6
+    // the text sits inside the bubble's vertical padding (`space.xs`): its top is the bubble's top + 4
+    let pad = ui.global::<Theme>().get_t().space.xs;
+    ensure(b.y > p.y + s.height && (b.y - (p.y + s.height) - 6.0 - pad).abs() < 1.0, || {
         format!("expected the bubble 6 px under the button (bottom {}), text top {}", p.y + s.height, b.y)
     })?;
     ensure(b.x >= 8.0 && b.x + bs.width <= WINDOW.0 - 8.0 && b.y + bs.height <= WINDOW.1 - 8.0, || {
@@ -220,8 +264,9 @@ fn tt9_anchor_destroyed() -> Check {
     ensure(ui.get_open(), || "the bubble went while its control was still there".into())?;
     ui.set_gone_present(false);
     settle();
-    // nothing tells the layer, so it notices when the pings stop: two checks of 300 ms, 900 ms at most
-    steps(900);
+    // nothing tells the layer, so it notices when the pings stop: two checks of 100 ms, 300 ms at most (it was 900 ms: a picture taken
+    // a page change later still showed the old bubble)
+    steps(350);
     ensure(!ui.get_open(), || "the bubble stayed after its control was destroyed".into())?;
     steps(5000);
     ensure(!ui.get_open(), || "the bubble came back".into())?;

@@ -4,6 +4,7 @@
 import { Button } from "@nuk/button.slint";
 import { Switch } from "@nuk/switch.slint";
 import { Slider } from "@nuk/slider.slint";
+import { Drawer, DrawerMode } from "@nuk/drawer.slint";
 import { KitRoot } from "@nuk/root.slint";
 import { KitTooltip } from "@nuk/tooltip.slint";
 
@@ -19,6 +20,9 @@ export component TooltipProbe inherits Window {
     in-out property <int> btn-clicks;
     // TT9: the control behind the bubble is removed (an `if`, as a page change does).
     in-out property <bool> gone-present: true;
+    // TT11: a Drawer (its close button has a tooltip and takes the focus when it opens) that a page change destroys.
+    in-out property <bool> drawer-present: false;
+    in-out property <bool> drawer-open: false;
     public function focus-button() { btn.focus(); }
     public function focus-plain() { plain.focus(); }
     public function show-button-tooltip() { btn.show-tooltip(); }
@@ -44,6 +48,13 @@ export component TooltipProbe inherits Window {
             width: 80px;
             text: "Corner";
             tooltip: "A tooltip near the bottom right corner of the window, long enough to wrap onto a second line";
+        }
+        if root.drawer-present: Drawer {
+            width: 100%;
+            height: 100%;
+            title: "Inspector";
+            open <=> root.drawer-open;
+            mode: DrawerMode.docked;
         }
     }
 }

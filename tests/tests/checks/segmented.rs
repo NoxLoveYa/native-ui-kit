@@ -1,8 +1,8 @@
-//! SG1 to SG3: Segmented.
+//! SG1 to SG6: Segmented.
 
 use super::{Check, Entry, advance, chord, click_at, ensure, find, find_role, key, settle};
 use i_slint_backend_testing as testing;
-use nuk_tests::ui::{KitFocus, SegmentedProbe};
+use nuk_tests::ui::{KitFocus, SegmentedProbe, SegmentedSizesProbe};
 use slint::ComponentHandle;
 use slint::platform::Key;
 
@@ -12,7 +12,56 @@ pub fn checks() -> Vec<Entry> {
         ("SG2", "only one segment is a Tab stop: the checked one (else the first choosable)", sg2_roving),
         ("SG3", "roles radio-group and radio-button, checked, enabled, description, position", sg3_a11y),
         ("SG4", "focus() and a KitFocus request put the focus on the Tab-stop segment", sg4_focus),
+        ("SG5", "equal-width segments are as wide as the widest label; equal-width false fits each label", sg5_equal_widths),
+        ("SG6", "the track is as tall as a Button of its size; an icon-only segment is named and chosen by its tooltip", sg6_sizes_and_icons),
     ]
+}
+
+fn sizes_probe() -> Result<SegmentedSizesProbe, String> {
+    let ui = SegmentedSizesProbe::new().map_err(|e| e.to_string())?;
+    ui.show().map_err(|e| e.to_string())?;
+    settle();
+    Ok(ui)
+}
+
+fn width_of(ui: &SegmentedSizesProbe, label: &str) -> Result<f32, String> {
+    Ok(find(ui, label).ok_or_else(|| format!("no segment {label}"))?.size().width)
+}
+
+/// SG5: "A", "Longest" and "Mid" are one width, as wide as "Longest" needs (7 monospace characters of 12 px, and 10 px of padding on
+/// each side); with `equal-width: false` each takes its own.
+fn sg5_equal_widths() -> Check {
+    let ui = sizes_probe()?;
+    let (a, lo, m) = (width_of(&ui, "A")?, width_of(&ui, "Longest")?, width_of(&ui, "Mid")?);
+    ensure((a - lo).abs() < 0.5 && (m - lo).abs() < 0.5, || format!("segments are {a}, {lo} and {m} px wide"))?;
+    // The fitted group's "Lengthy" has as many characters as "Longest" (the testing backend measures text with its own metrics, so the
+    // widths are compared, not computed): it is exactly as wide as the equal width, and its short neighbours are narrower.
+    let (bb, lengthy, cc) = (width_of(&ui, "Bb")?, width_of(&ui, "Lengthy")?, width_of(&ui, "Cc")?);
+    ensure((lo - lengthy).abs() < 0.5, || format!("the equal width {lo} is not the width of the longest label ({lengthy})"))?;
+    ensure(lengthy > bb + 10.0 && (bb - cc).abs() < 3.0, || format!("equal-width false: {bb}, {lengthy}, {cc} px"))?;
+    // choosing one never changes the widths (the semibold label is the measure)
+    let before = width_of(&ui, "Longest")?;
+    find(&ui, "Mid").ok_or("no segment Mid")?.invoke_accessible_default_action();
+    settle();
+    ensure(ui.get_equal() == "m" && (width_of(&ui, "Longest")? - before).abs() < 0.01, || "choosing a segment changed the widths".into())
+}
+
+/// SG6: heights 28 (regular), 24 (small), 34 (large), 28 (toolbar); the icon-only segments take their name from the tooltip.
+fn sg6_sizes_and_icons() -> Check {
+    let ui = sizes_probe()?;
+    ensure(
+        (ui.get_equal_height(), ui.get_small_height(), ui.get_large_height(), ui.get_toolbar_height()) == (28.0, 24.0, 34.0, 28.0),
+        || format!("heights {} / {} / {} / {}", ui.get_equal_height(), ui.get_small_height(), ui.get_large_height(), ui.get_toolbar_height()),
+    )?;
+    let list = find(&ui, "List view").ok_or("no icon-only segment named by its tooltip")?;
+    ensure(list.accessible_role() == Some(testing::AccessibleRole::RadioButton) && list.accessible_checked() == Some(true), || "the List segment is the checked radio button".into())?;
+    ensure(list.accessible_description().as_deref().unwrap_or("").is_empty(), || format!("an icon-only segment's description {:?}", list.accessible_description()))?;
+    let grid = find(&ui, "Grid view").ok_or("no icon-only segment Grid view")?;
+    let (p, s) = (grid.absolute_position(), grid.size());
+    click_at(&ui, p.x + s.width / 2.0, p.y + s.height / 2.0);
+    settle();
+    ensure(ui.get_view() == "grid", || format!("a click on the icon: {:?}", ui.get_view()))?;
+    ensure(ui.get_icons_width() < 120.0, || format!("two icons make a {} px track", ui.get_icons_width()))
 }
 
 /// SG4 (audit, spec section 4.4 and 4.9): `focus()` on the group did nothing; it must land on the Tab-stop segment (the

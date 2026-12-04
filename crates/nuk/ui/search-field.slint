@@ -1,20 +1,97 @@
-// SearchField (phase-hig-redesign.md section 7.2). STUB, written by WP1 of the HIG redesign: the final exported name and the
-// property surface of the spec, no behaviour. WP2 (controls) builds it on TextField (a family import, like ColorField): a
-// leading `search` icon, a trailing `circle-x` Clear button shown only when the text is not empty (accessible label "Clear",
-// not a Tab stop; Escape clears first), a capsule shape in a toolbar, `edited` per keystroke ("start searching as people type").
+// SearchField (phase-hig-redesign.md section 7.2): a TextField (a family import, like ColorField) with a leading `search` icon and, when the
+// text is not empty, a trailing Clear button (`circle-x`). HIG Search fields: the icon, a Clear button, a placeholder, and searching
+// starts as the person types, so `edited` fires per keystroke. Escape clears the text first (a second Escape goes on to the parent: the
+// toolbar's, the sheet's). The Clear button is no Tab stop (keyboard users have Escape) but a `button` named "Clear" for a screen reader,
+// and a click on it clears the text and puts the focus back in the field.
+//
+// A capsule by default (HIG: the search field in a toolbar is a capsule); `capsule: false` is the rounded rectangle of a text field of the
+// same `size`. The focus ring is the TextField's, and follows the shape.
 import { Theme } from "tokens.slint";
+import { Icon, Icons } from "icon.slint";
+import { TextField } from "text-field.slint";
+import { ButtonSize, ButtonMetrics } from "button.slint";
 
 export component SearchField inherits Rectangle {
-    in-out property <string> text;
+    in-out property <string> text <=> tf.text;
     in property <string> placeholder: @tr("Search");
-    // The accessible name.
+    // The accessible name ("Search" when empty).
     in property <string> label;
     // A capsule (true in toolbars) or the rounded rectangle of a text field.
     in property <bool> capsule: true;
+    // The height of the field, as a Button of this size (28 regular, 24 small).
+    in property <ButtonSize> size: ButtonSize.normal;
+    in property <bool> enabled: true;
     in property <string> focus-id;
-    out property <bool> has-focus: false;
+    out property <bool> has-focus: tf.has-focus;
+    // The Clear button is shown (the text is not empty).
+    out property <bool> clear-shown: root.text != "" && root.enabled;
+    // Every edit by the user, per keystroke, and a clear (the button or Escape): `edited("")`.
     callback edited(string);
+    // Enter.
     callback accepted(string);
 
-    height: Theme.t.size.control;
+    private property <length> clear-size: max(root.height - 4px, 16px);
+
+    forward-focus: tf;
+    height: ButtonMetrics.height(root.size);
+    min-width: 96px;
+    preferred-width: 220px;
+
+    // Clear it from code, as the button does (the demos and tests use it).
+    public function clear() {
+        if (root.enabled && root.text != "") {
+            tf.text = "";
+            root.edited("");
+        }
+    }
+
+    tf := TextField {
+        width: parent.width;
+        height: parent.height;
+        icon: Icons.search;
+        label: root.label != "" ? root.label : @tr("Search");
+        placeholder: root.placeholder;
+        size: root.size;
+        capsule: root.capsule;
+        enabled: root.enabled;
+        focus-id: root.focus-id;
+        clear-on-escape: true;
+        // Room for the Clear button at the trailing edge.
+        trailing-space: root.clear-shown ? root.clear-size - 2px : 0px;
+        edited(s) => {
+            root.edited(s);
+        }
+        accepted(s) => {
+            root.accepted(s);
+        }
+    }
+
+    if root.clear-shown: Rectangle {
+        x: parent.width - self.width - 2px;
+        y: (parent.height - self.height) / 2;
+        width: root.clear-size;
+        height: root.clear-size;
+
+        Icon {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            source: Icons.circle-x;
+            tint: clear-touch.has-hover ? Theme.t.label-secondary : Theme.t.label-tertiary;
+            animate tint { duration: Theme.t.motion.fast; }
+        }
+        // A press on the button must not leave the field: the focus goes back to it after the click.
+        clear-touch := TouchArea {
+            mouse-cursor: pointer;
+            accessible-role: button;
+            accessible-label: @tr("Clear");
+            accessible-action-default => {
+                root.clear();
+                tf.focus();
+            }
+            clicked => {
+                root.clear();
+                tf.focus();
+            }
+        }
+    }
 }

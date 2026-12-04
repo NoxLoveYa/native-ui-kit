@@ -1,10 +1,10 @@
-//! SL1 to SL5: Slider.
+//! SL1 to SL7: Slider.
 
-use super::{Check, Entry, click_at, ensure, find, key, settle};
+use super::{Check, Entry, advance, click_at, ensure, find, key, settle};
 use i_slint_backend_testing as testing;
 use nuk_tests::ui::SliderProbe;
-use slint::ComponentHandle;
-use slint::platform::{Key, PointerEventButton};
+use slint::platform::{Key, PointerEventButton, WindowEvent};
+use slint::{ComponentHandle, LogicalPosition};
 
 pub fn checks() -> Vec<Entry> {
     vec![
@@ -14,7 +14,41 @@ pub fn checks() -> Vec<Entry> {
         ("SL4", "value text, min/max/step, increment/decrement/set-value", sl4_a11y),
         ("SL5", "the value box keeps its width while the value changes (no tabular figures in Slint)", sl5_value_box),
         ("SL6", "a disabled slider ignores keys and the accessibility actions", sl6_disabled),
+        ("SL7", "the thumb is a 22 x 14 lozenge at rest and a 30 x 20 glass lens only while the pointer holds it", sl7_glass_thumb),
     ]
+}
+
+/// SL7: no glass surface exists at rest (the lozenge is a plain fill); a press makes the lens (`thumb-glass`, a GlassSurface, the thumb
+/// grows to 30 x 20 with the spring); the release takes both away again.
+fn sl7_glass_thumb() -> Check {
+    let ui = probe()?;
+    let glass = |ui: &SliderProbe| testing::ElementQuery::from_root(ui).match_inherits("GlassSurface").find_all().len();
+    ensure(!ui.get_gain_glass() && glass(&ui) == 0, || format!("glass at rest: thumb-glass {}, {} surfaces", ui.get_gain_glass(), glass(&ui)))?;
+    ensure(ui.get_gain_thumb_w() == 22.0 && ui.get_gain_thumb_h() == 14.0, || format!("the lozenge is {} x {}", ui.get_gain_thumb_w(), ui.get_gain_thumb_h()))?;
+
+    let el = find(&ui, "Gain").ok_or("no slider named Gain")?;
+    let (p, s) = (el.absolute_position(), el.size());
+    let position = LogicalPosition::new(p.x + s.width * 0.5, p.y + 12.0);
+    ui.window().dispatch_event(WindowEvent::PointerMoved { position });
+    ui.window().dispatch_event(WindowEvent::PointerPressed { position, button: PointerEventButton::Left });
+    settle();
+    ensure(ui.get_gain_pressed() && ui.get_gain_glass() && glass(&ui) == 1, || {
+        format!("pressed: pressed {} thumb-glass {} surfaces {}", ui.get_gain_pressed(), ui.get_gain_glass(), glass(&ui))
+    })?;
+    // the thumb grows (with the spring, it may pass 30 x 20 a little on the way) and ends at 30 x 20
+    advance(60);
+    ensure(ui.get_gain_thumb_w() > 22.0, || format!("the thumb did not start to grow: {}", ui.get_gain_thumb_w()))?;
+    advance(500);
+    ensure((ui.get_gain_thumb_w() - 30.0).abs() < 0.01 && (ui.get_gain_thumb_h() - 20.0).abs() < 0.01, || {
+        format!("the lens is {} x {}", ui.get_gain_thumb_w(), ui.get_gain_thumb_h())
+    })?;
+
+    ui.window().dispatch_event(WindowEvent::PointerReleased { position, button: PointerEventButton::Left });
+    advance(500);
+    ensure(!ui.get_gain_glass() && glass(&ui) == 0, || "the glass stayed after the release".into())?;
+    ensure((ui.get_gain_thumb_w() - 22.0).abs() < 0.01 && (ui.get_gain_thumb_h() - 14.0).abs() < 0.01, || {
+        format!("the thumb did not go back to the lozenge: {} x {}", ui.get_gain_thumb_w(), ui.get_gain_thumb_h())
+    })
 }
 
 /// SL6 (audit AU4): a disabled slider does not change: not through the actions a screen reader invokes (they reach a
@@ -141,7 +175,8 @@ fn sl2_drag() -> Check {
     let target = slint::LogicalPosition::new(target_x, p.y + s.height / 2.0);
     el.mock_drag(target, PointerEventButton::Left);
     settle();
-    let f = ((target_x - p.x - 7.0) / (s.width - 14.0)).clamp(0.0, 1.0);
+    // The thumb's centre is 11 px (half of the 22 px lozenge) in from each end of the track (7 and 14 for the round thumb of v1).
+    let f = ((target_x - p.x - 11.0) / (s.width - 22.0)).clamp(0.0, 1.0);
     let expect = (-20.0 + 40.0 * f).round();
     ensure((ui.get_gain() - expect).abs() <= 1.0, || format!("dragged to {} (expected about {expect})", ui.get_gain()))?;
     ensure(ui.get_changes() >= 2, || format!("changed called {} times", ui.get_changes()))?;

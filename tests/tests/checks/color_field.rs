@@ -25,7 +25,19 @@ pub fn checks() -> Vec<Entry> {
         ("CF8", "Escape closes without applying typed text; focus back; a disabled field neither takes focus nor opens", cf8_escape),
         ("CF9", "F7: hsv() takes degrees and 0..1, to-hsv() gives degrees and 0..1", cf9_hsv_ranges),
         ("CF10", "alpha off: a translucent value keeps its alpha when the hue or the brightness moves (the alpha is only hidden)", cf10_alpha_off_keeps_alpha),
+        ("CF11", "the trigger is a 28 px bordered button, as tall as a regular Button", cf11_trigger_size),
     ]
+}
+
+/// CF11 (HIG redesign WP2): the trigger is the regular size, 28 px (`size.control`), whatever the alpha.
+fn cf11_trigger_size() -> Check {
+    let ui = probe()?;
+    let t = find(&ui, "Accent: #2ee6d6").ok_or("no trigger labelled \"Accent: #2ee6d6\"")?;
+    ensure(t.size().height == 28.0, || format!("the trigger is {} px high", t.size().height))?;
+    ui.set_alpha(false);
+    settle();
+    let t = find(&ui, "Accent: #2ee6d6").ok_or("no trigger")?;
+    ensure(t.size().height == 28.0, || format!("with alpha off the trigger is {} px high", t.size().height))
 }
 
 fn probe_with(wired: bool) -> Result<ColorFieldProbe, String> {
@@ -74,8 +86,8 @@ fn open_by_key(ui: &ColorFieldProbe) -> Check {
 fn at(ui: &ColorFieldProbe, label: &str, fx: f32, fy: f32) -> Result<(f32, f32), String> {
     let e = find(ui, label).ok_or_else(|| format!("no element labelled {label:?}"))?;
     let (p, s) = (e.absolute_position(), e.size());
-    // The popup sits below the 24 px trigger (`size.control-small`; it was 28 in v1, so the offset was 50): window y = 8 + 24 + the gap.
-    Ok((16.0 + p.x + s.width * fx, 46.0 + p.y + s.height * fy))
+    // The popup sits below the 28 px trigger (`size.control`, as in v1; WP1 had made it 24 and the offset 46): window y = 16 + 28 + the gap.
+    Ok((16.0 + p.x + s.width * fx, 50.0 + p.y + s.height * fy))
 }
 
 fn value_of(ui: &ColorFieldProbe, label: &str) -> Result<String, String> {
@@ -358,7 +370,10 @@ fn cf6_drag() -> Check {
     let ui = probe()?;
     ui.invoke_show_panel();
     settle();
-    advance(50);
+    // The panel scales in from 98 % with a spring over `motion.normal` (the popover of the HIG redesign): positions inside it are only
+    // exact once it has settled (a first step fires the timer that starts the animation, the second one runs it).
+    advance(20);
+    advance(400);
     ensure(ui.get_open(), || "show() did not open the panel".into())?;
     let sv = "Saturation and brightness";
     let pos = |x: f32, y: f32| LogicalPosition::new(x, y);

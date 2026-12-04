@@ -1,10 +1,20 @@
-// Slider (phase-3-widgets.md section 5.5): a 4 px `track` with an `accent` fill up to the value and a 14 px thumb,
-// optionally with "Label   12 dB" above it, or the value in a 46 px column at the right (SC `.slider`).
+// Slider (phase-hig-redesign.md section 7.1; phase-3-widgets.md section 5.5 is the v1 contract): a 4 px `track` with an `accent` fill up
+// to the value and a lozenge thumb (HIG Sliders: "a narrow lozenge shape"), 22 x 14 in the `knob` colour with a 1 px `border` ring (pair
+// U9) and a soft shadow. While the pointer holds it the thumb becomes a 30 x 20 lens of lite glass (HIG Materials: controls in the
+// content layer take Liquid Glass only for a transient interactive element, "like Sliders and Toggles"); it grows with the spring of
+// `Motion.spatial` and turns back to the lozenge on release, so no glass surface exists at rest. Hover is no motion: the thumb does not
+// change under the pointer.
+//
+// Optionally "Label   12 dB" above it, or the value in a 46 px column at the right (SC `.slider`), tick marks (`ticks`), labels at the
+// ends (`min-label`, `max-label`) and icons at the ends (`leading-icon`, `trailing-icon`).
 //
 // SliderSkin draws the track and the thumb from plain flags; Slider adds the value, the pointer, the keys and the
 // accessibility. Values snap to `step` and clamp to `minimum`..`maximum`.
 import { Theme } from "tokens.slint";
+import { Motion } from "motion.slint";
+import { GlassSurface, Material } from "glass.slint";
 import { FocusRing, Focusable } from "focus.slint";
+import { Icon } from "icon.slint";
 import { TooltipSource } from "tooltip.slint";
 
 export component SliderSkin inherits Rectangle {
@@ -14,12 +24,24 @@ export component SliderSkin inherits Rectangle {
     in property <bool> pressed;
     in property <bool> focus-visible;
     in property <bool> enabled: true;
+    // The number of tick marks (the first at the minimum, the last at the maximum); fewer than 2 draws none.
+    in property <int> ticks;
 
-    private property <length> thumb-size: 14px;
-    private property <length> travel: max(root.width - root.thumb-size, 0px);
+    // The thumb at rest (the lozenge) and while held (the lens). The value maps to the CENTRE of the thumb over the rest width, so the
+    // thumb does not jump when it grows.
+    private property <length> rest-w: 22px;
+    private property <length> rest-h: 14px;
+    private property <length> active-w: 30px;
+    private property <length> active-h: 20px;
+    private property <length> travel: max(root.width - root.rest-w, 0px);
     private property <float> f: Math.clamp(root.fraction, 0, 1);
+    // The glass lens is up while the thumb is held (SL7).
+    out property <bool> glass-thumb: root.pressed && root.enabled;
+    // Where the thumb is (the tests read it).
+    out property <length> thumb-width: thumb.width;
+    out property <length> thumb-height: thumb.height;
 
-    height: root.thumb-size;
+    height: 24px;
 
     Rectangle {
         y: (parent.height - self.height) / 2;
@@ -31,29 +53,56 @@ export component SliderSkin inherits Rectangle {
         // The filled part ends under the thumb's centre.
         Rectangle {
             x: 0px;
-            width: root.thumb-size / 2 + root.travel * root.f;
+            width: root.rest-w / 2 + root.travel * root.f;
             border-radius: 2px;
             background: Theme.t.accent;
         }
     }
 
-    // The ring belongs to the box that does not scale; the thumb grows a little under the pointer.
-    Rectangle {
-        x: root.travel * root.f;
-        width: root.thumb-size;
-        height: root.thumb-size;
+    // Tick marks, under the track.
+    if root.ticks > 1: Rectangle {
+        for t in root.ticks: Rectangle {
+            x: root.rest-w / 2 + root.travel * t / (root.ticks - 1) - 1px;
+            y: 18px;
+            width: 2px;
+            height: 2px;
+            border-radius: 1px;
+            background: Theme.t.label-tertiary;
+        }
+    }
 
-        Rectangle {
-            border-radius: self.width / 2;
-            background: Theme.t.label-on-glass;
+    // The thumb. `x` follows the animated width, so the value never lags the pointer while the thumb grows.
+    thumb := Rectangle {
+        x: root.rest-w / 2 + root.travel * root.f - self.width / 2;
+        y: (parent.height - self.height) / 2;
+        width: root.glass-thumb ? root.active-w : root.rest-w;
+        height: root.glass-thumb ? root.active-h : root.rest-h;
+        animate width, height { duration: Theme.t.motion.normal; easing: Motion.spatial; }
+
+        if !root.glass-thumb: Rectangle {
+            border-radius: self.height / 2;
+            background: Theme.t.knob;
             border-width: 1px;
             border-color: Theme.t.border;
-            transform-scale: root.pressed && root.enabled ? 1.2 : (root.hovered && root.enabled ? 1.12 : 1.0);
-            animate transform-scale { duration: Theme.t.motion.fast; }
+            drop-shadow-color: #00000040;
+            drop-shadow-blur: 2px;
+            drop-shadow-offset-y: 1px;
+        }
+        if root.glass-thumb: GlassSurface {
+            material: Material.lite;
+            radius: parent.height / 2;
+            elevated: false;
+            lit: true;
+        }
+        if root.glass-thumb: Rectangle {
+            border-radius: self.height / 2;
+            border-width: 1px;
+            border-color: Theme.t.border;
+            background: transparent;
         }
         FocusRing {
             show: root.focus-visible && root.enabled;
-            shape-radius: root.thumb-size / 2;
+            shape-radius: parent.height / 2;
         }
     }
 }
@@ -77,6 +126,14 @@ export component Slider inherits Rectangle {
     in property <string> unit;
     in property <bool> show-value: true;
     in property <string> description;
+    // The number of tick marks along the track (the first at the minimum, the last at the maximum); 0 draws none.
+    in property <int> ticks: 0;
+    // Footnote labels under the two ends of the track (HIG: the minimum on the leading side).
+    in property <string> min-label;
+    in property <string> max-label;
+    // 16 px glyphs at the two ends of the track (a speaker low and high, say).
+    in property <image> leading-icon;
+    in property <image> trailing-icon;
     // The tooltip bubble over the track (tooltip.slint).
     in property <string> tooltip;
     in property <bool> enabled: true;
@@ -84,6 +141,11 @@ export component Slider inherits Rectangle {
     out property <bool> has-focus: fs.has-focus;
     out property <bool> focus-visible: fs.focus-visible;
     out property <bool> pressed: touch.pressed;
+    // The thumb is the glass lens (only while it is held).
+    out property <bool> thumb-glass: skin.glass-thumb;
+    // The size of the thumb now (the tests read it).
+    out property <length> thumb-width: skin.thumb-width;
+    out property <length> thumb-height: skin.thumb-height;
     // The tooltip bubble is up.
     out property <bool> tooltip-shown: tip.shown;
     // The text shown and spoken.
@@ -107,6 +169,8 @@ export component Slider inherits Rectangle {
     private property <string> unit-suffix: root.unit != "" ? " " + root.unit : "";
     private property <string> widest-text: root.value-sample != "" ? root.value-sample : root.value-text != "" ? root.value-text :
         (root.minimum < 0 ? "-" : "") + (Math.pow(10, Math.max(root.int-digits, 1)) - Math.pow(10, -root.decimals)).to-fixed(root.decimals) + root.unit-suffix;
+    // The height of the labels under the ends of the track (Footnote), when there are any.
+    private property <length> labels-height: (root.min-label != "" || root.max-label != "") ? 13px : 0px;
 
     forward-focus: fs;
     // Show the tooltip now (the gallery's picture of it).
@@ -148,9 +212,10 @@ export component Slider inherits Rectangle {
     function large-step() -> float {
         return Math.max(root.step, root.range / 10);
     }
+    // The thumb's centre is `rest-w / 2` (11 px) in from each end of the track.
     function from-x(x: length) {
-        let travel = max(box.width - 14px, 1px);
-        root.move-to(root.minimum + root.range * Math.clamp((x - 7px) / travel, 0, 1));
+        let travel = max(box.width - 22px, 1px);
+        root.move-to(root.minimum + root.range * Math.clamp((x - 11px) / travel, 0, 1));
     }
 
     col := VerticalLayout {
@@ -169,7 +234,7 @@ export component Slider inherits Rectangle {
             }
             if root.show-value: Text {
                 text: root.shown-text;
-                color: Theme.t.label;
+                color: Theme.t.label-secondary;
                 font-size: Theme.t.font.body;
                 horizontal-alignment: right;
                 width: root.value-box-width;
@@ -180,22 +245,51 @@ export component Slider inherits Rectangle {
         HorizontalLayout {
             spacing: Theme.t.space.s + Theme.t.space.xxs;
 
+            if root.leading-icon.width > 0: Rectangle {
+                width: Theme.t.size.icon;
+                Icon {
+                    y: (24px - self.height) / 2;
+                    source: root.leading-icon;
+                    tint: Theme.t.label-secondary;
+                }
+            }
+
             box := Rectangle {
                 horizontal-stretch: 1;
                 min-width: 48px;
-                height: 24px;
+                height: 24px + root.labels-height;
 
                 skin := SliderSkin {
-                    y: (parent.height - self.height) / 2;
+                    y: 0px;
                     width: parent.width;
                     fraction: root.fraction;
                     hovered: touch.has-hover;
                     pressed: touch.pressed;
                     focus-visible: fs.focus-visible;
                     enabled: root.enabled;
+                    ticks: root.ticks;
+                }
+
+                // HIG: the minimum on the leading side.
+                if root.min-label != "": Text {
+                    x: 0px;
+                    y: 24px;
+                    text: root.min-label;
+                    color: Theme.t.label-tertiary;
+                    font-size: Theme.t.font.footnote;
+                    accessible-role: none;
+                }
+                if root.max-label != "": Text {
+                    x: parent.width - self.width;
+                    y: 24px;
+                    text: root.max-label;
+                    color: Theme.t.label-tertiary;
+                    font-size: Theme.t.font.footnote;
+                    accessible-role: none;
                 }
 
                 tip := TooltipSource {
+                    height: 24px;
                     text: root.tooltip;
                     hovered: touch.has-hover && !touch.pressed && root.enabled;
                     focus-visible: fs.focus-visible;
@@ -255,6 +349,7 @@ export component Slider inherits Rectangle {
                 }
 
                 touch := TouchArea {
+                    height: 24px;
                     enabled: root.enabled;
                     mouse-cursor: pointer;
                     pointer-event(event) => {
@@ -280,13 +375,23 @@ export component Slider inherits Rectangle {
                 }
             }
 
+            if root.trailing-icon.width > 0: Rectangle {
+                width: Theme.t.size.icon;
+                Icon {
+                    y: (24px - self.height) / 2;
+                    source: root.trailing-icon;
+                    tint: Theme.t.label-secondary;
+                }
+            }
+
             if root.show-value && !root.show-label: Text {
                 text: root.shown-text;
-                color: Theme.t.label;
+                color: Theme.t.label-secondary;
                 font-size: Theme.t.font.body;
                 horizontal-alignment: right;
                 vertical-alignment: center;
                 width: root.value-box-width;
+                height: 24px;
                 accessible-role: none;
             }
         }

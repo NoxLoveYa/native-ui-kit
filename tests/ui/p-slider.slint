@@ -15,6 +15,11 @@ export component SliderProbe inherits Window {
     in-out property <float> last-released;
     out property <bool> gain-focus: gain-slider.has-focus;
     out property <bool> gain-visible: gain-slider.focus-visible;
+    // SL7: the thumb is the glass lens only while the pointer holds it.
+    out property <bool> gain-glass: gain-slider.thumb-glass;
+    out property <bool> gain-pressed: gain-slider.pressed;
+    out property <length> gain-thumb-w: gain-slider.thumb-width;
+    out property <length> gain-thumb-h: gain-slider.thumb-height;
     // SL5: the width of the value box, which must not follow the value.
     out property <length> gain-box: gain-slider.value-box-width;
     out property <length> mix-box: mix-slider.value-box-width;

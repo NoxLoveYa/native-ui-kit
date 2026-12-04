@@ -13,7 +13,26 @@ pub fn checks() -> Vec<Entry> {
         ("CA3", "a folded body is out of the Tab order and 0 high; unfolding brings it back", ca3_folded_body),
         ("CA4", "the switch and the actions call switched and action; a disabled action does nothing", ca4_switch_actions),
         ("CA5", "roles: group with the title, header button with expandable and expanded, a warning summary in words", ca5_a11y),
+        ("CA6", "disclosure look: the chevron starts the header by default, the header row is 36 high, a locked card keeps it", ca6_look),
     ]
+}
+
+/// CA6 (HIG disclosure control): `chevron-start` defaults to true (the triangle at the leading edge), the header row is the 36 px of a
+/// disclosure group, the card's own header button spans the card's width less the switch and the actions, and the accent
+/// `active` bar is a property the app sets (off by default).
+fn ca6_look() -> Check {
+    let ui = probe()?;
+    ensure(ui.get_plain_chevron_start(), || "chevron-start is false by default".into())?;
+    ensure(!ui.get_plain_active(), || "a card is active by default".into())?;
+    let h = header(&ui, "Plain")?;
+    let (p, s) = (h.absolute_position(), h.size());
+    ensure((s.height - 36.0).abs() < 0.5, || format!("the header is {} high, expected 36", s.height))?;
+    // the header is inset by the probe's padding (8) and the card's own (8) and fills to the card's right edge less both
+    ensure((p.x - 16.0).abs() < 0.5 && (p.x + s.width - (520.0 - 16.0)).abs() < 1.5, || format!("the header is at {p:?} {s:?}, expected x 16 to 504"))?;
+    // the Full card's header button gives way to its switch and three actions at the right
+    let full = header(&ui, "Full")?;
+    ensure(full.size().width < s.width - 80.0, || format!("the Full header is {} wide, the plain one {}: the switch and actions take room", full.size().width, s.width))?;
+    ensure(full.absolute_position().x == p.x, || "cards are not aligned".into())
 }
 
 fn probe() -> Result<CardProbe, String> {

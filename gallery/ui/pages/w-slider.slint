@@ -2,6 +2,7 @@
 // sliders are disabled). `demo-cmd slider set <gain|mix> <value>` sets a live slider.
 import { Theme } from "@nuk/tokens.slint";
 import { Slider, SliderSkin } from "@nuk/slider.slint";
+import { Icons } from "@nuk/icon.slint";
 import { PageHeader } from "../parts/page-header.slint";
 import { Gallery } from "../state.slint";
 
@@ -15,6 +16,7 @@ export global DemoSlider {
 component StateRow inherits Rectangle {
     in property <string> name;
     in property <float> fraction: 0.35;
+    in property <int> ticks: 0;
 
     height: 32px;
 
@@ -22,14 +24,14 @@ component StateRow inherits Rectangle {
         spacing: Theme.t.space.s;
         alignment: start;
         Text {
-            width: 72px;
+            width: 48px;
             text: root.name;
             color: Theme.t.label-secondary;
             font-size: Theme.t.font.subheadline;
             vertical-alignment: center;
         }
         for s[i] in ["rest", "hover", "pressed", "focus", "disabled"]: Rectangle {
-            width: 100px;
+            width: 88px;
             SliderSkin {
                 y: (parent.height - self.height) / 2;
                 width: parent.width - 8px;
@@ -38,6 +40,7 @@ component StateRow inherits Rectangle {
                 pressed: i == 2;
                 focus-visible: i == 3;
                 enabled: i != 4;
+                ticks: root.ticks;
                 opacity: i == 4 ? 0.45 : 1;
             }
         }
@@ -69,12 +72,13 @@ export component SliderPage inherits Rectangle {
 
             PageHeader {
                 title: "Slider";
-                subtitle: "A 4 px track filled with the accent and a 14 px thumb. Arrows step, PageUp and PageDown move 10 %, Home and End jump to the ends; a press on the track jumps there, a double-click resets to the default.";
+                subtitle: "A 4 px track filled with the accent and a narrow lozenge thumb; while it is held the thumb is a lens of glass (the pressed column). Arrows step, PageUp and PageDown move 10 %, Home and End jump to the ends; a press on the track jumps there, a double-click resets to the default.";
             }
 
             StateRow { name: "35 %"; fraction: 0.35; }
             StateRow { name: "empty"; fraction: 0; }
             StateRow { name: "full"; fraction: 1; }
+            StateRow { name: "ticks"; fraction: 0.5; ticks: 5; }
 
             Text {
                 text: "Live";
@@ -140,6 +144,22 @@ export component SliderPage inherits Rectangle {
                         changed(v) => {
                             root.pan = v;
                         }
+                    }
+                    // Ticks, labels at the ends and icons: the volume pattern of HIG Sliders.
+                    Slider {
+                        label: "Volume";
+                        show-label: true;
+                        minimum: 0;
+                        maximum: 100;
+                        step: 25;
+                        ticks: 5;
+                        min-label: "Quiet";
+                        max-label: "Loud";
+                        leading-icon: Icons.minus;
+                        trailing-icon: Icons.plus;
+                        value: 50;
+                        unit: "%";
+                        enabled: root.live-enabled;
                     }
                     Slider {
                         label: "Locked";

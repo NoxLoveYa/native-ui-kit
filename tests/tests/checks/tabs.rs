@@ -12,7 +12,24 @@ pub fn checks() -> Vec<Entry> {
         ("TA2", "only the current tab is a Tab stop", ta2_roving),
         ("TA3", "roles, item selected, index and count, the panel", ta3_a11y),
         ("TA4", "focus() and a KitFocus request put the focus on the Tab-stop tab", ta4_focus),
+        ("TA5", "tab view: the control is centred in the bar, 24 high tabs on a 28 track, the bar is 36 high", ta5_look),
     ]
+}
+
+/// TA5 (HIG tab view): the tabs form one segmented-style control centred on the bar (the trailing Settings button does not push it
+/// off the centre), each tab is `size.control-small` (24) high on a 28 px track, and the bar is 36 px high.
+fn ta5_look() -> Check {
+    let ui = probe()?;
+    let bar = find(&ui, "Sections").ok_or("no tab list")?;
+    ensure((bar.size().height - 36.0).abs() < 0.5, || format!("the bar is {} high, expected 36", bar.size().height))?;
+    let first = find(&ui, "Live").ok_or("no Live tab")?;
+    let last = find(&ui, "Log").ok_or("no Log tab")?;
+    ensure((first.size().height - 24.0).abs() < 0.5, || format!("a tab is {} high, expected 24", first.size().height))?;
+    let (l, r) = (first.absolute_position().x, last.absolute_position().x + last.size().width);
+    // the control's track has a 2 px padding around the tabs, so its centre is the tabs' centre
+    ensure(((l + r) / 2.0 - 300.0).abs() < 1.5, || format!("the tabs span {l} to {r}, their centre is {}, expected the bar's centre (300)", (l + r) / 2.0))?;
+    let dy = first.absolute_position().y - bar.absolute_position().y;
+    ensure((dy - 6.0).abs() < 0.5, || format!("the tabs start {dy} under the bar's top, expected 6 (4 px margin, 2 px track padding)"))
 }
 
 /// TA4 (audit, spec section 4.4 and 4.9): `focus()` on the bar did nothing; it lands on the current tab, and so does a

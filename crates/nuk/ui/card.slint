@@ -1,10 +1,17 @@
-// Card, collapsible (phase-3-widgets.md section 5.10): a lite glass surface with a header and a body.
+// Card v2, a disclosure group (phase-hig-redesign.md section 7.1; phase-3-widgets.md section 5.10 is the v1 contract): a lite glass
+// surface (owner answer Q3 keeps the glass on the content layer) with a header and a body.
 //
 // The header is one button (the chevron, the icon, the title, a badge and, while the card is folded, a summary);
-// then, outside the button, an optional switch and a row of icon actions. Enter, Space and a click on the header
+// then, outside the button, an optional mini switch and a row of icon actions. Enter, Space and a click on the header
 // fold and unfold the body. The body is `@children`: a folded body is invisible and 0 high, so it is out of the Tab
 // order and the accessibility tree. Slint cannot put `@children` under an `if`, so an app puts heavy body content
 // behind its own `if card.expanded:` (DESIGN section 3b).
+//
+// HIG Disclosure controls: the triangle sits at the leading edge, points right while the content is hidden and down while it is
+// shown (`chevron-start` is true by default now; false puts it at the end, as v1's Scuf-Switch did). The title is a Headline
+// (bold) in `label`, the badge a Caption in a `fill` capsule, the summary a Subheadline in `label-tertiary` and no uppercase.
+// The accent is for the indicator only: an `active` card (a filter that is on) has a 2 px accent bar inside its leading edge, and
+// the hover is a fill, never accent text.
 //
 //   Card {
 //       title: @tr("Denoise");  has-switch: true;  switch-on <=> filter.enabled;  switch-label: @tr("Denoise enabled");
@@ -13,26 +20,29 @@
 //       VerticalLayout { … the parameters … }
 //   }
 //
-// The header switch is the card's own part (`CardSwitch`, the look of section 5.3): a kit family does not import
-// another family, and Switch is built in parallel by another package. WP6 may swap it for the real Switch.
+// The header switch is the card's own part (`CardSwitch`, the mini switch look of HIG Toggles: a filled accent track when on,
+// a bordered track when off, a `knob`): a kit family does not import another family, and Switch is built in parallel by
+// another package. WP6 may swap it for the real Switch.
 import { Theme } from "tokens.slint";
 import { GlassSurface, Material } from "glass.slint";
 import { FocusRing, Focusable } from "focus.slint";
 import { Icon, Icons } from "icon.slint";
 import { Button, ButtonKind, ButtonSize } from "button.slint";
+import { Motion } from "motion.slint";
 
 export struct CardAction { id: string, label: string, icon: image, disabled: bool }
 
-// The chevron: points down when open, right when folded, and turns over `motion.fast`.
+// The chevron: points right when folded and turns down when open, over `motion.normal` (a quarter turn: the standard curve, no
+// overshoot).
 component Chevron inherits Icon {
     in property <bool> expanded;
     in property <bool> faded;
 
-    source: Icons.chevron;
+    source: Icons.chevron-right;
     tint: Theme.t.label-secondary;
     opacity: root.faded ? 0.35 : 1;
-    transform-rotation: root.expanded ? 0deg : -90deg;
-    animate transform-rotation { duration: Theme.t.motion.fast; }
+    transform-rotation: root.expanded ? 90deg : 0deg;
+    animate transform-rotation { duration: Theme.t.motion.normal; easing: Motion.standard; }
 }
 
 // The header button, drawn from plain flags (the gallery's state matrix uses it). It is only the part that folds the
@@ -47,8 +57,8 @@ export component CardHeaderSkin inherits Rectangle {
     in property <bool> expanded: true;
     // Not collapsible: no chevron, no hover.
     in property <bool> collapsible: true;
-    // The chevron before the icon (Better-Mic) instead of at the right end (Scuf-Switch).
-    in property <bool> chevron-start: false;
+    // The chevron before the icon, as HIG draws a disclosure triangle (the default), instead of at the right end (Scuf-Switch).
+    in property <bool> chevron-start: true;
     in property <bool> hovered;
     in property <bool> focus-visible;
     // False for a locked card: the header does not react.
@@ -56,7 +66,8 @@ export component CardHeaderSkin inherits Rectangle {
 
     private property <bool> live: root.collapsible && root.enabled;
 
-    min-height: Theme.t.size.control;
+    // 36 px: the header row of a disclosure group (a regular control and its margin).
+    min-height: Theme.t.size.control + Theme.t.space.s;
     preferred-width: row.preferred-width;
     border-radius: Theme.t.radius.inner;
     background: root.hovered && root.live ? Theme.t.fill-hover : transparent;
@@ -81,34 +92,32 @@ export component CardHeaderSkin inherits Rectangle {
             Icon {
                 y: (parent.height - self.height) / 2;
                 source: root.icon;
-                tint: root.hovered && root.live ? Theme.t.accent : Theme.t.label-secondary;
+                tint: Theme.t.label-secondary;
             }
         }
         Text {
             // The title keeps (up to) 96 px when the header is tight: the summary and the empty space give way first.
             min-width: min(self.preferred-width, 96px);
             text: root.title;
-            color: root.hovered && root.live ? Theme.t.accent : Theme.t.label;
+            color: Theme.t.label;
             font-size: Theme.t.font.body;
-            font-weight: Theme.t.font.weight-semibold;
+            font-weight: Theme.t.font.weight-bold;
             vertical-alignment: center;
             overflow: elide;
             accessible-role: none;
-            animate color { duration: Theme.t.motion.fast; }
         }
         if root.badge != "": Rectangle {
-            width: tag.preferred-width + 2 * Theme.t.space.s;
+            width: tag.preferred-width + 2 * Theme.t.space.s - Theme.t.space.xxs;
             height: tag.preferred-height + 2 * Theme.t.space.xxs;
             y: (parent.height - self.height) / 2;
             border-radius: self.height / 2;
-            background: Theme.t.track;
+            background: Theme.t.fill;
             tag := Text {
-                x: Theme.t.space.s;
+                x: Theme.t.space.s - Theme.t.space.xxs / 2;
                 y: Theme.t.space.xxs;
-                text: root.badge.to-uppercase();
+                text: root.badge;
                 color: Theme.t.label-secondary;
                 font-size: Theme.t.font.footnote;
-                font-weight: Theme.t.font.weight-semibold;
                 accessible-role: none;
             }
         }
@@ -145,7 +154,8 @@ export component CardHeaderSkin inherits Rectangle {
     }
 }
 
-// A 32 by 18 capsule switch (section 5.3's look), for the card's header. Role switch, Space and Enter flip it.
+// The mini switch (32 by 18) of HIG forms, for the card's header: a filled `accent` track when on, a `track` with a `border` ring when
+// off, a `knob` with its own ring that slides on the spatial curve. Role switch, Space and Enter flip it.
 component CardSwitch inherits Rectangle {
     in property <bool> checked;
     in property <string> label;
@@ -169,20 +179,21 @@ component CardSwitch inherits Rectangle {
         y: 6px;
         height: 18px;
         border-radius: self.height / 2;
-        background: root.checked ? Theme.t.accent-soft : Theme.t.track;
-        border-width: root.checked || (touch.has-hover && root.enabled) ? 1px : 0px;
-        border-color: Theme.t.accent;
+        background: root.checked ? Theme.t.accent : Theme.t.track;
+        border-width: root.checked ? 0px : 1px;
+        border-color: Theme.t.border;
         animate background { duration: Theme.t.motion.fast; }
 
         Rectangle {
-            x: 3px + (root.checked ? 14px : 0px);
-            y: 3px;
-            width: 12px;
-            height: 12px;
-            border-radius: 6px;
-            background: root.checked ? Theme.t.accent : Theme.t.label-secondary;
-            animate x { duration: Theme.t.motion.fast; }
-            animate background { duration: Theme.t.motion.fast; }
+            x: 2px + (root.checked ? 14px : 0px);
+            y: 2px;
+            width: 14px;
+            height: 14px;
+            border-radius: 7px;
+            background: Theme.t.knob;
+            border-width: 1px;
+            border-color: root.checked ? #0000004d : Theme.t.border;
+            animate x { duration: Theme.t.motion.normal; easing: Motion.spatial; }
         }
         FocusRing {
             show: fs.focus-visible && root.enabled;
@@ -236,7 +247,8 @@ export component Card inherits Rectangle {
     in property <bool> collapsible: true;
     // A locked card stays as it is and ignores the header (Scuf-Switch: a search keeps its groups open).
     in property <bool> locked;
-    // The accent rim of the card that is on (liquid-glass section 2).
+    // The card that is on (an enabled filter): a 2 px accent bar inside its leading edge. The accent marks the state; the card's
+    // own switch and badge say it in words and shapes too, so colour is not the only carrier.
     in property <bool> active;
     in property <bool> has-switch;
     in-out property <bool> switch-on;
@@ -244,7 +256,7 @@ export component Card inherits Rectangle {
     in property <string> switch-label;
     // Trailing icon buttons after the switch (Move up, Move down, Remove).
     in property <[CardAction]> actions;
-    in property <bool> chevron-start: false;
+    in property <bool> chevron-start: true;
     in property <string> focus-id;
     // The header button has the focus.
     out property <bool> has-focus: fs.has-focus;
@@ -271,8 +283,17 @@ export component Card inherits Rectangle {
     GlassSurface {
         material: Material.lite;
         elevated: false;
-        radius: Theme.t.radius.surface;
-        selected: root.active;
+        radius: Theme.t.radius.group;
+    }
+    // The active indicator: inside the leading edge, clear of the corner.
+    Rectangle {
+        visible: root.active;
+        x: 0px;
+        y: Theme.t.space.s;
+        width: 2px;
+        height: parent.height - 2 * Theme.t.space.s;
+        border-radius: 1px;
+        background: Theme.t.accent;
     }
 
     col := VerticalLayout {
