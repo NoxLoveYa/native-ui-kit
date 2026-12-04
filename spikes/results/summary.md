@@ -1,201 +1,181 @@
-# S-A summary: Slint 1080p60 NV12 preview with split compare
+# S-A measurement summary: Slint 1080p60 NV12 preview with split compare
 
-Spike S-A of `<workspace>\native-ui-kit-design\DESIGN.md` §6.1. Written 2026-12-02 from data already in `spikes\results\`. No run was made for this file.
-`discarded\` (one memory run lost to a sampler file lock) is excluded.
+Spike: `spikes\slint-preview` (Slint `=1.19.1`, wgpu 30, DX12), two renderers: **skia** (Skia on wgpu 30) and **femtovg-wgpu**.
+Pass/fail rules: `DESIGN.md` §6.0 and §6.1. All paths below are under `<repo>\spikes\` (the tree moved from `<workspace>\...` during the session; the CSVs were moved with it).
 
-**Verdict: Slint passes S-A. `femtovg-wgpu` passes every row. Skia fails the private-bytes row in every run. Recommended default renderer: `femtovg-wgpu`.**
-Caveat: the femtovg private-bytes pass is 2 MB under the line, and a ~240 MB private-bytes jump seen on both renderers (section 4.3) is unexplained.
+## Verdict (DESIGN §6.1 rules)
 
-## 1. Machine state and method
+* **Slint passes S-A, on the femtovg-wgpu renderer.** On the compare-on / blur-on / 1080p gate it passes every row, judged on the median of 3 runs. Two rows are thin: private bytes 218 MB against 220 MB (the 10-minute soak run read 222 MB), and the Mem Reduct-suspect private-bytes mode (below) can add about 240 MB.
+* **Skia does not pass.** Private bytes fail in every config (248 to 260 MB net in the matrix, about 500 MB in the later high mode). The frame rows pass on the median run but fail on 1 of 3 runs: UI p95 3.85 ms against 3.0 ms, and present-interval p95 18.26 ms against 18.0 ms. The scripted drag also dropped 34 frames in 1 of 3 runs.
+* **Recommended default renderer: femtovg-wgpu.** It is the cheapest renderer that passes: UI-thread p95 1.03 ms against 2.56 ms, a smaller exe (18.1 MB against 21.3 MB), no run-to-run swing in the frame rows, and lower private bytes. Skia only becomes comfortable on the frame rows with the staging-buffer upload path (below), and that path adds about 50 MB of private bytes.
+* Blur is visible on both renderers: the Laplacian variance drops 99.6% against a tint-only popover (build session, screenshots `blur-*.png`). Not re-measured: the popover code is unchanged.
+* "In-window blur" is therefore not a blocker: no renderer failed the blur row.
 
-* Ryzen 7 9800X3D, RTX 5080, Windows 11 26300, display 2560 wide at **279 Hz**, scale 100%, shell **not elevated**.
-* Slint `=1.19.1`, feature `compat-1-18`. Skia runs on wgpu 30 (DX12) via `renderer_name("skia")` + `require_wgpu_30`. The other renderer is `femtovg-wgpu`.
-  The wgpu texture import (`Image::try_from(wgpu::Texture)`, `Rgba8Unorm`) works on both. Skia needs one extra feature-only line, `wgpu = { version = "30", default-features = false, features = ["wgsl"] }`, for `ShaderSource::Wgsl`. FemtoVG-wgpu does not.
-* Per run: 10 s warm-up, 120 s window, 3 runs per config, median run kept (chosen by UI-thread p95, as `report.py` does). Analysis: `common\measure\{analyze,report,check-coverage,trace-report,mf-report}.py`, plus `private-scan.py` and `run-detail.py` (added for this file).
-* **PresentMon could not run** (it needs elevation: "access denied" without admin). Present interval is therefore the in-app interval between `t_after_render` of consecutive shown frames. It is a CPU-side proxy, not a display-change time.
-* CPU is process CPU from the sampler. The producer's 0.15 ms per frame (~0.01 cores) is **not** subtracted. Memory is net of the 17.8 MiB (18.7 MB) source ring unless it says gross.
-* **Mem Reduct (memory cleaner) was running during every run, and the owner's desktop was in use.** Mem Reduct trims working sets, so the *working set* means are unreliable (soak working set falls from ~132 MB to ~37 MB, and some runs have a mean of 21 to 40 MB). Private bytes are not trimmed by a working-set trim. The ~240 MB private-bytes jump may still be linked to it (section 4.3).
-* Coverage (`check-coverage.py matrix`): 24 of 24 matrix runs are full-length, 0 truncated. Three `con-boff` runs (femtovg run1, skia run1 and run2) had 1 to 4 s stalls, so they have 6700 to 7069 of 7200 expected window frames. This is "disturbed" data. It does not affect the gate config `con-bon`, where all 6 runs show 100.00% of frames.
-* Every run did exactly one renderer setup and one texture import (`RenderingSetup` once in each `--trace` log), so per-frame re-import is ruled out.
-* Smoke checks (top-level files `slint-preview-*-smoke.log`, `blur-*.png`, README "Smoke results"): colour patches (8 read back) are all within 1 on both renderers (limit 2). Blur is real on both: Laplacian variance of the stripe under the popover is 0.22 (skia) / 0.21 (femtovg) against 52.36 for a tint-only popover, a **99.6%** drop (limit 80%).
+## Machine state and method
 
-## 2. §6.1 pass/fail, compare on, blur on, 1920x1080 (median run of 3)
+* Ryzen 7 9800X3D, RTX 5080, Windows 11 26300, 31.7 GB RAM (11.9 GB free at the end), display 2560 wide at **279 Hz**, 100% scaling, not elevated. The sampler ran in a normal shell.
+* **The owner's desktop was in use during every run.** VS Code was the foreground window (the spike window was behind it). Also running: another app, another app, another app, another app, and **Mem Reduct (`memreduct.exe`, pid 18540, running since 11/29)**. Mem Reduct was still running when I stopped. I did not touch it and did not run an A/B. Power plan and AC state were not checked.
+* Each run: app started with `--seconds 145`, sampler started about 3.5 s later. Window = 10 s warm-up, then 120 s, counted from the first rendered frame (frame CSV) and from sampler sample 10 to 130. 3 runs per config, interleaved by renderer and config; the table row is the run with the median UI-thread p95. Per-run ranges are in the spread table.
+* **PresentMon fallback.** PresentMon 2.6.0 needs elevation and the shell is not elevated (`run-presentmon.ps1` exits 3). The "present interval" row is the in-app interval between `AfterRendering` notifiers of consecutive new frames. It is a CPU-side proxy for `MsBetweenPresents`, not a display-change time.
+* "UI-thread time" is measured two ways. Main row: `ui_busy` = BeforeRendering to AfterRendering. Strict row: frame arrival (producer publish) to submit done, which also includes the event-loop wake-up (median 0.2 ms, p95 about 1.4 ms).
+* CPU is the raw process figure; the producer thread costs about 0.15 ms per frame (about 0.01 cores), not subtracted. Memory is net of the 17.8 MiB (18.7 MB) source ring unless it says "gross". WS = working set, private = private bytes.
+* Analysis: `common\measure\analyze.py`, `report.py`, `check-coverage.py`; drivers `run-one.ps1`, `run-phase.ps1`. All 24 + 6 + 2 + 13 + 8 kept runs pass the coverage check (see Incidents).
 
-Source: `python -I common\measure\report.py results gate` and `... matrix`, folder `matrix\`, runs `*-con-bon-run1..3`. Median run: skia `run3`, femtovg `run2`. Ranges are min..max over the 3 runs.
+## S-A pass/fail table, compare on, blur on, 1920x1080 (median run of 3)
 
-| Row | Threshold | skia | | femtovg-wgpu | |
-|---|---|---|---|---|---|
-| Source frames shown | >= 99.5% | 100.00% (0 dropped); all 3 runs 100.00% | PASS | 100.00% (0 dropped); all 3 runs 100.00% | PASS |
-| Present interval p95 (proxy) | <= 18.0 ms | 17.48 (17.42..18.26) | PASS (run2 = 18.26 over) | 17.13 (17.08..17.23) | PASS |
-| Present interval p99 (proxy) | <= 22.0 ms | 18.18 (18.04..18.99) | PASS | 17.74 (17.60..18.04) | PASS |
-| UI-thread busy p95 | <= 3.0 ms | 2.56 (2.38..3.85) | PASS (run2 = 3.85 over) | 1.03 (0.93..1.52) | PASS |
-| UI-thread busy p99 | <= 6.0 ms | 3.03 (2.81..4.44) | PASS | 1.31 (1.17..1.96) | PASS |
-| Process CPU, mean | <= 0.40 cores | 0.110 (0.110..0.136) | PASS | 0.105 (0.092..0.105) | PASS |
-| GPU 3D, mean | <= 10% | 1.87% (1.60..1.87) | PASS | 1.50% (1.48..1.55) | PASS |
-| Working set, net of ring | <= 150 MB | 115 MB max (mean 115) | PASS | 115 MB max (mean 115) | PASS |
-| Private bytes, net of ring | <= 220 MB | **260 MB** (249..260); gross 278 (267..278) | **FAIL** | 218 MB (216..218); gross 236 (234..236) | PASS (2 MB margin) |
-| Memory growth, 10 min soak | <= 5 MB | +0.4 MB (first minute 512.2 -> last minute 512.6) | PASS | +0.8 MB (240.0 -> 240.7) | PASS |
-| Split drag, 60 Hz pointer moves | UI p95 <= +1.0 ms, no extra drops | +0.26 ms (2.56 -> 2.82), 0 -> 0 drops in the median run | PASS, with caveat (below) | -0.05 ms (1.03 -> 0.98), 0 -> 0 drops | PASS |
-| Colour patches | within +-2 | all within 1 | PASS | all within 1 | PASS |
-| Blur (variance drop vs tint) | >= 80% | 99.6% | PASS | 99.6% | PASS |
+### skia (run `matrix\skia-con-bon-run3`)
 
-Notes on the table:
-
-* "Without jump" private bytes: none of the 3 `con-bon` runs of either renderer contains the ~240 MB jump (gross private is flat 234 to 278 MB for all six, `private-scan.py`). So the raw figures above **are** the without-jump figures. The same configs with the jump are in section 4.3: skia drag/soak runs sit at ~510 MB gross (~494 net), and no gate run was in that state.
-* Working set: the sampler's working set is trimmed by Mem Reduct in about a third of the runs (means 21 to 40 MB in a few). The row uses the mean and max of the median run; max net is 115 MB for both and cannot pass or fail differently in the other runs (maxima are 114 to 118).
-* Drag caveat (skia): all three skia drag runs were in the jump state (gross private 511 to 512 MB) while the no-drag runs were not, so this delta is confounded. Drag run1 dropped 34 frames (99.53% shown) and had UI p95 4.62 ms; run2 and run3 had 0 drops (UI p95 2.63 / 2.82). Femtovg drag runs: 0 drops, UI p95 0.95..1.23.
-* Skia's UI-thread pass is thin: UI p95 per run is 2.38, 2.56 and 3.85 ms against 3.0 (one run over), and the interval p95 of run2 is 18.26 ms (line 18.0). The README's smoke-run warning that skia sits close to the 3.0 ms line holds.
-
-## 3. The 4-config matrix (median run, 1920x1080, `matrix\`)
-
-CPU in cores. WS and private are net of the 17.8 MiB ring. `write_texture` is p50 of the four `queue.write_texture` calls.
-
-| renderer | compare | blur | shown % (dropped) | interval p95 / p99 ms | UI busy p95 / p99 ms | CPU | GPU 3D % | WS MB | private MB | write_texture p50 ms |
-|---|---|---|---|---|---|---|---|---|---|---|
-| skia | off | off | 100.00 (0) | 17.06 / 17.52 | 0.50 / 0.63 | 0.058 | 1.09 | 111 | 242 | 0.18 |
-| femtovg-wgpu | off | off | 100.00 (0) | 17.06 / 17.47 | 0.67 / 0.84 | 0.069 | 1.20 | 111 | 214 | 0.17 |
-| skia | off | on | 100.00 (0) | 17.09 / 17.74 | 0.65 / 0.81 | 0.075 | 1.21 | 97 | 242 | 0.18 |
-| femtovg-wgpu | off | on | 100.00 (0) | 17.14 / 17.88 | 0.89 / 1.15 | 0.079 | 1.41 | 115 | 220 | 0.18 |
-| skia | on | off | 100.00 (0) | 17.92 / 18.38 | 3.02 / 3.49 | 0.116 | 1.57 | 114 | 248 | 2.04 |
-| femtovg-wgpu | on | off | 100.00 (0) | 17.13 / 17.89 | 0.98 / 1.22 | 0.104 | 1.35 | 23 | 217 | 0.34 |
-| skia | on | on | 100.00 (0) | 17.48 / 18.18 | 2.56 / 3.03 | 0.110 | 1.87 | 115 | 260 | 1.56 |
-| femtovg-wgpu | on | on | 100.00 (0) | 17.13 / 17.74 | 1.03 / 1.31 | 0.105 | 1.50 | 115 | 218 | 0.32 |
-
-Spread over the 3 runs (`report.py matrix`, "matrix spread"):
-
-* Shown %: min 94.07% (femtovg `con-boff`) and 96.25% (skia `con-boff`). Both come from the disturbed `con-boff` runs with 1 to 4 s stalls. All other configs are 99.85% or higher. Skia `con-boff` UI p95 spans 2.53..8.69 ms for the same reason.
-* Femtovg `coff-boff` private 214..463 MB: run1 carries the jump (section 4.3).
-* WS net 21..115 (femtovg `con-*`) and 72..111 (skia): working-set trims by Mem Reduct. The femtovg `con-boff` WS of 23 MB in the table is a trimmed run, not a real saving.
-* Cost of compare on: skia's `write_texture` goes from 0.18 to 1.56..2.04 ms and UI p95 from 0.50..0.65 to 2.56..3.02 ms. Femtovg goes from 0.17 to 0.32..0.34 ms and UI p95 from 0.67..0.89 to 0.98..1.03 ms. Blur adds 0.15 ms (skia) to 0.22 ms (femtovg) of UI p95 with compare off, nothing measurable with compare on, and under 0.5 point of GPU.
-
-## 4. Drag, soak, memory breakdown, staging-upload fix
-
-### 4.1 Split drag at 60 Hz (`drag\`, 3 runs per renderer, 120 s, `--drag-split`)
-
-| renderer | config | UI busy p95 ms (median run; range) | UI p99 | interval p95 / p99 | shown % (dropped) | CPU | GPU 3D % | extra redraws/s |
-|---|---|---|---|---|---|---|---|---|
-| skia | no drag | 2.56 (2.38..3.85) | 3.03 | 17.48 / 18.18 | 100.00 (0) | 0.110 | 1.87 | 3.8 |
-| skia | drag 60 Hz | 2.82 (2.63..4.62) | 3.16 | 17.41 / 18.37 | 100.00 (0) | 0.101 | 2.46 | 58.2 |
-| femtovg-wgpu | no drag | 1.03 (0.93..1.52) | 1.31 | 17.13 / 17.74 | 100.00 (0) | 0.105 | 1.50 | 3.8 |
-| femtovg-wgpu | drag 60 Hz | 0.98 (0.95..1.23) | 1.20 | 17.29 / 17.92 | 100.00 (0) | 0.113 | 2.48 | 59.1 |
-
-Delta of UI p95 between median runs: skia +0.26 ms, femtovg -0.05 ms. Dragging adds about 55 redraws per second and about 1 point of GPU on both. Skia drag run1: 34 frames dropped (99.53%).
-
-### 4.2 10-minute soak (`soak\`, compare on, blur on, 1920x1080, `window=600`)
-
-| renderer | shown % (dropped) | UI busy p95 ms | interval p95 / p99 ms | private first minute -> last minute (growth) MB, gross | private range | WS first -> last minute | CPU | GPU 3D % |
-|---|---|---|---|---|---|---|---|---|
-| skia | 100.00 (0) | 3.73 | 17.66 / 18.39 | 512.2 -> 512.6 (+0.4) | 8.8 | 132.5 -> 36.6 | 0.136 | 1.67 |
-| femtovg-wgpu | 100.00 (0) | 1.03 | 17.10 / 17.68 | 240.0 -> 240.7 (+0.8) | 1.2 | 132.1 -> 37.9 | 0.095 | 1.50 |
-
-* No growth trend on either renderer. The first-vs-last-minute means differ by under 1 MB. Skia's private bytes oscillate inside a band 8.8 MB wide, so a single first-to-last sample difference can read +8.4 MB (`phase-soak.log`); that is the band, not a trend.
-* The skia soak ran in the jump state (about 512 MB gross, section 4.3). Its UI p95 of 3.73 ms is above the 3.0 ms line (not a soak row, but a warning).
-* The WS fall of about 95 MB is Mem Reduct trimming the working set, not a leak. Private bytes did not fall.
-* The staging-upload variant has no soak run (`upload-fix\` holds 3 runs + 1 drag run per renderer only).
-
-### 4.3 Memory breakdown and the private-bytes jump
-
-Gross private bytes, mean over the window, no-jump runs only (`mem\`, `matrix\`; `report.py mem`, `private-scan.py`):
-
-| | skia | femtovg-wgpu |
-|---|---|---|
-| Empty window (renderer baseline, no producer, no textures) | 215 (runs 215, 216, 215); GPU dedicated 157 MB | 198 (198, 199, 198); GPU dedicated 141 MB |
-| 960x540, compare on, blur on (ring 4.4 MiB) | 231 (233, 231, 231) | 192 (the one run without the jump; the other two read 440 and 438) |
-| 1920x1080, compare on, blur on (ring 17.8 MiB) | 267 / 267 / 278 | 235 / 236 / 234 |
-| Of that: source ring | 17.8 | 17.8 |
-| Of that: textures, staging buffers, renderer surfaces above the empty window and the ring | 267 - 215 - 17.8 = about 34 (up to 45 for run3) | 235 - 198 - 17.8 = about 19 |
-| Net of ring (gate figure) | 249 / 249 / 260 | 217 / 218 / 216 |
-| GPU dedicated, 1080p | 174..176 MB | 149 MB |
-
-Reading: the renderer baseline costs 17 MB more on skia (215 vs 198). At 1080p skia adds about 15 MB more for surfaces on top of that (blur and compare). The empty window with `--no-wgpu` on skia is 227 MB (1 run), so the wgpu import itself is not what costs the memory: the renderer is. The 960x540 femtovg figure (192) is below its empty-window figure (198), which is within noise, so texture cost at 960x540 cannot be resolved from these runs.
-
-**The ~240 MB jump.** Some runs on both renderers add about 240 to 250 MB of private bytes in the first second and keep it (gross 1080p: skia 509..519, femtovg 480..483; 960x540 femtovg 435..440).
-
-| where seen | runs with the jump |
-|---|---|
-| matrix `matrix\` | femtovg `coff-boff` run1 (480 whole window), femtovg `con-boff` run2 (483 at the start, back to 234 later). Skia: none of 12 |
-| `drag\` | skia 3 of 3 (509..519), femtovg 0 of 3 |
-| `mem\` 960x540 | femtovg run1 (440), run2 (438), not run3 (192). Skia 0 of 3 |
-| `soak\` | skia (512), not femtovg |
-| `mem-diag*` (`--trace`, 50 s) | skia 9 of 15 (`mem-diag` 6 of 9, `mem-diag-nocolour` 3 of 6, at 507..520 gross), femtovg 6 of 6 (435..439, 3 of them released later in the run) |
-| `upload-fix\` (staging) | none of 8 runs (one transient peak of 390 at the first sample, then 318) |
-
-What the traces show (`trace-report.py mem-diag`, `mf-report.py mem-diag-frames\skia-mf-run*.log`, the `VM exit` lines of the app logs):
-
-* The growth happens in frames 2 to about 31 (0.1 to 0.9 s after the first frame), in steps of about 48 MB per 0.1 s: 8 MB per frame in the **upload stage** (`write_texture`), about 30 committed regions of 8 MB. The `VM exit` histogram shows 270 MB in the 4 to 16 MB class in jump runs against 22 to 43 MB in clean runs.
-* In the 4 `mem-diag-frames` skia runs, runs 1 and 3 show `u+8` on every one of the first 30+ frames and runs 2 and 4 show it almost never (upload increments total 12 MB). The code path is identical.
-* Not caused by the colour read-back (`mem-diag-nocolour\` jumps too), not by dragging (no-drag jumps too), not by the window resize events.
-* Release happens in 3 steps of 56 to 97 MB, 0.2 s apart: femtovg at 23.5 s, 45.2 s and 48.9 s (the end of the 50 s run) in three runs; skia at 3.5 s and 3.7 s in two runs.
-* **Cause: suspected Mem Reduct working-set trims or GPU-driver re-residency of the upload heaps. Unconfirmed.** The shape fits (random per run, whole-heap releases, both renderers, none in the staging variant), but no run was made with Mem Reduct closed.
-* **A/B that would confirm it:** quit Mem Reduct (tray menu, Exit, not just stop cleaning), then run 3 repeats each of `skia-con-bon-drag` (jump rate 3 of 3 today) and `femtovg-wgpu-960x540-con-bon` (2 of 3 today) with the existing `run-phase.ps1`/`run-one.ps1`. Jump in 0 of 6 would confirm Mem Reduct. Jump again would point at wgpu or the NVIDIA driver's upload allocation instead. About 10 minutes of runtime.
-
-### 4.4 Skia staging-upload fix (`upload-fix\`, `--upload staging`, ring of 4 mapped buffers, `copy_buffer_to_texture`)
-
-Compare on, blur on, 1080p, 3 runs (median run; range):
-
-| | skia default (`write`) | skia staging | femtovg default | femtovg staging |
-|---|---|---|---|---|
-| `write_texture` / upload p50 | 1.56 ms (1.56..2.92) | 0.30 ms (0.30..0.47) | 0.32 ms | 0.31 ms |
-| UI busy p95 / p99 | 2.56 / 3.03 (2.38..3.85) | **0.79 / 0.97** (0.77..1.39) | 1.03 / 1.31 | 0.95 / 1.16 |
-| interval p95 / p99 | 17.48 / 18.18 | 17.03 / 17.52 | 17.13 / 17.74 | 17.08 / 17.81 |
-| frames shown | 100.00% | 100.00% | 100.00% | 100.00% |
-| CPU, GPU 3D % | 0.110, 1.87 | 0.073, 1.32 | 0.105, 1.50 | 0.091, 1.37 |
-| private net of ring (gross) | 260 (278) | **301** (319); fails 220 | 218 (236) | **269** (287); would fail 220 |
-| GPU dedicated | 175 MB | 229 MB | 149 MB | 197 MB |
-| drag UI p95 (1 run) | 2.82 (median of 3) | 0.71, 100.00% shown | 0.98 | 0.90, 100.00% shown |
-
-* The staging path removes skia's UI-thread cost (p95 2.56 -> 0.79 ms, `write_texture` p50 1.56 -> 0.30 ms) and brings skia level with femtovg. It does not fix the memory row: private bytes go up by about 41 MB (skia) and 51 MB (femtovg). Each of the 4 slots holds the four planes of one pair (about 6.2 MB), and the GPU dedicated figure also rises (skia +54 MB, femtovg +48 MB).
-* The ring size matters (`ring-test\`, single 40 s runs, `--ring 2|3`, default 4): gross private skia 286 (ring 2) / 292 (ring 3) against 319 (ring 4); femtovg 255 / 257 against 287. Skia ring 2 run1 dropped 5 frames (99.79%), run2 dropped none. Too few runs to set the ring size.
-* The cause of the skia `write_texture` cost in the default path (2.0 ms against 0.3 ms with identical code and wgpu 30.0.2) is still not found. The staging buffer avoids it.
-* No jump was seen in any of the 8 staging runs.
-
-## 5. Verdict per DESIGN §6.1
-
-* "Slint passes S-A if at least one renderer passes every row." **`femtovg-wgpu` passes all 13 rows of the table in section 2**, in the median run and in each of the 3 runs (the private row by 2 MB; a run in the jump state would fail it, and none of the 3 gate runs was in that state). **Slint passes S-A.**
-* **Skia fails** the private-bytes row (249 to 260 net against 220, in every run) and passes the frame rows only with a thin margin on UI p95 (run2: 3.85 ms and interval p95 18.26 ms over). With the staging fix its UI rows pass with room, and the private row still fails (301 net).
-* The "blur only" fallback of the verdict does not apply: blur passes on both renderers (99.6%). DESIGN risk R2 (blur only on one renderer) is retired for these two renderers, and R3 (Skia size) is moot because Skia is not needed for blur.
-* Not tested here: window-level acrylic/Mica with these renderers, 150% scale, display refresh other than 279 Hz (vsync wait is outside the measured notifier window), true present times (no PresentMon), a run with Mem Reduct closed.
-
-### Recommended default renderer: `femtovg-wgpu`
-
-| | skia | femtovg-wgpu |
-|---|---|---|
-| Passes every §6.1 row | no (private bytes) | yes |
-| UI-thread p95 / p99 at 1080p compare + blur | 2.56 / 3.03 ms (up to 3.85 / 4.44) | 1.03 / 1.31 ms (up to 1.52 / 1.96): about 2.5x the headroom |
-| Same, with the staging upload | 0.79 / 0.97 ms | 0.95 / 1.16 ms |
-| CPU / GPU 3D | 0.110 cores / 1.87% | 0.105 cores / 1.50% |
-| Private bytes, net of ring | 260 (empty window alone 215 gross) | 218 (empty window alone 198 gross) |
-| GPU dedicated memory | 175 MB | 149 MB |
-| Exe size | 21.3 MiB | 18.2 MiB |
-| Build | prebuilt Skia download, extra `wgpu`/`wgsl` feature line | pure Rust, no extra line |
-| Blur / colour | works / within 1 | works / within 1 |
-
-Reasons: cost (equal CPU, lower GPU and memory), UI-thread headroom (the default `write_texture` path costs skia 2 ms per frame at 6.2 MB per frame and femtovg 0.3 ms), exe size (3.3 MB smaller), memory (42 MB lower private bytes at 1080p, the only row that separates them), and no feature workaround. Skia has no measured advantage in S-A. Choose Skia only if a later spike (acrylic, text quality, S-B widgets) needs something that FemtoVG-wgpu lacks.
-Watch items for the kit: (1) femtovg's private margin is 2 MB, so treat the 220 MB line as soft (an empty window is already 198 MB gross); (2) run the Mem Reduct A/B before the owner relies on any private-bytes number; (3) if skia is ever chosen, ship the staging upload.
-
-## 6. Executable sizes (`slint-preview\target\<variant>\release\slint-preview.exe`, release profile of DESIGN §6.0, stripped)
-
-| renderer | bytes | MiB | MB |
+| Row | Value | Threshold | Result |
 |---|---|---|---|
-| skia | 22,368,256 | 21.3 | 22.4 |
-| femtovg-wgpu | 19,075,584 | 18.2 | 19.1 |
-| difference | 3,292,672 | 3.1 | 3.3 |
+| Source frames shown | 100.00% (0 dropped); all 3 runs 100.00% | >= 99.5% | PASS |
+| Present interval p95 | 17.48 ms (runs 17.42 / 17.48 / **18.26**) | <= 18.0 | PASS on median; **fails 1 of 3 runs** |
+| Present interval p99 | 18.18 ms (runs up to 18.99) | <= 22.0 | PASS |
+| UI-thread busy p95 | 2.56 ms (runs 2.38 / 2.56 / **3.85**) | <= 3.0 | PASS on median; **fails 1 of 3 runs** |
+| UI-thread busy p99 | 3.03 ms (runs up to 4.44) | <= 6.0 | PASS |
+| (strict) arrival -> submit p95 / p99 | 2.84 / 3.79 ms (runs up to **4.92** p95) | <= 3.0 / 6.0 | PASS on median; fails p95 in 1 of 3 runs |
+| Process CPU | 0.110 cores (runs 0.110..0.136) | <= 0.40 | PASS |
+| GPU 3D | 1.87% (1.60..1.87) | <= 10 | PASS |
+| Working set, net of ring | 115 MB (gross 133; runs 87..115 net, the low ones are OS trims) | <= 150 | PASS |
+| Private bytes, net of ring | **260 MB** (gross 278; runs 249..260; smoke 248) | <= 220 | **FAIL** |
+| Memory growth, 10-min soak | WS 132.5 -> 36.6 MB (OS trim, no growth); private 512.2 -> 512.6 (**+0.4 MB**) | <= 5 MB | PASS |
+| Split drag at 60 Hz | median run +0.26 ms (2.82 vs 2.56); worst drag run 4.62 ms with 34 drops (99.53% shown) | <= +1.0 ms, no extra drops | PASS on median; **1 of 3 runs adds drops** |
+| Colour patches | all 8 within 1 (PASS in every run's log) | within +-2 | PASS |
+| Blur | 99.6% variance drop | >= 80% | PASS |
 
-Both binaries include the `--upload staging` code (built 2026-12-02 20:56). The README's earlier figure for femtovg (18.1) predates the staging code.
+### femtovg-wgpu (run `matrix\femtovg-wgpu-con-bon-run2`)
 
-Build check for this summary, in `spikes\slint-preview` (not run):
-`cargo build --release --features skia --target-dir target/skia` and `cargo build --release --features femtovg-wgpu --target-dir target/femtovg-wgpu`: both `Finished` (exit code 0, up to date, 0.6 s and 1.5 s). The `--target-dir` flag is the README's; without it cargo would start a fresh target and rebuild Skia from scratch.
+| Row | Value | Threshold | Result |
+|---|---|---|---|
+| Source frames shown | 100.00% (0 dropped); all 3 runs 100.00% | >= 99.5% | PASS |
+| Present interval p95 | 17.13 ms (runs 17.08..17.23) | <= 18.0 | PASS |
+| Present interval p99 | 17.74 ms (up to 18.04) | <= 22.0 | PASS |
+| UI-thread busy p95 | 1.03 ms (runs 0.93 / 1.03 / 1.52) | <= 3.0 | PASS |
+| UI-thread busy p99 | 1.31 ms (up to 1.96) | <= 6.0 | PASS |
+| (strict) arrival -> submit p95 / p99 | 0.99 / 1.57 ms (up to 1.48 p95) | <= 3.0 / 6.0 | PASS |
+| Process CPU | 0.105 cores (0.092..0.105) | <= 0.40 | PASS |
+| GPU 3D | 1.50% (1.48..1.55) | <= 10 | PASS |
+| Working set, net of ring | 115 MB (gross 132; trimmed runs 21 MB) | <= 150 | PASS |
+| Private bytes, net of ring | **218 MB** (gross 236; runs 216..218; soak run **222**) | <= 220 | PASS (2 MB margin) |
+| Memory growth, 10-min soak | WS 132.1 -> 37.9 MB (OS trim); private 240.0 -> 240.7 (**+0.8 MB**) | <= 5 MB | PASS |
+| Split drag at 60 Hz | median run -0.05 ms (0.98 vs 1.03); range 0.95..1.23; 0 drops in all 3 runs | <= +1.0 ms, no extra drops | PASS |
+| Colour patches | all 8 within 1 | within +-2 | PASS |
+| Blur | 99.6% variance drop | >= 80% | PASS |
 
-## 7. Where each number comes from
+The pass thresholds apply to compare on, blur on. The caveats that matter: the private-bytes row on femtovg has a 2 MB margin, and a high-mode run (below) would fail it.
 
-| Item | Files |
-|---|---|
-| Matrix, gate, spread | `matrix\*-frames.csv`, `*-sampler.csv`, `*-app.log` via `report.py matrix`, `report.py gate`; `matrix-extra-reruns\` holds 2 extra skia `coff-bon` runs (not used in the tables) |
-| Coverage | `check-coverage.py matrix` |
-| Drag | `drag\*`, `report.py drag` |
-| Soak | `soak\*`, `report.py soak` (window 600), `phase-soak.log` |
-| Memory breakdown | `mem\*` (`report.py mem`), `private-scan.py` for the per-run levels, `phase-mem.log`, `phase-mem2.log` |
-| Jump | `mem-diag\`, `mem-diag-nocolour\`, `mem-diag-frames\`, `trace-report.py`, `mf-report.py`, `VM exit` lines in the `*-app.log` files, `phase-memdiag.log` |
-| Staging fix | `upload-fix\*` (`report.py upload`, `run-detail.py`), `ring-test\*`, `phase-upload.log` |
-| Colour, blur, smoke | top-level `slint-preview-*-smoke.log`, `blur-*.png`, README "Smoke results" |
-| Per-run detail | `run-detail.py`, `private-scan.py` |
+## All 8 configs (median run each, 120 s window, 1080p)
+
+| renderer | compare | blur | shown % (dropped) | interval p95 / p99 ms | UI busy p95 / p99 ms | arrive->submit p95 ms | CPU cores | GPU 3D % | WS MB net | private MB net | write_texture p50 ms |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| skia | off | off | 100.00 (0) | 17.06 / 17.52 | 0.50 / 0.63 | 0.74 | 0.058 | 1.09 | 111 | 242 | 0.18 |
+| femtovg-wgpu | off | off | 100.00 (0) | 17.06 / 17.47 | 0.67 / 0.84 | 0.75 | 0.069 | 1.20 | 111 | 214 | 0.17 |
+| skia | off | on | 100.00 (0) | 17.09 / 17.74 | 0.65 / 0.81 | 0.78 | 0.075 | 1.21 | 97 | 242 | 0.18 |
+| femtovg-wgpu | off | on | 100.00 (0) | 17.14 / 17.88 | 0.89 / 1.15 | 0.87 | 0.079 | 1.41 | 115 | 220 | 0.18 |
+| skia | on | off | 100.00 (0) | 17.92 / 18.38 | 3.02 / 3.49 | 3.81 | 0.116 | 1.57 | 114 | 248 | 2.04 |
+| femtovg-wgpu | on | off | 100.00 (0) | 17.13 / 17.89 | 0.98 / 1.22 | 1.10 | 0.104 | 1.35 | 23 | 217 | 0.34 |
+| skia | on | on | 100.00 (0) | 17.48 / 18.18 | 2.56 / 3.03 | 2.84 | 0.110 | 1.87 | 115 | 260 | 1.56 |
+| femtovg-wgpu | on | on | 100.00 (0) | 17.13 / 17.74 | 1.03 / 1.31 | 0.99 | 0.105 | 1.50 | 115 | 218 | 0.32 |
+
+Spread over the 3 runs of each config (min..max), compare on:
+
+| renderer | compare | blur | shown % | interval p95 | UI p95 | UI p99 | private net |
+|---|---|---|---|---|---|---|---|
+| skia | on | off | 96.25..100.00 | 17.78..21.14 | 2.53..8.69 | 2.97..20.66 | 248..255 |
+| femtovg-wgpu | on | off | 94.07..100.00 | 17.13..17.25 | 0.92..1.09 | 1.18..1.44 | 215..217 |
+| skia | on | on | 100.00 | 17.42..18.26 | 2.38..3.85 | 2.81..4.44 | 249..260 |
+| femtovg-wgpu | on | on | 100.00 | 17.08..17.23 | 0.93..1.52 | 1.17..1.96 | 216..218 |
+
+Reading it: with compare off both renderers are far inside every limit (0.5 to 0.9 ms UI p95). The compare-on cost (6.2 MB per frame) is where Skia loses: `write_texture` x4 takes about 1.6 to 2.0 ms median on Skia against 0.32 ms on FemtoVG, with identical code on the same wgpu 30.0.2.
+
+## Split drag (compare on, blur on, 60 Hz scripted moves, 120 s)
+
+`--drag-split` calls the same Slint function as the pointer handler (`move-split`) from a 60 Hz timer; the bar sweeps 5% to 95% every 4 s. Each tick adds about 58 extra redraws per second (the app normally redraws only on new frames).
+
+| renderer | config | UI p95 ms median run (range) | UI p99 | interval p95 / p99 | shown % (dropped) | CPU | GPU 3D |
+|---|---|---|---|---|---|---|---|
+| skia | no drag (matrix) | 2.56 (2.38..3.85) | 3.03 | 17.48 / 18.18 | 100.00 (0) | 0.110 | 1.87 |
+| skia | drag | 2.82 (2.63..4.62) | 3.16 | 17.41 / 18.37 | 100.00 (median); run 1: 99.53 (34 dropped) | 0.101 | 2.46 |
+| femtovg-wgpu | no drag (matrix) | 1.03 (0.93..1.52) | 1.31 | 17.13 / 17.74 | 100.00 (0) | 0.105 | 1.50 |
+| femtovg-wgpu | drag | 0.98 (0.95..1.23) | 1.20 | 17.29 / 17.92 | 100.00 (0) | 0.113 | 2.48 |
+
+Caveat for Skia: all three Skia drag runs ran in the +240 MB private-bytes mode (about 510 MB gross), and the no-drag Skia runs did not. The drag delta on Skia is therefore confounded with that mode. With the staging upload, Skia drag UI p95 is 0.71 ms (1 run).
+
+## 10-minute soak (compare on, blur on, 600 s window, write_texture path)
+
+| renderer | frames shown (dropped) | UI p95 | interval p95 / p99 | WS first minute -> last minute | private first -> last | WS / private range | CPU | GPU 3D |
+|---|---|---|---|---|---|---|---|---|
+| skia | 100.00% (0 of 36000) | 3.73 ms | 17.66 / 18.39 | 132.5 -> 36.6 MB (-95.9) | 512.2 -> 512.6 MB (**+0.4**) | 98.6 / 8.8 | 0.136 | 1.67 |
+| femtovg-wgpu | 100.00% (0 of 36000) | 1.03 ms | 17.10 / 17.68 | 132.1 -> 37.9 MB (-94.2) | 240.0 -> 240.7 MB (**+0.8**) | 99.2 / 1.2 | 0.095 | 1.50 |
+
+No growth on either renderer (both pass <= 5 MB). The working set fell by about 95 MB once, about 3 minutes in. That is an OS or tool trim, not the app releasing memory (the app has no code that does that). The Skia soak ran in the high private-bytes mode (512 MB gross), which is also why its UI p95 (3.73 ms) is above the matrix run. The soak with the staging upload was not run (stopped by the owner).
+
+## Private bytes: where the figure comes from
+
+Gross private bytes, 120 s (60 s for the baselines) means, no source-ring subtraction:
+
+| renderer | empty Slint window (same features, no textures, no producer) | spike 960x540, compare on, blur on | spike 1080p, compare on, blur on | of which source ring |
+|---|---|---|---|---|
+| skia | 215 MB (215, 216, 215); Skia on its own D3D, no wgpu: 229 MB | 231 MB (233, 231, 231) | 266 to 278 MB | 4.4 / 17.8 MiB |
+| femtovg-wgpu | 198 MB (198, 199, 198) | 192 MB in the 1 low run; 440 / 438 in the other 2 (high mode) | 234 to 237 MB | 4.4 / 17.8 MiB |
+
+Split for the 1080p compare-on / blur-on gate, matrix runs:
+
+| | skia | femtovg-wgpu |
+|---|---|---|
+| Driver / renderer baseline (empty window) | 215 | 198 |
+| Spike textures, pipeline, staging in the driver (remainder) | about 33 to 45 | about 20 |
+| Source ring (in-process, subtracted by §6.0) | 17.8 | 17.8 |
+| **Gross** | 266 to 278 | 234 to 237 |
+| **Net of ring (threshold 220)** | 248 to 260 | 216 to 218 |
+
+* **The baseline alone is 198 to 215 MB, i.e. 90 to 98% of the 220 MB threshold.** Creating the DX12 device and the swapchain commits about 105 MB at once (private goes 53 -> 157 MB between `after-show` and `rendering-setup`, both renderers). The threshold is mostly a driver cost on this machine, not something the spike's textures or the ring drive. Sampler "GPU dedicated" is 141 to 157 MB for the empty window.
+* The VirtualQuery walk (`--vmstats`, low-mode Skia run `matrix\skia-con-bon-run1`) lists about 230 MB of committed private regions at 8 s (the rest of the 266 MB gross is kernel-side commit for GPU allocations that VirtualQuery cannot see): 2 x 32 MB, 31, 26, 18, 17 and 16 MB blocks and a few 8 MB regions. In a high-mode run about 30 more 8 MB regions appear (268 MB in the "<16 MB" bucket against 28 MB).
+* **A second mode adds about 240 MB.** In some runs private bytes grow by about 8 MB for each of the first 30 to 60 frames (steps of about 48 MB per 100 ms, from 0.5 s after the first rendered frame), then stay about 240 MB higher (about 500 MB gross on Skia, about 440 MB on FemtoVG at 960x540); in some runs the memory is released again later (FemtoVG at 960x540: 440 -> 192 MB at 23 to 49 s; Skia: 467 -> 267 MB at 3.8 s).
+  * Located with `--trace` per-frame lines (`results\mem-diag-frames\skia-mf-run*.log`, 4 runs, 200 frames each): the growth is inside `queue.write_texture` (the upload stage), about +8 MB on every frame in the high runs (summed positive increments 1602 to 1615 MB over 200 frames), and +11 to +12 MB in total in the low runs. It is not the draw, not Slint's render, not between frames.
+  * Ruled out: window focus / occlusion (the only winit events are two `Resized` events at +0.1 to +0.4 s; no `Focused` / `Occluded`); per-frame `Image` re-import and renderer re-setup (exactly one `setup-ok` and one `import-ok` in each of the 38 matrix, drag, soak and 960x540 logs); `device.poll` per frame (`--poll`, high mode still 2 of 3); my colour check (`--no-colour-check`, still high in 3 of 6 Skia runs and 3 of 3 FemtoVG 960x540 runs); frame-size scaling (the same 48 MB steps at 960x540); the sampler (a sampler-only run is flat at 265.7 MB); the popover (high mode also seen with blur off).
+  * It correlates with **time of day**, not with config. All 12 Skia matrix runs (18:08 to 19:14) were low. Skia runs from 19:17 on were mostly high (drag 3 of 3, the soak, 6 of 9 Skia `--trace` runs plus one transient), with low runs interleaved (20:35, 20:40, 20:41, 20:48 to 20:51). FemtoVG was high in 1 of its 15 matrix and drag runs (`coff-boff-run1`, 463 MB net) plus one transient (`con-boff-run2`: 445 MB at 8 s, 234 MB at exit), and in 3 of 3 of the 960x540 `--trace` runs and 2 of 3 of the earlier 960x540 runs. In the main phases (matrix, drag, soak, 960x540) 8 of 38 runs were high; all 8 staging-path runs were low.
+  * **Cause: suspected: Mem Reduct working-set trims / driver re-residency, unconfirmed.** What my data supports: a machine-state factor (the mode flips with time), a mechanism in wgpu's `write_texture` staging allocations (about 8 MiB blocks kept alive for about 30 frames), and one OS-level working-set collapse (more than 30% in a second) in 22 of 53 sampled runs. What it does not show: no periodicity and no alignment between those collapses, the frame stalls and the jump (below). The persistent staging ring avoids the whole thing (8 of 8 runs flat).
+  * **One short A/B would confirm it** (about 6 minutes): quit Mem Reduct, then run the Skia drag config (`run-one.ps1 -Renderer skia -Drag -VmStats -Window 30 -Warmup 5 -Extra "--trace"`) 3 times, and the same 3 times with Mem Reduct running. If the +240 MB steps vanish with it closed (private flat at about 270 MB gross), the cause is Mem Reduct. If they stay, the cause is wgpu / driver staging reclamation.
+
+### Mem Reduct check on the data I have (no new runs)
+
+* Frame stalls over 100 ms after the first 3 s: 12 stalls in 5 runs, none periodic. Times (s after first frame): femtovg-wgpu con-boff-run1 at 8.7, 9.2, 18.1, 22.1, 54.9 (up to 3.8 s long); skia con-boff-run1 at 118.2, 118.6; skia con-boff-run2 at 7.3, 100.4, 101.4; skia coff-boff-run1 at 7.7; skia drag-run3 at 7.7. The stalls at 7.3 to 8.7 s (0.2 to 0.6 s) match my own `--vmstats` walk at the 8 s mark (UI thread), inside the 10 s warm-up. The longer ones (2.1 s at 9.2 s, 3.8 s at 18.1 s, 2.7 s at 54.9 s, 1.7 s at 118.6 s) are all in compare-on / blur-off runs, at irregular times.
+* Working-set collapses: at most one per run, at 5 to 206 s into the run; the 600 s soaks show one each (at 182 s and 206 s of the sampler), not one every few minutes. They do not line up with the stalls (e.g. skia con-boff-run1: collapse at about 98 s, stall at 118 s).
+* Conclusion: nothing in the data shows a regular Mem Reduct interval. A trigger on a condition (rather than a timer) cannot be excluded. Mem Reduct is recorded as a **machine-state factor** for all numbers here, including the three disturbed runs below.
+
+## Skia upload fix (`--upload staging`, behind a flag; original path stays the default)
+
+Persistent ring of 4 mapped `MAP_WRITE | COPY_SRC` buffers (6.6 MB each, rows padded to 256 B): memcpy into the next free slot, unmap, 4x `copy_buffer_to_texture`, submit, re-map; `device.poll` each frame; falls back to `write_texture` when no slot is ready. Code: `slint-preview\src\gpu.rs` (`Staging`, `upload_staged`), flags `--upload staging`, `--ring N`.
+
+Compare on, blur on, 120 s, 3 runs each (median run):
+
+| | UI busy p95 / p99 | `write_texture` or staging copy p50 | interval p95 / p99 | CPU | GPU 3D | private net (gross) | UI p95 per run |
+|---|---|---|---|---|---|---|---|
+| skia, write_texture (default) | 2.56 / 3.03 | 1.56 ms | 17.48 / 18.18 | 0.110 | 1.87 | 260 (278) | 2.38, 2.56, 3.85 |
+| **skia, staging** | **0.79 / 0.97** | **0.30 ms** | 17.03 / 17.52 | 0.073 | 1.32 | 301 (319) | 1.39, 0.77, 0.79 |
+| femtovg, write_texture (default) | 1.03 / 1.31 | 0.32 ms | 17.13 / 17.74 | 0.105 | 1.50 | 218 (236) | 0.93, 1.03, 1.52 |
+| femtovg, staging | 0.95 / 1.16 | 0.31 ms | 17.08 / 17.81 | 0.091 | 1.37 | 269 (287) | 1.17, 0.95, 0.94 |
+
+* Skia: the upload cost drops from about 1.6 to 2.0 ms to 0.3 ms, UI p95 falls to under 1 ms in 2 of 3 runs, the run-to-run swing (2.4 to 3.9 ms) goes away, and Skia's private bytes stay flat at one mode (8 of 8 runs). Drag with staging: Skia 0.71 ms UI p95, FemtoVG 0.90 ms, 0 drops on both.
+* FemtoVG: no gain (1.03 -> 0.95 ms).
+* Cost: about +50 MB private on both (301 against 260 net on Skia, 269 against 218 on FemtoVG), so the private-bytes row fails on both renderers with the 4-slot ring. A 4-slot ring is 26.5 MB; the rest is allocator overhead.
+* Partial ring-size test (30 s windows, stopped by the owner, 1 or 2 runs each, so indicative only): 2 slots gross private 286 MB (Skia) and 255 MB (FemtoVG) against 4 slots 319 and 287; UI p95 1.04 / 1.28 ms (Skia, 2 runs), 1.48 ms (FemtoVG). 3 slots: 292 / 257 MB; 1.19 / 1.49 ms. The fallback counter never printed (teardown is not reached at quit), so ready-slot misses are unknown.
+* Decision: the original `write_texture` path stays the default, because the fix is not clearly better on both renderers (no gain, and +50 MB, on FemtoVG). It is the recommended path if Skia is ever needed: use `--upload staging` and a 2- to 3-slot ring.
+
+## Incidents and data hygiene
+
+* **Operator close: `matrix\skia-coff-bon-run3`.** The owner closed the spike window by hand (misclick) about 75 s into the run: 58 of 120 sampler samples, no frame CSV. It is **not an app failure** and not counted as one. Its files are in `discarded\skia-coff-bon-run3-*`; the config was rerun (`matrix\skia-coff-bon-run3-*`, full).
+* My own error: the first `-Only` rerun also redid `skia-coff-bon` run 1 and 2 (a PowerShell loop variable shadowed the `-Run` parameter). The original run 1 and 2 were restored to `matrix\`; the two extra, full reruns are kept in `matrix-extra-reruns\`. The script is fixed.
+* Instrument failure: `mem\femtovg-wgpu-960x540-con-bon-run2` lost its sampler to a locked file (the app ran the full 85 s). Moved to `discarded\sampler-file-lock-*`, rerun; `run-sampler.ps1` now retries its write.
+* Coverage check (`check-coverage.py`, run on every phase): matrix 24 of 24 full (last row at 144.5 to 144.7 s, 121 sampler samples, no early exit), drag 6 of 6, soak 2 of 2, mem 13 of 13, upload-fix 8 of 8. **No other run was truncated.**
+* Runs that ran to the end but dropped frames (kept, flagged): `matrix\femtovg-wgpu-con-boff-run1` (94.07% shown, stalls up to 3.8 s), `matrix\skia-con-boff-run1` (98.18%), `matrix\skia-con-boff-run2` (96.25%). All are compare-on / blur-off, not the gate config; the median runs used in the tables are clean (100.00%). Cause unknown; machine state (Mem Reduct, desktop use) is the suspect.
+* Stopped by the owner, so **not done**: the Mem Reduct A/B; the 10-minute soak with the staging path (`run-phase.ps1 -Phase soak-staging`); the full ring-size test (5 of 8 planned 30 s runs finished, one interrupted run in `discarded\interrupted-by-owner-stop-*`).
+* **Builds.** After the tree moved to `<repo>`, both release variants were rebuilt from scratch with the final code: `cargo build --release --features femtovg-wgpu --target-dir target/femtovg-wgpu` (Finished, 3m 05s, exe 18.2 MB) and `--features skia --target-dir target/skia` (Finished, 1m 29s, exe 21.3 MB). `cargo test` in `common\nv12-source`: 9 passed, 0 failed.
+* No `slint-preview` process was running when I finished (stopped at the owner's request). Mem Reduct (pid 18540) was still running and untouched.
+
+## Files
+
+* Matrix: `results\matrix\<renderer>-c{on|off}-b{on|off}-run{1..3}-{frames.csv,sampler.csv,sampler.csv.summary.txt,app.log}`
+* Drag: `results\drag\`; soak: `results\soak\`; private-bytes baselines: `results\mem\` (`*-empty-run*`, `*-960x540-con-bon-run*`, `skia-empty-nowgpu-run1`); staging fix: `results\upload-fix\`; targeted traces: `results\mem-diag\`, `results\mem-diag-nocolour\`, `results\mem-diag-frames\`; ring test: `results\ring-test\`; discarded runs: `results\discarded\`; extra reruns: `results\matrix-extra-reruns\`; run progress: `results\progress.log`, `results\phase-*.log`.
+* Tools: `common\measure\run-one.ps1`, `run-phase.ps1`, `run-diag-mem.ps1`, `analyze.py`, `report.py`, `check-coverage.py`, `trace-report.py`, `mf-report.py`.
+* Code changes (all in `slint-preview`): `src\main.rs` (flags `--drag-split`, `--empty`, `--no-wgpu`, `--upload`, `--ring`, `--vmstats`, `--trace`, `--poll`, memory phase logging), `src\gpu.rs` (staging ring), `ui\app.slint` (`public function move-split`, `video-w`, `video-h`), `Cargo.toml` (`windows` feature `Win32_System_Memory`).
