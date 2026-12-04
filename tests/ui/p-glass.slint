@@ -25,6 +25,9 @@ export component GlassProbe inherits Window {
     GlassSurface { x: 280px; y: 60px; width: 60px; height: 40px; selected: true; }
     GlassSurface { x: 0px; y: 120px; width: 120px; height: 44px; radius: 0px; edges: GlassEdges.bottom; elevated: false; material: Material.lite; }
     GlassScrim { x: 140px; y: 120px; width: 60px; height: 40px; }
+    // HIG redesign: the edge that faces the content, on a sidebar (trailing) and a docked inspector (leading).
+    GlassSurface { x: 210px; y: 120px; width: 60px; height: 40px; radius: 0px; edges: GlassEdges.trailing; elevated: false; material: Material.lite; }
+    GlassSurface { x: 280px; y: 120px; width: 60px; height: 40px; radius: 0px; edges: GlassEdges.leading; elevated: false; material: Material.lite; }
 }
 
 // G4: the cost of one surface, in elements: an elevated surface, a flat one, and a ghost and a standard Button (the ghost

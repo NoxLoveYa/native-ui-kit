@@ -7,8 +7,8 @@ import { Theme } from "@nuk/tokens.slint";
 
 export component SlintCredit inherits Text {
     text: @tr("Built with Slint 1.19.1 (GPLv3) and native-ui-kit.");
-    color: Theme.t.dim;
-    font-size: Theme.t.font.small;
+    color: Theme.t.label-secondary;
+    font-size: Theme.t.font.subheadline;
     wrap: word-wrap;
 }
 {%- else %}
@@ -23,7 +23,7 @@ import { AboutSlint, Palette } from "std-widgets.slint";
 export component SlintCredit inherits Rectangle {
     // AboutSlint picks its logo from the system colour scheme; the app's theme decides here, so the logo stays visible
     // on both Liquid Dark and Liquid Light whatever the system says.
-    private property <bool> dark: Theme.t.bg.to-hsv().value < 0.5;
+    private property <bool> dark: Theme.t.window-background.to-hsv().value < 0.5;
 
     min-height: about.min-height;
     preferred-height: about.preferred-height;

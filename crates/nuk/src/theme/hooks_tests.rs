@@ -247,7 +247,7 @@ fn a_new_window_starts_with_what_the_others_show() {
 // ---- the effective window material (the Chrome fallback) --------------------------------------
 
 fn bg_alpha(w: &Mock) -> u64 {
-    w.applied.borrow().last().and_then(|(kit, _)| kit["bg"]["alpha"].as_u64()).unwrap()
+    w.applied.borrow().last().and_then(|(kit, _)| kit["window-background"]["alpha"].as_u64()).unwrap()
 }
 
 #[test]
@@ -268,7 +268,7 @@ fn a_window_without_a_backdrop_gets_an_opaque_page() {
     assert!(events.borrow().iter().any(|e| matches!(e, ThemeEvent::Applied { .. })));
 
     // Every theme, also the next one, and a theme that asks for Acrylic.
-    s.add_theme_json("acrylic", r##"{ "name": "A", "mode": "dark", "kit": { "window-backdrop": "acrylic", "bg": "#090b0e40" } }"##);
+    s.add_theme_json("acrylic", r##"{ "name": "A", "mode": "dark", "kit": { "window-backdrop": "acrylic", "window-background": "#090b0e40" } }"##);
     s.select(&ThemeId::user("acrylic")).unwrap();
     assert_eq!(s.resolved().backdrop, WindowBackdrop::None);
     assert_eq!(bg_alpha(&window), 255);

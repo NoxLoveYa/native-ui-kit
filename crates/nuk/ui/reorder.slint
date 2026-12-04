@@ -231,7 +231,7 @@ export component ReorderRow inherits Rectangle {
 
                                 Icon {
                                     source: Icons.grip;
-                                    tint: root.dragged ? Theme.t.accent : touch.has-hover ? Theme.t.text : Theme.t.dim;
+                                    tint: root.dragged ? Theme.t.accent : touch.has-hover ? Theme.t.label : Theme.t.label-secondary;
                                     x: (parent.width - self.width) / 2;
                                     y: (parent.height - self.height) / 2;
                                 }
@@ -468,7 +468,7 @@ export component ReorderList inherits Rectangle {
         width: root.width - 2 * Theme.t.space.xs;
         height: 2px;
         border-radius: 1px;
-        background: ReorderMath.snap-to-source(root.state.from, root.state.gap) == root.state.from ? Theme.t.faint : Theme.t.accent;
+        background: ReorderMath.snap-to-source(root.state.from, root.state.gap) == root.state.from ? Theme.t.label-tertiary : Theme.t.accent;
     }
 
     // The ghost: a regular-glass pill with the row's name, following the pointer (pointer mode only).
@@ -480,13 +480,13 @@ export component ReorderList inherits Rectangle {
         GlassSurface {
             material: Material.regular;
             elevated: true;
-            radius: Theme.t.radius.pill ? parent.height / 2 : Theme.t.radius.control;
+            radius: Theme.radius-for(parent.height);
         }
         ghost-text := Text {
             x: Theme.t.space.l;
             width: parent.width - 2 * Theme.t.space.l;
             text: root.state.label;
-            color: Theme.t.text-on-glass;
+            color: Theme.t.label-on-glass;
             font-size: Theme.t.font.body;
             font-weight: Theme.t.font.weight-medium;
             vertical-alignment: center;

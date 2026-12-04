@@ -48,7 +48,7 @@ export component MenuRowSkin inherits Rectangle {
             width: Theme.t.size.icon;
             Icon {
                 source: root.entry.icon;
-                tint: Theme.t.dim-on-glass;
+                tint: Theme.t.label-secondary-on-glass;
                 y: (parent.height - self.height) / 2;
             }
         }
@@ -58,7 +58,7 @@ export component MenuRowSkin inherits Rectangle {
             horizontal-stretch: 1;
             Text {
                 text: root.entry.label;
-                color: Theme.t.text-on-glass;
+                color: Theme.t.label-on-glass;
                 font-size: Theme.t.font.body;
                 font-weight: Theme.t.font.weight-medium;
                 overflow: elide;
@@ -66,8 +66,8 @@ export component MenuRowSkin inherits Rectangle {
             }
             if root.two-lines: Text {
                 text: root.entry.detail;
-                color: Theme.t.dim-on-glass;
-                font-size: Theme.t.font.small;
+                color: Theme.t.label-secondary-on-glass;
+                font-size: Theme.t.font.subheadline;
                 overflow: elide;
                 accessible-role: none;
             }
@@ -80,8 +80,8 @@ export component MenuRowSkin inherits Rectangle {
             background: Theme.t.accent-soft;
             badge-text := Text {
                 text: root.entry.badge;
-                color: Theme.t.text-on-glass;
-                font-size: Theme.t.font.small;
+                color: Theme.t.label-on-glass;
+                font-size: Theme.t.font.subheadline;
                 font-weight: Theme.t.font.weight-medium;
                 horizontal-alignment: center;
                 vertical-alignment: center;
@@ -247,7 +247,7 @@ component MenuList inherits Focusable {
                     y: Theme.t.space.xs;
                     width: parent.width - 2 * Theme.t.space.s;
                     height: 1px;
-                    background: Theme.t.line;
+                    background: Theme.t.separator;
                 }
             }
             if e.kind == MenuEntryKind.heading: Rectangle {
@@ -258,10 +258,9 @@ component MenuList inherits Focusable {
                     width: parent.width - 2 * (Theme.t.space.s + Theme.t.space.xxs);
                     height: parent.height - Theme.t.space.xs;
                     text: e.label.to-uppercase();
-                    color: Theme.t.dim-on-glass;
-                    font-size: Theme.t.font.small;
+                    color: Theme.t.label-secondary-on-glass;
+                    font-size: Theme.t.font.subheadline;
                     font-weight: Theme.t.font.weight-semibold;
-                    letter-spacing: Theme.t.font.label-tracking;
                     vertical-alignment: bottom;
                     overflow: elide;
                     accessible-role: text;

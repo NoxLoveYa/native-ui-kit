@@ -23,10 +23,11 @@ fn i1_embedded() -> Check {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let bytes = std::fs::read(&exe).map_err(|e| format!("{}: {e}", exe.display()))?;
     let marker = |name: &str| format!("nuk-icon:{name}").into_bytes();
-    for used in ["check", "chevron"] {
+    // `chevron-right` is in the binary because LinkRow (form.slint) draws it; `arrow-left` and `plus` because the spike probe uses them.
+    for used in ["check", "chevron", "chevron-right", "arrow-left", "plus"] {
         ensure(contains(&bytes, &marker(used)), || format!("the icon `{used}` is used by the probe but is not in the binary"))?;
     }
-    for unused in ["eyedropper", "camera", "sliders", "gamepad", "trash"] {
+    for unused in ["eyedropper", "camera", "sliders", "gamepad", "trash", "panel-left", "palette", "house", "settings", "power", "minus", "circle-check", "circle-x", "chevrons-up-down"] {
         ensure(!contains(&bytes, &marker(unused)), || format!("the icon `{unused}` is not used by any probe but is in the binary"))?;
     }
     Ok(())

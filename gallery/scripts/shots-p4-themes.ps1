@@ -46,7 +46,7 @@ if ($env:NUK_SHOTS_ONLY) { $steps = @($steps | Where-Object { $_[0] -match $env:
 function Hex([double[]]$c) { return ("#{0:x2}{1:x2}{2:x2}" -f [int]$c[0], [int]$c[1], [int]$c[2]) }
 # `bg` of a built-in theme file over the Mica fallback (F20): per channel, rounded
 function Expected-Page([string]$themeFile, [int]$mica) {
-    $bg = (Get-Content (Join-Path $Root "crates\nuk\themes\$themeFile") -Raw | ConvertFrom-Json).kit.bg
+    $bg = (Get-Content (Join-Path $Root "crates\nuk\themes\$themeFile") -Raw | ConvertFrom-Json).kit."window-background"
     $r = [Convert]::ToInt32($bg.Substring(1, 2), 16); $g = [Convert]::ToInt32($bg.Substring(3, 2), 16); $b = [Convert]::ToInt32($bg.Substring(5, 2), 16); $a = [Convert]::ToInt32($bg.Substring(7, 2), 16)
     return @(@($r, $g, $b) | ForEach-Object { [math]::Round(($_ * $a + $mica * (255 - $a)) / 255, [MidpointRounding]::AwayFromZero) })
 }

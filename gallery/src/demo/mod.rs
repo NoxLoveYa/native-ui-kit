@@ -14,6 +14,7 @@ pub(crate) mod card;
 pub(crate) mod color_field;
 pub(crate) mod dialog;
 pub(crate) mod drawer;
+pub(crate) mod form;
 pub(crate) mod glass;
 pub(crate) mod icon;
 pub(crate) mod menu;
@@ -23,6 +24,7 @@ pub(crate) mod reorder_list;
 pub(crate) mod segmented;
 pub(crate) mod select;
 pub(crate) mod slider;
+pub(crate) mod stubs;
 pub(crate) mod switch;
 pub(crate) mod tabs;
 pub(crate) mod text_field;
@@ -31,10 +33,14 @@ pub(crate) mod title_bar;
 pub(crate) mod toast;
 pub(crate) mod toggle_row;
 pub(crate) mod typical;
+pub(crate) mod typography;
 
 /// Wire every demo into a window (the main window and, in compare mode, the second one).
 pub(crate) fn wire(app: &Rc<App>, ui: &GalleryWindow) {
     glass::wire(app, ui);
+    typography::wire(app, ui);
+    form::wire(app, ui);
+    stubs::wire(app, ui);
     icon::wire(app, ui);
     button::wire(app, ui);
     switch::wire(app, ui);
@@ -85,6 +91,15 @@ pub(crate) fn command(app: &Rc<App>, page: &str, args: &[&str]) -> Result<Value,
         "color-field" => color_field::command(app, args),
         "theme-editor" => theme_editor::command(app, args),
         "typical" => typical::command(app, args),
+        "type" => typography::command(app, args),
+        "form" => form::command(app, args),
+        "checkbox" => stubs::command("checkbox", args),
+        "radio" => stubs::command("radio", args),
+        "search-field" => stubs::command("search-field", args),
+        "sheet" => stubs::command("sheet", args),
+        "sidebar" => stubs::command("sidebar", args),
+        "tooltip" => stubs::command("tooltip", args),
+        "settings" => stubs::command("settings", args),
         other => Err(format!("page '{other}' has no demo commands")),
     }
 }
@@ -94,7 +109,7 @@ mod tests {
     /// Every registered page is dispatched (a page that is not would answer with the "no demo commands" text).
     #[test]
     fn every_widget_page_has_a_demo_module() {
-        for (id, _, _) in crate::pages::PAGES {
+        for (id, _, _, _) in crate::pages::PAGES {
             if matches!(*id, "themes" | "tokens" | "shell") {
                 continue; // the Phase 2 pages have no demo
             }

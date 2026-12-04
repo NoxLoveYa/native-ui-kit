@@ -20,8 +20,8 @@ export component Meter inherits Rectangle {
     in property <float> warn-at: 2;
     in property <float> danger-at: 2;
     in property <color> normal-color: Theme.t.accent;
-    in property <color> warn-color: Theme.t.warn;
-    in property <color> danger-color: Theme.t.danger;
+    in property <color> warn-color: Theme.t.system-orange;
+    in property <color> danger-color: Theme.t.system-red;
     in property <string> label;
     // "-12 dB"; also the accessible value (round it: the accessibility tree follows each change of the text).
     in property <string> value-text;
@@ -68,7 +68,7 @@ export component Meter inherits Rectangle {
         Text {
             width: root.label-width;
             text: root.label;
-            color: Theme.t.dim;
+            color: Theme.t.label-secondary;
             font-size: Theme.t.font.body;
             vertical-alignment: center;
             overflow: elide;
@@ -131,7 +131,7 @@ export component Meter inherits Rectangle {
         Text {
             width: root.value-box-width;
             text: root.value-text;
-            color: Theme.t.dim;
+            color: Theme.t.label-secondary;
             font-size: Theme.t.font.body;
             horizontal-alignment: right;
             vertical-alignment: center;
@@ -175,8 +175,8 @@ export component MeterScale inherits Rectangle {
             width: 36px;
             height: parent.height;
             text: tick.label;
-            color: Theme.t.dim;
-            font-size: Theme.t.font.caption;
+            color: Theme.t.label-secondary;
+            font-size: Theme.t.font.footnote;
             horizontal-alignment: center;
             accessible-role: none;
         }

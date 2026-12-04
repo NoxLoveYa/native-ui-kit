@@ -9,7 +9,7 @@
 //       min-width: 500px;                      // 500 px or less keeps the snap layout zones usable
 //       default-font-family: Theme.t.font.family;
 //       default-font-size: Theme.t.font.body;
-//       Rectangle { background: Theme.t.bg; }  // tint over Mica
+//       Rectangle { background: Theme.t.window-background; }  // tint over Mica
 //       VerticalLayout { TitleBar { title: "App"; } /* ... */ }
 //   }
 //
@@ -73,7 +73,7 @@ component CaptionButton inherits Rectangle {
         viewbox-width: 10;
         viewbox-height: 10;
         commands: root.glyph;
-        stroke: root.is-close && root.hovered ? #ffffff : WindowChrome.active ? Theme.t.text : Theme.t.faint;
+        stroke: root.is-close && root.hovered ? #ffffff : WindowChrome.active ? Theme.t.label : Theme.t.label-tertiary;
         stroke-width: 1px;
     }
 }
@@ -133,7 +133,7 @@ export component TitleBar inherits Rectangle {
         }
         if root.title != "": Text {
             text: root.title;
-            color: WindowChrome.active ? Theme.t.text : Theme.t.faint;
+            color: WindowChrome.active ? Theme.t.label : Theme.t.label-tertiary;
             font-size: Theme.t.font.body;
             font-weight: Theme.t.font.weight-medium;
             vertical-alignment: center;

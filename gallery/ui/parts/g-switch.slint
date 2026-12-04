@@ -31,8 +31,8 @@ export component GSwitch inherits Rectangle {
                 height: 20px;
                 border-radius: 10px;
                 border-width: 1px;
-                border-color: root.checked ? transparent : Theme.t.line-strong;
-                background: root.checked ? Theme.t.accent : ta.has-hover ? Theme.t.fill-hover : Theme.t.surface;
+                border-color: root.checked ? transparent : Theme.t.border;
+                background: root.checked ? Theme.t.accent : ta.has-hover ? Theme.t.fill-hover : Theme.t.grouped-background;
                 animate background { duration: Theme.t.motion.fast; }
 
                 Rectangle {
@@ -41,14 +41,14 @@ export component GSwitch inherits Rectangle {
                     width: 14px;
                     height: 14px;
                     border-radius: 7px;
-                    background: root.checked ? Theme.t.on-accent : Theme.t.dim;
+                    background: root.checked ? Theme.t.on-accent : Theme.t.label-secondary;
                     animate x { duration: Theme.t.motion.fast; easing: ease-in-out; }
                 }
             }
         }
         label := Text {
             text: root.text;
-            color: Theme.t.text;
+            color: Theme.t.label;
             vertical-alignment: center;
         }
     }

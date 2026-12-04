@@ -5,7 +5,8 @@
 //! same data, [`PAIRS`].
 //!
 //! A translucent token is first composited source-over on what is under it, per channel in 8-bit sRGB, rounded
-//! ([`over`]). The page is `bg` over the window material (`window-backdrop`), which the app does not control:
+//! ([`over`]). The page is `window-background` over the window material (`window-backdrop`), which the app does not
+//! control (the pair table calls it `bg`, the page tint):
 //!
 //! | Material | What is under `bg` | Reference colours |
 //! |---|---|---|
@@ -159,32 +160,41 @@ pub struct PairResult {
 /// backdrop); an opaque layer simply replaces what is under it.
 #[derive(Clone, Copy)]
 enum L {
+    /// `window-background`, the page tint.
     Bg,
     Lite,
     Regular,
     Thick,
-    Field,
+    /// `grouped-background`: form sections, cards, banners.
+    Grouped,
+    /// `fill`: the bordered button body.
+    Fill,
+    /// `selected-content-background`: sidebar and list selection.
+    Selection,
+    TextBackground,
     Track,
     Thumb,
-    Text,
-    Dim,
-    Faint,
-    TextOnGlass,
-    DimOnGlass,
+    Knob,
+    Label,
+    LabelSecondary,
+    LabelTertiary,
+    LabelOnGlass,
+    LabelSecondaryOnGlass,
     Accent,
     /// `GlassSurface`'s tone fill: the colour at alpha 0.9.
     Accent9,
     AccentSoft,
     OnAccent,
-    Danger,
-    Danger9,
-    OnDanger,
-    Warn,
-    Focus,
+    SystemRed,
+    SystemRed9,
+    OnSystemRed,
+    SystemOrange,
+    SystemGreen,
+    FocusIndicator,
     FillHover,
     FillPressed,
-    Line,
-    LineStrong,
+    Separator,
+    Border,
     ScrollThumb,
     ScrollThumbHover,
     /// `glass.levels.lite.rim.outer`: the hairline.
@@ -202,27 +212,32 @@ fn layer(k: &KitTokens, bg: Rgba, l: L) -> Rgba {
         L::Lite => k.glass.levels.lite.tint,
         L::Regular => k.glass.levels.regular.tint,
         L::Thick => k.glass.levels.thick.tint,
-        L::Field => k.field,
+        L::Grouped => k.grouped_background,
+        L::Fill => k.fill,
+        L::Selection => k.selected_content_background,
+        L::TextBackground => k.text_background,
         L::Track => k.track,
         L::Thumb => k.thumb,
-        L::Text => k.text,
-        L::Dim => k.dim,
-        L::Faint => k.faint,
-        L::TextOnGlass => k.text_on_glass,
-        L::DimOnGlass => k.dim_on_glass,
+        L::Knob => k.knob,
+        L::Label => k.label,
+        L::LabelSecondary => k.label_secondary,
+        L::LabelTertiary => k.label_tertiary,
+        L::LabelOnGlass => k.label_on_glass,
+        L::LabelSecondaryOnGlass => k.label_secondary_on_glass,
         L::Accent => k.accent,
         L::Accent9 => tone(k.accent),
         L::AccentSoft => k.accent_soft,
         L::OnAccent => k.on_accent,
-        L::Danger => k.danger,
-        L::Danger9 => tone(k.danger),
-        L::OnDanger => k.on_danger,
-        L::Warn => k.warn,
-        L::Focus => k.focus,
+        L::SystemRed => k.system_red,
+        L::SystemRed9 => tone(k.system_red),
+        L::OnSystemRed => k.on_system_red,
+        L::SystemOrange => k.system_orange,
+        L::SystemGreen => k.system_green,
+        L::FocusIndicator => k.focus_indicator,
         L::FillHover => k.fill_hover,
         L::FillPressed => k.fill_pressed,
-        L::Line => k.line,
-        L::LineStrong => k.line_strong,
+        L::Separator => k.separator,
+        L::Border => k.border,
         L::ScrollThumb => k.scrollbar_thumb,
         L::ScrollThumbHover => k.scrollbar_thumb_hover,
         L::LiteRim => k.glass.levels.lite.rim.outer,
@@ -261,50 +276,70 @@ macro_rules! pair {
     };
 }
 
-/// The pairs of phase-4-themes-editor.md §4.1, in its order. Data: the editor, the test and the docs list the same.
+/// The pairs of phase-4-themes-editor.md §4.1 as the HIG redesign left them (phase-hig-redesign.md §10.1), in table order:
+/// the v1 pairs with the v2 token names (U6, U7 and U9 re-pointed to the v2 switch and knob), then the new pairs. Data: the
+/// editor, the test and the docs list the same.
 const PAIRS: &[PairSpec] = &[
-    pair!("T1", Text, Page, "text on the page: labels", &["kit.text", "kit.bg"], &[L::Text], &[L::Bg]),
-    pair!("T2", Text, Page, "dim on the page: secondary text", &["kit.dim", "kit.bg"], &[L::Dim], &[L::Bg]),
-    pair!("T3", Text, Page, "faint on the page: hints and placeholders", &["kit.faint", "kit.bg"], &[L::Faint], &[L::Bg]),
-    pair!("T4", Text, Page, "text on a lite surface: cards, buttons, docked drawer", &["kit.text", "kit.bg", "kit.glass.levels.lite.tint"], &[L::Text], &[L::Bg, L::Lite]),
-    pair!("T5", Text, Page, "dim on a lite surface", &["kit.dim", "kit.bg", "kit.glass.levels.lite.tint"], &[L::Dim], &[L::Bg, L::Lite]),
-    pair!("T6", Text, Page, "faint on a lite surface", &["kit.faint", "kit.bg", "kit.glass.levels.lite.tint"], &[L::Faint], &[L::Bg, L::Lite]),
-    pair!("T7", Text, Page, "text in a text field", &["kit.text", "kit.bg", "kit.field"], &[L::Text], &[L::Bg, L::Field]),
-    pair!("T8", Text, Page, "faint placeholder in a text field", &["kit.faint", "kit.bg", "kit.field"], &[L::Faint], &[L::Bg, L::Field]),
-    pair!("T9", Text, Page, "dim on the track: unchecked Segmented labels", &["kit.dim", "kit.bg", "kit.track"], &[L::Dim], &[L::Bg, L::Track]),
-    pair!("T10", Text, Page, "accent on the thumb: checked Segmented label", &["kit.accent", "kit.bg", "kit.track", "kit.thumb"], &[L::Accent], &[L::Bg, L::Track, L::Thumb]),
-    pair!("T11", Text, Page, "accent on the page: Undo, links, checked labels", &["kit.accent", "kit.bg"], &[L::Accent], &[L::Bg]),
-    pair!("T12", Text, Page, "accent on accent-soft: checked button, selected row", &["kit.accent", "kit.bg", "kit.accent-soft"], &[L::Accent], &[L::Bg, L::AccentSoft]),
-    pair!("T13", Text, Page, "danger on the page: error messages", &["kit.danger", "kit.bg"], &[L::Danger], &[L::Bg]),
-    pair!("T14", Text, Page, "warn on a lite surface: Card warn summary", &["kit.warn", "kit.bg", "kit.glass.levels.lite.tint"], &[L::Warn], &[L::Bg, L::Lite]),
-    pair!("T15", Text, Page, "on-accent on the accent fill: primary button", &["kit.on-accent", "kit.accent", "kit.bg"], &[L::OnAccent], &[L::Bg, L::Accent9]),
-    pair!("T16", Text, Page, "on-danger on the danger fill: danger button", &["kit.on-danger", "kit.danger", "kit.bg"], &[L::OnDanger], &[L::Bg, L::Danger9]),
-    pair!("T17", Text, Page, "text on a hovered row", &["kit.text", "kit.bg", "kit.fill-hover"], &[L::Text], &[L::Bg, L::FillHover]),
-    pair!("T18", Text, Page, "dim on a hovered row", &["kit.dim", "kit.bg", "kit.fill-hover"], &[L::Dim], &[L::Bg, L::FillHover]),
-    pair!("T19", Text, Page, "faint on a hovered row", &["kit.faint", "kit.bg", "kit.fill-hover"], &[L::Faint], &[L::Bg, L::FillHover]),
-    pair!("T20", Text, Page, "text on a pressed row", &["kit.text", "kit.bg", "kit.fill-pressed"], &[L::Text], &[L::Bg, L::FillPressed]),
-    pair!("G1", Text, Backdrop, "text-on-glass on regular glass: popover, menu, select list, toast", &["kit.text-on-glass", "kit.glass.levels.regular.tint", "kit.glass.legibility.backdrop"], &[L::TextOnGlass], &[L::Regular]),
-    pair!("G2", Text, Backdrop, "dim-on-glass on regular glass", &["kit.dim-on-glass", "kit.glass.levels.regular.tint", "kit.glass.legibility.backdrop"], &[L::DimOnGlass], &[L::Regular]),
-    pair!("G3", Text, Backdrop, "text-on-glass on thick glass: dialog, overlay drawer", &["kit.text-on-glass", "kit.glass.levels.thick.tint", "kit.glass.legibility.backdrop"], &[L::TextOnGlass], &[L::Thick]),
-    pair!("G4", Text, Backdrop, "dim-on-glass on thick glass", &["kit.dim-on-glass", "kit.glass.levels.thick.tint", "kit.glass.legibility.backdrop"], &[L::DimOnGlass], &[L::Thick]),
+    pair!("T1", Text, Page, "label on the page: primary text", &["kit.label", "kit.window-background"], &[L::Label], &[L::Bg]),
+    pair!("T2", Text, Page, "label-secondary on the page: secondary text", &["kit.label-secondary", "kit.window-background"], &[L::LabelSecondary], &[L::Bg]),
+    pair!("T3", Text, Page, "label-tertiary on the page: hints and placeholders", &["kit.label-tertiary", "kit.window-background"], &[L::LabelTertiary], &[L::Bg]),
+    pair!("T4", Text, Page, "label on a lite surface: sidebar, bar, buttons, cards, docked drawer", &["kit.label", "kit.window-background", "kit.glass.levels.lite.tint"], &[L::Label], &[L::Bg, L::Lite]),
+    pair!("T5", Text, Page, "label-secondary on a lite surface", &["kit.label-secondary", "kit.window-background", "kit.glass.levels.lite.tint"], &[L::LabelSecondary], &[L::Bg, L::Lite]),
+    pair!("T6", Text, Page, "label-tertiary on a lite surface", &["kit.label-tertiary", "kit.window-background", "kit.glass.levels.lite.tint"], &[L::LabelTertiary], &[L::Bg, L::Lite]),
+    pair!("T7", Text, Page, "label in a text field", &["kit.label", "kit.window-background", "kit.text-background"], &[L::Label], &[L::Bg, L::TextBackground]),
+    pair!("T8", Text, Page, "label-tertiary placeholder in a text field", &["kit.label-tertiary", "kit.window-background", "kit.text-background"], &[L::LabelTertiary], &[L::Bg, L::TextBackground]),
+    pair!("T9", Text, Page, "label-secondary on the track: unchecked Segmented labels", &["kit.label-secondary", "kit.window-background", "kit.track"], &[L::LabelSecondary], &[L::Bg, L::Track]),
+    pair!("T10", Text, Page, "accent on the thumb: checked Segmented label", &["kit.accent", "kit.window-background", "kit.track", "kit.thumb"], &[L::Accent], &[L::Bg, L::Track, L::Thumb]),
+    pair!("T11", Text, Page, "accent on the page: Undo, links, checked labels", &["kit.accent", "kit.window-background"], &[L::Accent], &[L::Bg]),
+    pair!("T12", Text, Page, "accent on accent-soft: checked button, selected row", &["kit.accent", "kit.window-background", "kit.accent-soft"], &[L::Accent], &[L::Bg, L::AccentSoft]),
+    pair!("T13", Text, Page, "system-red on the page: error messages", &["kit.system-red", "kit.window-background"], &[L::SystemRed], &[L::Bg]),
+    pair!("T14", Text, Page, "system-orange on a lite surface: Card warn summary", &["kit.system-orange", "kit.window-background", "kit.glass.levels.lite.tint"], &[L::SystemOrange], &[L::Bg, L::Lite]),
+    pair!("T15", Text, Page, "on-accent on the accent fill: primary button", &["kit.on-accent", "kit.accent", "kit.window-background"], &[L::OnAccent], &[L::Bg, L::Accent9]),
+    pair!("T16", Text, Page, "on-system-red on the system-red fill: danger button", &["kit.on-system-red", "kit.system-red", "kit.window-background"], &[L::OnSystemRed], &[L::Bg, L::SystemRed9]),
+    pair!("T17", Text, Page, "label on a hovered row", &["kit.label", "kit.window-background", "kit.fill-hover"], &[L::Label], &[L::Bg, L::FillHover]),
+    pair!("T18", Text, Page, "label-secondary on a hovered row", &["kit.label-secondary", "kit.window-background", "kit.fill-hover"], &[L::LabelSecondary], &[L::Bg, L::FillHover]),
+    pair!("T19", Text, Page, "label-tertiary on a hovered row", &["kit.label-tertiary", "kit.window-background", "kit.fill-hover"], &[L::LabelTertiary], &[L::Bg, L::FillHover]),
+    pair!("T20", Text, Page, "label on a pressed row", &["kit.label", "kit.window-background", "kit.fill-pressed"], &[L::Label], &[L::Bg, L::FillPressed]),
+    pair!("T21", Text, Page, "label on fill over a section: bordered button", &["kit.label", "kit.window-background", "kit.grouped-background", "kit.fill"], &[L::Label], &[L::Bg, L::Grouped, L::Fill]),
+    pair!("T22", Text, Page, "label on the selection over lite: selected sidebar row", &["kit.label", "kit.window-background", "kit.glass.levels.lite.tint", "kit.selected-content-background"], &[L::Label], &[L::Bg, L::Lite, L::Selection]),
+    pair!("T23", Text, Page, "system-green on a section: success banner", &["kit.system-green", "kit.window-background", "kit.grouped-background"], &[L::SystemGreen], &[L::Bg, L::Grouped]),
+    pair!("T24", Text, Page, "label on a section: form labels", &["kit.label", "kit.window-background", "kit.grouped-background"], &[L::Label], &[L::Bg, L::Grouped]),
+    pair!("T25", Text, Page, "label-secondary on a section: descriptions, section headers", &["kit.label-secondary", "kit.window-background", "kit.grouped-background"], &[L::LabelSecondary], &[L::Bg, L::Grouped]),
+    pair!("T26", Text, Page, "label-tertiary on a section: placeholders, footers", &["kit.label-tertiary", "kit.window-background", "kit.grouped-background"], &[L::LabelTertiary], &[L::Bg, L::Grouped]),
+    pair!("G1", Text, Backdrop, "label-on-glass on regular glass: popover, menu, select list, toast", &["kit.label-on-glass", "kit.glass.levels.regular.tint", "kit.glass.legibility.backdrop"], &[L::LabelOnGlass], &[L::Regular]),
+    pair!("G2", Text, Backdrop, "label-secondary-on-glass on regular glass", &["kit.label-secondary-on-glass", "kit.glass.levels.regular.tint", "kit.glass.legibility.backdrop"], &[L::LabelSecondaryOnGlass], &[L::Regular]),
+    pair!("G3", Text, Backdrop, "label-on-glass on thick glass: dialog, sheet, overlay drawer", &["kit.label-on-glass", "kit.glass.levels.thick.tint", "kit.glass.legibility.backdrop"], &[L::LabelOnGlass], &[L::Thick]),
+    pair!("G4", Text, Backdrop, "label-secondary-on-glass on thick glass", &["kit.label-secondary-on-glass", "kit.glass.levels.thick.tint", "kit.glass.legibility.backdrop"], &[L::LabelSecondaryOnGlass], &[L::Thick]),
     pair!("G5", Ui, Backdrop, "accent on regular glass: check marks, icons", &["kit.accent", "kit.glass.levels.regular.tint", "kit.glass.legibility.backdrop"], &[L::Accent], &[L::Regular]),
-    pair!("U1", Ui, Page, "focus ring on the page", &["kit.focus", "kit.bg"], &[L::Focus], &[L::Bg]),
-    pair!("U2", Ui, Page, "focus ring on a lite surface", &["kit.focus", "kit.bg", "kit.glass.levels.lite.tint"], &[L::Focus], &[L::Bg, L::Lite]),
-    pair!("U3", Ui, Backdrop, "focus ring on regular glass: inset rings in popups", &["kit.focus", "kit.glass.levels.regular.tint", "kit.glass.legibility.backdrop"], &[L::Focus], &[L::Regular]),
-    pair!("U4", Ui, Page, "line-strong on the page: text field and select border", &["kit.line-strong", "kit.bg"], &[L::Bg, L::LineStrong], &[L::Bg]),
-    pair!("U5", Ui, Page, "line-strong on a field: slider thumb ring", &["kit.line-strong", "kit.bg", "kit.field"], &[L::Bg, L::Field, L::LineStrong], &[L::Bg, L::Field]),
-    pair!("U6", Ui, Page, "dim knob on the track: switch, off", &["kit.dim", "kit.bg", "kit.track"], &[L::Dim], &[L::Bg, L::Track]),
-    pair!("U7", Ui, Page, "accent knob on accent-soft: switch, on", &["kit.accent", "kit.bg", "kit.accent-soft"], &[L::Accent], &[L::Bg, L::AccentSoft]),
-    pair!("U8", Ui, Page, "accent fill on the track: slider and meter", &["kit.accent", "kit.bg", "kit.track"], &[L::Accent], &[L::Bg, L::Track]),
-    pair!("U9", Ui, Page, "slider thumb on the track", &["kit.text-on-glass", "kit.bg", "kit.track"], &[L::TextOnGlass], &[L::Bg, L::Track]),
-    pair!("U10", Ui, Page, "Segmented thumb outline on the track", &["kit.dim", "kit.bg", "kit.track"], &[L::Dim], &[L::Bg, L::Track]),
-    pair!("U11", Ui, Page, "Segmented thumb outline on the thumb", &["kit.dim", "kit.bg", "kit.track", "kit.thumb"], &[L::Dim], &[L::Bg, L::Track, L::Thumb]),
-    pair!("U12", Ui, Page, "scrollbar thumb on the page", &["kit.scrollbar-thumb", "kit.bg"], &[L::Bg, L::ScrollThumb], &[L::Bg]),
-    pair!("U13", Ui, Page, "scrollbar thumb, hovered, on the page", &["kit.scrollbar-thumb-hover", "kit.bg"], &[L::Bg, L::ScrollThumbHover], &[L::Bg]),
-    pair!("A1", Advisory, Page, "line on the page: dividers", &["kit.line", "kit.bg"], &[L::Bg, L::Line], &[L::Bg]),
-    pair!("A2", Advisory, Page, "track on the page", &["kit.track", "kit.bg"], &[L::Bg, L::Track], &[L::Bg]),
-    pair!("A3", Advisory, Page, "thumb on the track", &["kit.thumb", "kit.bg", "kit.track"], &[L::Bg, L::Track, L::Thumb], &[L::Bg, L::Track]),
-    pair!("A4", Advisory, Page, "lite hairline on the page: Light cards and tracks", &["kit.glass.levels.lite.rim.outer", "kit.bg"], &[L::Bg, L::LiteRim], &[L::Bg]),
+    pair!("U1", Ui, Page, "focus ring on the page", &["kit.focus-indicator", "kit.window-background"], &[L::FocusIndicator], &[L::Bg]),
+    pair!("U2", Ui, Page, "focus ring on a lite surface", &["kit.focus-indicator", "kit.window-background", "kit.glass.levels.lite.tint"], &[L::FocusIndicator], &[L::Bg, L::Lite]),
+    pair!("U3", Ui, Backdrop, "focus ring on regular glass: inset rings in popups", &["kit.focus-indicator", "kit.glass.levels.regular.tint", "kit.glass.legibility.backdrop"], &[L::FocusIndicator], &[L::Regular]),
+    pair!("U4", Ui, Page, "border on the page: text field and select border", &["kit.border", "kit.window-background"], &[L::Bg, L::Border], &[L::Bg]),
+    pair!("U5", Ui, Page, "border on a field: slider thumb ring", &["kit.border", "kit.window-background", "kit.text-background"], &[L::Bg, L::TextBackground, L::Border], &[L::Bg, L::TextBackground]),
+    pair!("U6", Ui, Page, "border on the page: switch (off), checkbox", &["kit.border", "kit.window-background"], &[L::Bg, L::Border], &[L::Bg]),
+    pair!("U7", Ui, Page, "accent on the page: switch track (on), checkbox fill", &["kit.accent", "kit.window-background"], &[L::Accent], &[L::Bg]),
+    pair!("U8", Ui, Page, "accent fill on the track: slider and meter", &["kit.accent", "kit.window-background", "kit.track"], &[L::Accent], &[L::Bg, L::Track]),
+    // Phase-hig-redesign §10.1 had `knob` on `track` here; in Liquid Light that is 1.44:1 (a white knob on a pale track), so the
+    // boundary that must reach 3:1 is the knob's 1 px `border` ring. The thumb is taller than its track, so the ring meets
+    // the page: this pair. The raw knob-on-track ratio is A7 and the ring over the track A8 (both advisory).
+    pair!("U9", Ui, Page, "knob ring (border) on the page: slider thumb and switch knob outline", &["kit.border", "kit.window-background"], &[L::Bg, L::Border], &[L::Bg]),
+    pair!("U10", Ui, Page, "Segmented thumb outline on the track", &["kit.label-secondary", "kit.window-background", "kit.track"], &[L::LabelSecondary], &[L::Bg, L::Track]),
+    pair!("U11", Ui, Page, "Segmented thumb outline on the thumb", &["kit.label-secondary", "kit.window-background", "kit.track", "kit.thumb"], &[L::LabelSecondary], &[L::Bg, L::Track, L::Thumb]),
+    pair!("U12", Ui, Page, "scrollbar thumb on the page", &["kit.scrollbar-thumb", "kit.window-background"], &[L::Bg, L::ScrollThumb], &[L::Bg]),
+    pair!("U13", Ui, Page, "scrollbar thumb, hovered, on the page", &["kit.scrollbar-thumb-hover", "kit.window-background"], &[L::Bg, L::ScrollThumbHover], &[L::Bg]),
+    pair!("U14", Ui, Page, "accent icon on the selection over lite: sidebar", &["kit.accent", "kit.window-background", "kit.glass.levels.lite.tint", "kit.selected-content-background"], &[L::Accent], &[L::Bg, L::Lite, L::Selection]),
+    pair!("U15", Ui, Page, "accent on a section: switch track (on), checkbox fill", &["kit.accent", "kit.window-background", "kit.grouped-background"], &[L::Accent], &[L::Bg, L::Grouped]),
+    pair!("U16", Ui, Page, "border on a section: off switch, checkbox, field", &["kit.border", "kit.window-background", "kit.grouped-background"], &[L::Bg, L::Grouped, L::Border], &[L::Bg, L::Grouped]),
+    pair!("U17", Ui, Page, "focus ring on a section", &["kit.focus-indicator", "kit.window-background", "kit.grouped-background"], &[L::FocusIndicator], &[L::Bg, L::Grouped]),
+    pair!("U18", Ui, Page, "on-accent check mark on the accent fill: checkbox, radio dot", &["kit.on-accent", "kit.accent"], &[L::OnAccent], &[L::Accent]),
+    pair!("A1", Advisory, Page, "separator on the page: dividers", &["kit.separator", "kit.window-background"], &[L::Bg, L::Separator], &[L::Bg]),
+    pair!("A2", Advisory, Page, "track on the page", &["kit.track", "kit.window-background"], &[L::Bg, L::Track], &[L::Bg]),
+    pair!("A3", Advisory, Page, "thumb on the track", &["kit.thumb", "kit.window-background", "kit.track"], &[L::Bg, L::Track, L::Thumb], &[L::Bg, L::Track]),
+    pair!("A4", Advisory, Page, "lite hairline on the page: Light cards and tracks", &["kit.glass.levels.lite.rim.outer", "kit.window-background"], &[L::Bg, L::LiteRim], &[L::Bg]),
+    pair!("A5", Advisory, Page, "fill on a section: button body", &["kit.fill", "kit.window-background", "kit.grouped-background"], &[L::Bg, L::Grouped, L::Fill], &[L::Bg, L::Grouped]),
+    pair!("A6", Advisory, Page, "selection on lite: sidebar", &["kit.selected-content-background", "kit.window-background", "kit.glass.levels.lite.tint"], &[L::Bg, L::Lite, L::Selection], &[L::Bg, L::Lite]),
+    pair!("A7", Advisory, Page, "knob on the track (the knob's ring, U9, carries the boundary)", &["kit.knob", "kit.window-background", "kit.track"], &[L::Knob], &[L::Bg, L::Track]),
+    pair!("A8", Advisory, Page, "knob ring (border) on the track: where the thumb overlaps it", &["kit.border", "kit.window-background", "kit.track"], &[L::Bg, L::Track, L::Border], &[L::Bg, L::Track]),
 ];
 
 /// The colours under the page for `material`: the typical one first. `none` has nothing under an opaque page, so any
@@ -323,6 +358,15 @@ fn page_grounds(material: WindowBackdrop, mode: Mode) -> &'static [Rgba] {
 
 /// Under an opaque page there is nothing to see.
 const NO_GROUND: [Rgba; 1] = [rgb(0)];
+
+/// The opaque colour of the page as drawn (`window_background` with the alpha it is drawn at) over the **typical**
+/// reference colour of `material`: the colour the scroll-edge fade starts from. Exact for an opaque page (`none`); for
+/// Mica and Mica Alt it is the wallpaper-free reference, and an active window over a tinted wallpaper differs from it
+/// by up to the spread of the reference colours (phase-hig-redesign.md §6.6). Acrylic has no stable colour: the result
+/// is only the worst-case reference, and the scroll edge is a hard line there.
+pub(crate) fn page_colour(window_background: Rgba, mode: Mode, material: WindowBackdrop) -> Rgba {
+    over(window_background, page_grounds(material, mode)[0])
+}
 
 /// One pair over its grounds: the typical composites (for swatches), the typical ratio and the worst one.
 struct Eval {
@@ -399,7 +443,7 @@ impl PageLegibility {
 ///   [`MICA_ALT_DARK`] / [`MICA_ALT_LIGHT`], with the same `enforce` / `warn` behaviour.
 /// - `mica`: no floor; [`check`] judges it over [`MICA_DARK`] / [`MICA_LIGHT`].
 pub fn page_floor(kit: &KitTokens, mode: Mode, material: WindowBackdrop) -> PageLegibility {
-    let own = kit.bg.a;
+    let own = kit.window_background.a;
     let (floor_alpha, reachable, enforced) = match material {
         WindowBackdrop::None => (255, true, true),
         WindowBackdrop::Mica => (0, true, false),
@@ -409,7 +453,7 @@ pub fn page_floor(kit: &KitTokens, mode: Mode, material: WindowBackdrop) -> Page
             // that is not monotone in the alpha cannot leave a failing gap above the floor.
             let mut found = None;
             for a in (0..=255u8).rev() {
-                if !page_passes(kit, Rgba { a, ..kit.bg }, page) {
+                if !page_passes(kit, Rgba { a, ..kit.window_background }, page) {
                     break;
                 }
                 found = Some(a);
@@ -431,7 +475,7 @@ pub fn page_floor(kit: &KitTokens, mode: Mode, material: WindowBackdrop) -> Page
 pub fn check(kit: &KitTokens, mode: Mode) -> Vec<PairResult> {
     let material = if kit.glass.quality == GlassQuality::Off { WindowBackdrop::None } else { kit.window_backdrop };
     let page = page_grounds(material, mode);
-    let bg = Rgba { a: page_floor(kit, mode, material).alpha(), ..kit.bg };
+    let bg = Rgba { a: page_floor(kit, mode, material).alpha(), ..kit.window_background };
     PAIRS
         .iter()
         .map(|p| {

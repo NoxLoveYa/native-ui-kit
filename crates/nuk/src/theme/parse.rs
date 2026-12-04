@@ -15,8 +15,12 @@ use serde_json::{Map, Number, Value};
 use std::collections::HashMap;
 use std::sync::LazyLock;
 
-/// Highest `schema-version` this build understands.
-pub(crate) const SUPPORTED_SCHEMA_VERSION: u64 = 1;
+/// Highest `schema-version` this build understands. Version 2 (HIG redesign) renamed the colour roles and some
+/// sizes; files of version 1 (or without the key) are read through [`V1_RENAMES`] and [`V1_REMOVED`].
+pub(crate) const SUPPORTED_SCHEMA_VERSION: u64 = 2;
+/// The `schema-version` the theme editor writes.
+#[cfg_attr(not(feature = "theme-edit"), allow(dead_code))]
+pub(crate) const CURRENT_SCHEMA_VERSION: u64 = 2;
 /// Longest `extends` chain (hops from a theme to a built-in).
 pub(crate) const MAX_EXTENDS_DEPTH: usize = 4;
 /// The five glass levels (the `*` in [`LEAVES`]).
@@ -35,6 +39,11 @@ pub(crate) struct Issue {
 impl Issue {
     pub(crate) fn error(path: impl Into<String>, message: impl Into<String>) -> Issue {
         Issue { severity: Severity::Error, path: path.into(), message: message.into() }
+    }
+
+    /// A note that is not a problem (a theme in an older schema version was read through the compatibility layer).
+    pub(crate) fn info(path: impl Into<String>, message: impl Into<String>) -> Issue {
+        Issue { severity: Severity::Info, path: path.into(), message: message.into() }
     }
 }
 
@@ -65,9 +74,19 @@ impl Issues {
         self.list.push(issue);
     }
 
+    /// Add a note (not counted against the warning cap).
+    pub(crate) fn info(&mut self, path: impl Into<String>, message: impl Into<String>) {
+        self.list.push(Issue::info(path, message));
+    }
+
     /// `true` when nothing was reported (not even a dropped warning).
     pub(crate) fn is_empty(&self) -> bool {
         self.list.is_empty() && self.dropped == 0
+    }
+
+    /// `true` when something is wrong: a warning, a dropped warning or an error. Notes ([`Issue::info`]) do not count.
+    pub(crate) fn has_problems(&self) -> bool {
+        self.dropped > 0 || self.list.iter().any(|i| i.severity != Severity::Info)
     }
 
     /// The final list: the kept issues, then one "N more" warning when some were dropped.
@@ -114,15 +133,19 @@ const SPEC_SPREAD: Kind = Kind::Float(10.0, 120.0);
 /// Every leaf of the `kit` section: path (relative to `kit`; `*` = a glass level name) and what it holds.
 /// Single source of truth for unknown-key detection, range checks and the schema drift test.
 pub(crate) const LEAVES: &[(&str, Kind)] = &[
-    ("bg", C), ("surface", C), ("line", C), ("line-strong", C),
-    ("text", C), ("dim", C), ("faint", C), ("text-on-glass", C), ("dim-on-glass", C),
-    ("accent", C), ("accent-soft", C), ("on-accent", C), ("danger", C), ("warn", C), ("focus", C),
-    ("fill-hover", C), ("fill-pressed", C), ("scrollbar-thumb", C), ("scrollbar-thumb-hover", C),
-    ("track", C), ("field", C), ("on-danger", C), ("thumb", C),
+    ("window-background", C), ("grouped-background", C), ("fill", C), ("fill-hover", C), ("fill-pressed", C),
+    ("selected-content-background", C), ("text-background", C), ("track", C), ("thumb", C), ("knob", C),
+    ("separator", C), ("border", C),
+    ("label", C), ("label-secondary", C), ("label-tertiary", C), ("label-on-glass", C), ("label-secondary-on-glass", C),
+    ("accent", C), ("accent-soft", C), ("on-accent", C),
+    ("system-red", C), ("on-system-red", C), ("system-orange", C), ("system-green", C), ("focus-indicator", C),
+    ("scrollbar-thumb", C), ("scrollbar-thumb-hover", C),
     ("radius.control", Kind::Length(0.0, 32.0)),
-    ("radius.surface", Kind::Length(0.0, 32.0)),
     ("radius.inner", Kind::Length(0.0, 24.0)),
-    ("radius.pill", Kind::Bool),
+    ("radius.group", Kind::Length(0.0, 32.0)),
+    ("radius.surface", Kind::Length(0.0, 32.0)),
+    ("radius.sheet", Kind::Length(0.0, 32.0)),
+    ("radius.capsule-from", Kind::Length(0.0, 999.0)),
     ("space.xxs", Kind::Length(0.0, 64.0)),
     ("space.xs", Kind::Length(0.0, 64.0)),
     ("space.s", Kind::Length(0.0, 64.0)),
@@ -130,26 +153,38 @@ pub(crate) const LEAVES: &[(&str, Kind)] = &[
     ("space.l", Kind::Length(0.0, 64.0)),
     ("space.xl", Kind::Length(0.0, 64.0)),
     ("space.xxl", Kind::Length(0.0, 64.0)),
-    ("size.control", Kind::Length(16.0, 64.0)),
+    ("size.control-mini", Kind::Length(16.0, 64.0)),
     ("size.control-small", Kind::Length(16.0, 64.0)),
+    ("size.control", Kind::Length(16.0, 64.0)),
+    ("size.control-large", Kind::Length(16.0, 96.0)),
+    ("size.control-xl", Kind::Length(16.0, 96.0)),
     ("size.row", Kind::Length(16.0, 64.0)),
+    ("size.form-row", Kind::Length(24.0, 96.0)),
     ("size.titlebar", Kind::Length(28.0, 64.0)),
     ("size.caption-button", Kind::Length(32.0, 64.0)),
+    ("size.sidebar", Kind::Length(120.0, 480.0)),
     ("size.icon", Kind::Length(8.0, 48.0)),
     ("size.icon-small", Kind::Length(8.0, 48.0)),
+    ("size.icon-large", Kind::Length(8.0, 48.0)),
     ("font.family", Kind::Str(64)),
-    ("font.caption", Kind::Length(8.0, 48.0)),
-    ("font.small", Kind::Length(8.0, 48.0)),
+    ("font.footnote", Kind::Length(8.0, 48.0)),
+    ("font.subheadline", Kind::Length(8.0, 48.0)),
+    ("font.callout", Kind::Length(8.0, 48.0)),
     ("font.body", Kind::Length(8.0, 48.0)),
-    ("font.title", Kind::Length(8.0, 48.0)),
-    ("font.display", Kind::Length(8.0, 48.0)),
+    ("font.title3", Kind::Length(8.0, 48.0)),
+    ("font.title2", Kind::Length(8.0, 48.0)),
+    ("font.title1", Kind::Length(8.0, 48.0)),
+    ("font.large-title", Kind::Length(8.0, 48.0)),
     ("font.weight-regular", Kind::Int(100, 900)),
     ("font.weight-medium", Kind::Int(100, 900)),
     ("font.weight-semibold", Kind::Int(100, 900)),
-    ("font.label-tracking", Kind::Length(0.0, 4.0)),
+    ("font.weight-bold", Kind::Int(100, 900)),
+    ("font.leading", Kind::Float(0.7, 1.6)),
+    ("font.leading-loose", Kind::Float(0.7, 1.6)),
     ("motion.fast", Kind::Duration(2000)),
     ("motion.normal", Kind::Duration(2000)),
     ("motion.slow", Kind::Duration(2000)),
+    ("motion.spring", Kind::Bool),
     ("focus-ring.width", Kind::Length(1.0, 4.0)),
     ("focus-ring.offset", Kind::Length(0.0, 4.0)),
     ("window-backdrop", Kind::Enum(BACKDROPS)),
@@ -164,6 +199,7 @@ pub(crate) const LEAVES: &[(&str, Kind)] = &[
     ("glass.shadow.color", C), ("glass.shadow.blur", SHADOW_BLUR), ("glass.shadow.offset-y", SHADOW_OFF), ("glass.shadow.spread", SHADOW_OFF),
     ("glass.glow.color", C), ("glass.glow.blur", SHADOW_BLUR), ("glass.glow.offset-y", SHADOW_OFF), ("glass.glow.spread", SHADOW_OFF),
     ("glass.scrim", C),
+    ("glass.scroll-edge", Kind::Length(0.0, 64.0)),
     ("glass.levels.*.blur", Kind::Length(0.0, 24.0)),
     ("glass.levels.*.tint", C),
     ("glass.levels.*.sheen", Kind::Float(0.0, 0.2)),
@@ -225,6 +261,159 @@ pub(crate) fn expanded_leaves() -> Vec<(String, Kind)> {
         }
     }
     out
+}
+
+// ---------------------------------------------------------------------------------------------
+// Schema version 1 → 2 compatibility layer (HIG redesign, Q12).
+// ---------------------------------------------------------------------------------------------
+
+/// The leaves of schema version 1 whose name changed, with the version 2 leaf each became (paths relative to `kit`).
+/// Every other version 1 leaf kept its name. Each version 1 leaf maps to exactly one version 2 leaf, or is in
+/// [`V1_REMOVED`] (test `v1_leaves_map_to_exactly_one_v2_leaf_or_are_removed`).
+pub(crate) const V1_RENAMES: &[(&str, &str)] = &[
+    ("bg", "window-background"),
+    ("surface", "grouped-background"),
+    ("field", "text-background"),
+    ("line", "separator"),
+    ("line-strong", "border"),
+    ("text", "label"),
+    ("dim", "label-secondary"),
+    ("faint", "label-tertiary"),
+    ("text-on-glass", "label-on-glass"),
+    ("dim-on-glass", "label-secondary-on-glass"),
+    ("danger", "system-red"),
+    ("on-danger", "on-system-red"),
+    ("warn", "system-orange"),
+    ("focus", "focus-indicator"),
+    ("font.caption", "font.footnote"),
+    ("font.small", "font.subheadline"),
+    ("font.title", "font.title3"),
+    ("font.display", "font.title1"),
+];
+
+/// The version 1 leaves that no longer exist. `radius.pill` is converted: `true` → `radius.capsule-from: 0` (every
+/// control a capsule), `false` → `999` (none). `font.label-tracking` went with the uppercase labels and is dropped.
+#[cfg_attr(not(test), allow(dead_code))] // the list the parity test checks; `migrate_v1` handles the two by hand
+pub(crate) const V1_REMOVED: &[&str] = &["radius.pill", "font.label-tracking"];
+
+/// The `radius.capsule-from` a version 1 `radius.pill` stands for.
+fn capsule_from_of_pill(pill: bool) -> f64 {
+    if pill { 0.0 } else { 999.0 }
+}
+
+fn get_path<'a>(m: &'a Map<String, Value>, path: &str) -> Option<&'a Value> {
+    let mut parts = path.split('.');
+    let mut cur = m.get(parts.next()?)?;
+    for p in parts {
+        cur = cur.as_object()?.get(p)?;
+    }
+    Some(cur)
+}
+
+/// Remove the value at `path` (and the objects it leaves empty).
+fn take_path(m: &mut Map<String, Value>, path: &str) -> Option<Value> {
+    match path.split_once('.') {
+        None => m.remove(path),
+        Some((head, rest)) => {
+            let child = m.get_mut(head)?.as_object_mut()?;
+            let v = take_path(child, rest)?;
+            if child.is_empty() {
+                m.remove(head);
+            }
+            Some(v)
+        }
+    }
+}
+
+/// Set the value at `path`, making the objects on the way (a non-object in the way is replaced).
+fn put_path(m: &mut Map<String, Value>, path: &str, v: Value) {
+    match path.split_once('.') {
+        None => {
+            m.insert(path.to_string(), v);
+        }
+        Some((head, rest)) => {
+            let slot = m.entry(head.to_string()).or_insert_with(|| Value::Object(Map::new()));
+            if !slot.is_object() {
+                *slot = Value::Object(Map::new());
+            }
+            if let Some(child) = slot.as_object_mut() {
+                put_path(child, rest, v);
+            }
+        }
+    }
+}
+
+/// Rewrite the version 1 keys of a `kit` overlay to their version 2 names, in place, before it is sanitized.
+///
+/// - A version 2 key wins over its version 1 alias: the alias is dropped with a warning.
+/// - In a file that declares `schema-version` 2 or more, every version 1 key is a deprecation warning of its own.
+/// - In a file of version 1 (or without the key) the mapping is the file format, so it is one note ([`Severity::Info`])
+///   for the file, and only when some key was actually mapped: a version 1 file that uses only names that did not
+///   change loads silently.
+fn migrate_v1(kit: &mut Map<String, Value>, declared: u64, issues: &mut Issues) {
+    /// What the pass found, reported at the end.
+    struct Pass<'a> {
+        old_file: bool,
+        /// `(version 1 key, what it became)`, for the note of a version 1 file.
+        mapped: Vec<(String, String)>,
+        issues: &'a mut Issues,
+    }
+    impl Pass<'_> {
+        fn shadowed(&mut self, old: &str, new: &str) {
+            self.issues.warn(|| (format!("kit.{old}"), format!("`{old}` is ignored: its schema-version 2 name `{new}` is set")));
+        }
+        /// `became` is what the note shows ("label"), `hint` what the deprecation warning tells ("use `label`").
+        fn migrated(&mut self, old: &str, became: String, hint: String) {
+            if self.old_file {
+                self.mapped.push((old.to_string(), became));
+            } else {
+                self.issues.warn(|| (format!("kit.{old}"), format!("`{old}` is a schema-version 1 key: {hint}")));
+            }
+        }
+    }
+    let mut pass = Pass { old_file: declared < 2, mapped: Vec::new(), issues };
+
+    for &(old, new) in V1_RENAMES {
+        if let Some(v) = take_path(kit, old) {
+            if get_path(kit, new).is_some() {
+                pass.shadowed(old, new);
+            } else {
+                put_path(kit, new, v);
+                pass.migrated(old, new.to_string(), format!("use `{new}`"));
+            }
+        }
+    }
+    if let Some(v) = take_path(kit, "radius.pill") {
+        const NEW: &str = "radius.capsule-from";
+        match v.as_bool() {
+            _ if get_path(kit, NEW).is_some() => pass.shadowed("radius.pill", NEW),
+            Some(pill) => {
+                let from = capsule_from_of_pill(pill);
+                put_path(kit, NEW, Value::from(from));
+                pass.migrated("radius.pill", format!("{NEW}: {from}"), format!("use `{NEW}` (`true` is 0, `false` is 999)"));
+            }
+            None => pass.issues.warn(|| ("kit.radius.pill".into(), format!("expected true or false, got {}; ignored", describe(&v)))),
+        }
+    }
+    if take_path(kit, "font.label-tracking").is_some() {
+        pass.migrated("font.label-tracking", "dropped".into(), "removed in schema-version 2 with the uppercase labels; ignored".into());
+    }
+
+    let Pass { old_file, mapped, issues } = pass;
+    if old_file && !mapped.is_empty() {
+        const SHOWN: usize = 4;
+        let list: Vec<String> = mapped.iter().take(SHOWN).map(|(o, n)| format!("{o} → {n}")).collect();
+        let more = if mapped.len() > SHOWN { format!(", and {} more", mapped.len() - SHOWN) } else { String::new() };
+        issues.info(
+            "schema-version",
+            format!(
+                "schema-version {declared}: {} key{} read under the schema-version 2 names ({}{more}); saving in the theme editor writes schema-version 2",
+                mapped.len(),
+                if mapped.len() == 1 { "" } else { "s" },
+                list.join(", "),
+            ),
+        );
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -491,6 +680,8 @@ pub(crate) fn parse_header(text: &str) -> Parsed {
         }
     }
 
+    // The version the file declares; a file without the key is version 1 (the key did not exist before Phase 4).
+    let mut declared = 1;
     match root.get("schema-version") {
         None => {}
         Some(v) => match v.as_u64() {
@@ -498,7 +689,7 @@ pub(crate) fn parse_header(text: &str) -> Parsed {
                 "schema-version",
                 format!("schema-version {n} is newer than the supported version {SUPPORTED_SCHEMA_VERSION}"),
             )),
-            Some(_) => {}
+            Some(n) => declared = n,
             None => issues.warn(|| ("schema-version".into(), format!("expected a whole number, got {}; using 1", describe(v)))),
         },
     }
@@ -552,7 +743,10 @@ pub(crate) fn parse_header(text: &str) -> Parsed {
     let mut kit = Map::new();
     match kit_value {
         None => {}
-        Some(Value::Object(o)) => sanitize_kit(&LEAF_TREE, &o, &mut Vec::new(), &mut kit, &mut issues),
+        Some(Value::Object(mut o)) => {
+            migrate_v1(&mut o, declared, &mut issues);
+            sanitize_kit(&LEAF_TREE, &o, &mut Vec::new(), &mut kit, &mut issues);
+        }
         Some(v) => issues.warn(|| ("kit".into(), format!("expected an object, got {}; ignored", describe(&v)))),
     }
     Ok(Header { name, mode, extends, kit, app, issues })

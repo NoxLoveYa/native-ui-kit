@@ -3,10 +3,11 @@
 import { Theme } from "@nuk/tokens.slint";
 import { PageHeader } from "../parts/page-header.slint";
 import { Swatch } from "../parts/swatch.slint";
+import { Motion } from "@nuk/motion.slint";
 
 component SectionTitle inherits Text {
-    color: Theme.t.text;
-    font-size: Theme.t.font.title;
+    color: Theme.t.label;
+    font-size: Theme.t.font.title3;
     font-weight: Theme.t.font.weight-semibold;
 }
 
@@ -24,8 +25,8 @@ component ScaleBar inherits Rectangle {
         x: 0px;
         width: 120px;
         text: root.name + "  " + root.value / 1px;
-        color: Theme.t.dim;
-        font-size: Theme.t.font.small;
+        color: Theme.t.label-secondary;
+        font-size: Theme.t.font.subheadline;
         vertical-alignment: center;
     }
     Rectangle {
@@ -52,8 +53,8 @@ component MotionTrack inherits Rectangle {
         x: 0px;
         width: 120px;
         text: root.name + "  " + root.time / 1ms + " ms";
-        color: Theme.t.dim;
-        font-size: Theme.t.font.small;
+        color: Theme.t.label-secondary;
+        font-size: Theme.t.font.subheadline;
         vertical-alignment: center;
     }
     Rectangle {
@@ -62,7 +63,7 @@ component MotionTrack inherits Rectangle {
         height: 4px;
         y: (parent.height - self.height) / 2;
         border-radius: 2px;
-        background: Theme.t.line;
+        background: Theme.t.separator;
     }
     Rectangle {
         x: root.flip ? parent.width - self.width : 124px;
@@ -75,10 +76,49 @@ component MotionTrack inherits Rectangle {
     }
 }
 
+
+// The same dot, with the kit's curves: `standard` and `spatial` (the spring when the theme has `motion.spring`).
+component CurveTrack inherits Rectangle {
+    in property <string> name;
+    in property <duration> time;
+    in property <bool> flip;
+    in property <bool> spring;
+
+    height: 28px;
+    accessible-role: text;
+    accessible-label: root.name + " " + root.time / 1ms + " ms";
+
+    Text {
+        x: 0px;
+        width: 120px;
+        text: root.name + "  " + root.time / 1ms + " ms";
+        color: Theme.t.label-secondary;
+        font-size: Theme.t.font.subheadline;
+        vertical-alignment: center;
+    }
+    Rectangle {
+        x: 124px;
+        width: parent.width - 124px;
+        height: 4px;
+        y: (parent.height - self.height) / 2;
+        border-radius: 2px;
+        background: Theme.t.separator;
+    }
+    Rectangle {
+        x: root.flip ? parent.width - self.width : 124px;
+        y: (parent.height - self.height) / 2;
+        width: 16px;
+        height: 16px;
+        border-radius: 8px;
+        background: Theme.t.accent;
+        animate x { duration: root.time; easing: root.spring ? Motion.spatial : Motion.standard; }
+    }
+}
+
 export component TokensPage inherits Rectangle {
     private property <bool> flip: false;
     // Columns of the swatch grid.
-    private property <float> cols: Math.max(1, Math.floor(grid.width / 180px));
+    private property <float> cols: Math.max(1, Math.floor(grid.width / 200px));
     private property <length> cell-w: grid.width / root.cols;
 
     Flickable {
@@ -92,33 +132,37 @@ export component TokensPage inherits Rectangle {
                 subtitle: "What the selected theme sets. Everything here reads Theme.t, so a theme switch changes it at once.";
             }
 
-            SectionTitle { text: "Colours"; }
+            SectionTitle { text: "Colours (HIG roles)"; }
             grid := Rectangle {
-                height: Math.ceil(23 / root.cols) * 52px;
+                height: Math.ceil(27 / root.cols) * 52px;
                 for s[i] in [
-                    { name: "bg", c: Theme.t.bg },
-                    { name: "surface", c: Theme.t.surface },
-                    { name: "line", c: Theme.t.line },
-                    { name: "line-strong", c: Theme.t.line-strong },
-                    { name: "text", c: Theme.t.text },
-                    { name: "dim", c: Theme.t.dim },
-                    { name: "faint", c: Theme.t.faint },
-                    { name: "text-on-glass", c: Theme.t.text-on-glass },
-                    { name: "dim-on-glass", c: Theme.t.dim-on-glass },
+                    { name: "window-background", c: Theme.t.window-background },
+                    { name: "grouped-background", c: Theme.t.grouped-background },
+                    { name: "fill", c: Theme.t.fill },
+                    { name: "fill-hover", c: Theme.t.fill-hover },
+                    { name: "fill-pressed", c: Theme.t.fill-pressed },
+                    { name: "selected-content-bg", c: Theme.t.selected-content-background },
+                    { name: "text-background", c: Theme.t.text-background },
+                    { name: "track", c: Theme.t.track },
+                    { name: "thumb", c: Theme.t.thumb },
+                    { name: "knob", c: Theme.t.knob },
+                    { name: "separator", c: Theme.t.separator },
+                    { name: "border", c: Theme.t.border },
+                    { name: "label", c: Theme.t.label },
+                    { name: "label-secondary", c: Theme.t.label-secondary },
+                    { name: "label-tertiary", c: Theme.t.label-tertiary },
+                    { name: "label-on-glass", c: Theme.t.label-on-glass },
+                    { name: "label-2-on-glass", c: Theme.t.label-secondary-on-glass },
                     { name: "accent", c: Theme.t.accent },
                     { name: "accent-soft", c: Theme.t.accent-soft },
                     { name: "on-accent", c: Theme.t.on-accent },
-                    { name: "danger", c: Theme.t.danger },
-                    { name: "warn", c: Theme.t.warn },
-                    { name: "focus", c: Theme.t.focus },
-                    { name: "fill-hover", c: Theme.t.fill-hover },
-                    { name: "fill-pressed", c: Theme.t.fill-pressed },
+                    { name: "system-red", c: Theme.t.system-red },
+                    { name: "on-system-red", c: Theme.t.on-system-red },
+                    { name: "system-orange", c: Theme.t.system-orange },
+                    { name: "system-green", c: Theme.t.system-green },
+                    { name: "focus-indicator", c: Theme.t.focus-indicator },
                     { name: "scrollbar-thumb", c: Theme.t.scrollbar-thumb },
                     { name: "scrollbar-thumb-hover", c: Theme.t.scrollbar-thumb-hover },
-                    { name: "track", c: Theme.t.track },
-                    { name: "field", c: Theme.t.field },
-                    { name: "on-danger", c: Theme.t.on-danger },
-                    { name: "thumb", c: Theme.t.thumb },
                 ]: Swatch {
                     x: Math.mod(i, root.cols) * root.cell-w;
                     y: Math.floor(i / root.cols) * 52px;
@@ -134,23 +178,26 @@ export component TokensPage inherits Rectangle {
                 alignment: start;
                 for r in [
                     { name: "control", v: Theme.t.radius.control },
-                    { name: "surface", v: Theme.t.radius.surface },
                     { name: "inner", v: Theme.t.radius.inner },
-                    { name: "pill", v: 28px },
+                    { name: "group", v: Theme.t.radius.group },
+                    { name: "surface", v: Theme.t.radius.surface },
+                    { name: "sheet", v: Theme.t.radius.sheet },
+                    // A capsule: the radius of a control at least `capsule-from` tall (the extra large control).
+                    { name: "capsule", v: Theme.radius-for(Theme.t.size.control-xl) },
                 ]: VerticalLayout {
                     spacing: Theme.t.space.xs;
                     Rectangle {
                         width: 56px;
-                        height: 56px;
-                        border-radius: r.name == "pill" ? (Theme.t.radius.pill ? self.height / 2 : 0px) : r.v;
+                        height: r.name == "capsule" ? Theme.t.size.control-xl : 56px;
+                        border-radius: r.v;
                         background: Theme.t.accent-soft;
                         border-width: 1px;
                         border-color: Theme.t.accent;
                     }
                     Text {
-                        text: r.name == "pill" ? "pill " + (Theme.t.radius.pill ? "on" : "off") : r.name + " " + r.v / 1px;
-                        color: Theme.t.dim;
-                        font-size: Theme.t.font.small;
+                        text: r.name == "capsule" ? "capsule from " + Theme.t.radius.capsule-from / 1px : r.name + " " + r.v / 1px;
+                        color: Theme.t.label-secondary;
+                        font-size: Theme.t.font.subheadline;
                         horizontal-alignment: center;
                     }
                 }
@@ -171,33 +218,38 @@ export component TokensPage inherits Rectangle {
             SectionTitle { text: "Size"; }
             VerticalLayout {
                 spacing: Theme.t.space.xxs;
-                ScaleBar { name: "control"; value: Theme.t.size.control; }
+                ScaleBar { name: "control-mini"; value: Theme.t.size.control-mini; }
                 ScaleBar { name: "control-small"; value: Theme.t.size.control-small; }
+                ScaleBar { name: "control"; value: Theme.t.size.control; }
+                ScaleBar { name: "control-large"; value: Theme.t.size.control-large; }
+                ScaleBar { name: "control-xl"; value: Theme.t.size.control-xl; }
                 ScaleBar { name: "row"; value: Theme.t.size.row; }
+                ScaleBar { name: "form-row"; value: Theme.t.size.form-row; }
                 ScaleBar { name: "titlebar"; value: Theme.t.size.titlebar; }
                 ScaleBar { name: "caption-button"; value: Theme.t.size.caption-button; }
-                ScaleBar { name: "icon"; value: Theme.t.size.icon; }
+                ScaleBar { name: "sidebar"; value: Theme.t.size.sidebar; }
                 ScaleBar { name: "icon-small"; value: Theme.t.size.icon-small; }
+                ScaleBar { name: "icon"; value: Theme.t.size.icon; }
+                ScaleBar { name: "icon-large"; value: Theme.t.size.icon-large; }
             }
 
-            SectionTitle { text: "Type"; }
+            SectionTitle { text: "Type (the full ramp is on the Type page)"; }
             VerticalLayout {
                 spacing: Theme.t.space.xs;
-                Text { text: "display " + Theme.t.font.display / 1px + " · The quick brown fox"; color: Theme.t.text; font-size: Theme.t.font.display; }
-                Text { text: "title " + Theme.t.font.title / 1px + " · The quick brown fox"; color: Theme.t.text; font-size: Theme.t.font.title; }
-                Text { text: "body " + Theme.t.font.body / 1px + " · The quick brown fox"; color: Theme.t.text; font-size: Theme.t.font.body; }
-                Text { text: "small " + Theme.t.font.small / 1px + " · The quick brown fox"; color: Theme.t.dim; font-size: Theme.t.font.small; }
-                Text { text: "caption " + Theme.t.font.caption / 1px + " · The quick brown fox"; color: Theme.t.faint; font-size: Theme.t.font.caption; }
-                Text { text: "regular " + Theme.t.font.weight-regular; color: Theme.t.text; font-weight: Theme.t.font.weight-regular; }
-                Text { text: "medium " + Theme.t.font.weight-medium; color: Theme.t.text; font-weight: Theme.t.font.weight-medium; }
-                Text { text: "semibold " + Theme.t.font.weight-semibold; color: Theme.t.text; font-weight: Theme.t.font.weight-semibold; }
-                Text {
-                    text: "LABEL TRACKING " + Theme.t.font.label-tracking / 1px;
-                    color: Theme.t.dim;
-                    font-size: Theme.t.font.small;
-                    letter-spacing: Theme.t.font.label-tracking;
-                }
-                Text { text: "family: " + Theme.t.font.family; color: Theme.t.faint; font-size: Theme.t.font.small; }
+                Text { text: "large-title " + Theme.t.font.large-title / 1px + " · The quick brown fox"; color: Theme.t.label; font-size: Theme.t.font.large-title; }
+                Text { text: "title1 " + Theme.t.font.title1 / 1px + " · The quick brown fox"; color: Theme.t.label; font-size: Theme.t.font.title1; }
+                Text { text: "title2 " + Theme.t.font.title2 / 1px + " · The quick brown fox"; color: Theme.t.label; font-size: Theme.t.font.title2; }
+                Text { text: "title3 " + Theme.t.font.title3 / 1px + " · The quick brown fox"; color: Theme.t.label; font-size: Theme.t.font.title3; }
+                Text { text: "body " + Theme.t.font.body / 1px + " · The quick brown fox"; color: Theme.t.label; font-size: Theme.t.font.body; }
+                Text { text: "callout " + Theme.t.font.callout / 1px + " · The quick brown fox"; color: Theme.t.label; font-size: Theme.t.font.callout; }
+                Text { text: "subheadline " + Theme.t.font.subheadline / 1px + " · The quick brown fox"; color: Theme.t.label-secondary; font-size: Theme.t.font.subheadline; }
+                Text { text: "footnote " + Theme.t.font.footnote / 1px + " · The quick brown fox"; color: Theme.t.label-tertiary; font-size: Theme.t.font.footnote; }
+                Text { text: "regular " + Theme.t.font.weight-regular; color: Theme.t.label; font-weight: Theme.t.font.weight-regular; }
+                Text { text: "medium " + Theme.t.font.weight-medium + " (no medium face: Regular)"; color: Theme.t.label; font-weight: Theme.t.font.weight-medium; }
+                Text { text: "semibold " + Theme.t.font.weight-semibold + " (the SemiBold face)"; color: Theme.t.label; font-weight: Theme.t.font.weight-semibold; }
+                Text { text: "bold " + Theme.t.font.weight-bold; color: Theme.t.label; font-weight: Theme.t.font.weight-bold; }
+                Text { text: "leading " + Theme.t.font.leading + " / loose " + Theme.t.font.leading-loose + "  ·  scale " + Theme.t.font.scale; color: Theme.t.label-secondary; font-size: Theme.t.font.subheadline; }
+                Text { text: "family: " + Theme.t.font.family; color: Theme.t.label-tertiary; font-size: Theme.t.font.subheadline; }
             }
 
             SectionTitle { text: "Motion"; }
@@ -206,6 +258,8 @@ export component TokensPage inherits Rectangle {
                 MotionTrack { name: "fast"; time: Theme.t.motion.fast; flip: root.flip; }
                 MotionTrack { name: "normal"; time: Theme.t.motion.normal; flip: root.flip; }
                 MotionTrack { name: "slow"; time: Theme.t.motion.slow; flip: root.flip; }
+                CurveTrack { name: "standard"; time: Theme.t.motion.normal; flip: root.flip; spring: false; }
+                CurveTrack { name: Theme.t.motion.spring ? "spring (on)" : "spring (off)"; time: Theme.t.motion.normal; flip: root.flip; spring: true; }
             }
         }
     }

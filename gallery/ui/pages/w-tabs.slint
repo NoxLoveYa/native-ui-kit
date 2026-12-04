@@ -28,8 +28,8 @@ component StateRow inherits Rectangle {
         Text {
             width: 72px;
             text: root.name;
-            color: Theme.t.dim;
-            font-size: Theme.t.font.small;
+            color: Theme.t.label-secondary;
+            font-size: Theme.t.font.subheadline;
             vertical-alignment: center;
         }
         for s[i] in ["rest", "hover", "selected", "selected + focus", "focus"]: Rectangle {
@@ -37,8 +37,8 @@ component StateRow inherits Rectangle {
             Text {
                 y: 0px;
                 text: s;
-                color: Theme.t.faint;
-                font-size: Theme.t.font.caption;
+                color: Theme.t.label-tertiary;
+                font-size: Theme.t.font.footnote;
             }
             TabSkin {
                 y: 14px;
@@ -94,8 +94,8 @@ export component TabsPage inherits Rectangle {
 
             Text {
                 text: "Live";
-                color: Theme.t.dim;
-                font-size: Theme.t.font.small;
+                color: Theme.t.label-secondary;
+                font-size: Theme.t.font.subheadline;
             }
             Rectangle {
                 height: 44px + 96px;
@@ -124,19 +124,19 @@ export component TabsPage inherits Rectangle {
                     height: 80px;
                     if root.current == "live": TabPanel {
                         label: "Live panel";
-                        Text { x: Theme.t.space.l; text: "Live: the panel of the first tab."; color: Theme.t.text; }
+                        Text { x: Theme.t.space.l; text: "Live: the panel of the first tab."; color: Theme.t.label; }
                     }
                     if root.current == "latency": TabPanel {
                         label: "Latency panel";
-                        Text { x: Theme.t.space.l; text: "Latency: the panel of the second tab."; color: Theme.t.text; }
+                        Text { x: Theme.t.space.l; text: "Latency: the panel of the second tab."; color: Theme.t.label; }
                     }
                     if root.current == "firmware": TabPanel {
                         label: "Firmware panel";
-                        Text { x: Theme.t.space.l; text: "Firmware: the panel of the third tab."; color: Theme.t.text; }
+                        Text { x: Theme.t.space.l; text: "Firmware: the panel of the third tab."; color: Theme.t.label; }
                     }
                     if root.current == "log": TabPanel {
                         label: "Log panel";
-                        Text { x: Theme.t.space.l; text: "Log: the panel of the fourth tab."; color: Theme.t.text; }
+                        Text { x: Theme.t.space.l; text: "Log: the panel of the fourth tab."; color: Theme.t.label; }
                     }
                 }
             }

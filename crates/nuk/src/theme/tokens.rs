@@ -82,14 +82,18 @@ impl<'de> Deserialize<'de> for Rgba {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub struct Radius {
-    /// Controls.
+    /// Controls: the rounded rectangle of a regular (28 px) control; other heights scale from it.
     pub control: f32,
-    /// Surfaces (cards, glass).
-    pub surface: f32,
-    /// Inner elements.
+    /// Inner elements (rows) and the floor of concentric radii.
     pub inner: f32,
-    /// Capsule buttons.
-    pub pill: bool,
+    /// Grouped sections: form sections, cards, banners.
+    pub group: f32,
+    /// Floating surfaces: popovers, menus, select lists, the toast panel.
+    pub surface: f32,
+    /// Sheets and alerts.
+    pub sheet: f32,
+    /// A control at least this tall is a capsule (replaces v1's `pill`: 0 = every control, 999 = none).
+    pub capsule_from: f32,
 }
 
 /// Spacing scale.
@@ -106,38 +110,75 @@ pub struct Space {
     pub xxl: f32,
 }
 
-/// Control sizes.
+/// Control sizes: HIG macOS control sizes (mini 20, small 24, regular 28, large 34, extra large 44).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 #[allow(missing_docs)]
 pub struct Size {
-    pub control: f32,
+    pub control_mini: f32,
     pub control_small: f32,
+    pub control: f32,
+    pub control_large: f32,
+    pub control_xl: f32,
     pub row: f32,
+    pub form_row: f32,
     pub titlebar: f32,
     pub caption_button: f32,
+    pub sidebar: f32,
     pub icon: f32,
     pub icon_small: f32,
+    pub icon_large: f32,
 }
 
-/// Typography.
+/// Typography: the sizes are the HIG macOS text styles (`title1` is Title 1, `subheadline` is Subheadline ...), the
+/// weights are CSS weights, `leading` / `leading-loose` are Slint `line-height-factor`s.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 #[allow(missing_docs)]
 pub struct Font {
     pub family: String,
-    pub caption: f32,
-    pub small: f32,
+    pub footnote: f32,
+    pub subheadline: f32,
+    pub callout: f32,
     pub body: f32,
-    pub title: f32,
-    pub display: f32,
+    pub title3: f32,
+    pub title2: f32,
+    pub title1: f32,
+    pub large_title: f32,
     pub weight_regular: i32,
     pub weight_medium: i32,
     pub weight_semibold: i32,
-    pub label_tracking: f32,
+    pub weight_bold: i32,
+    pub leading: f32,
+    pub leading_loose: f32,
 }
 
-/// Animation durations in milliseconds.
+/// Render form of [`Font`]: the same keys, plus the text-size factor that content text multiplies its size by.
+/// Not a theme-file key: it comes from the system's text size ([`SystemOverrides::text_scale_percent`](super::SystemOverrides)).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+#[allow(missing_docs)]
+pub struct SlintFont {
+    pub family: String,
+    pub footnote: f32,
+    pub subheadline: f32,
+    pub callout: f32,
+    pub body: f32,
+    pub title3: f32,
+    pub title2: f32,
+    pub title1: f32,
+    pub large_title: f32,
+    pub weight_regular: i32,
+    pub weight_medium: i32,
+    pub weight_semibold: i32,
+    pub weight_bold: i32,
+    pub leading: f32,
+    pub leading_loose: f32,
+    /// 1.0 at the system's default text size, up to 2.0 (HIG's 200 %).
+    pub scale: f32,
+}
+
+/// Animation durations in milliseconds, and whether spatial moves overshoot.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 #[allow(missing_docs)]
@@ -145,6 +186,7 @@ pub struct Motion {
     pub fast: i64,
     pub normal: i64,
     pub slow: i64,
+    pub spring: bool,
 }
 
 /// Keyboard focus ring.
@@ -299,38 +341,52 @@ pub struct GlassTokens {
     pub glow: Shadow,
     /// Scrim behind modal surfaces.
     pub scrim: Rgba,
+    /// Height of the scroll-edge fade under a bar; 0 draws a hard 1 px separator instead.
+    pub scroll_edge: f32,
     /// The five levels.
     pub levels: Levels,
 }
 
 /// File form: every key, after merge and normalize. Deserialize only.
+///
+/// Colour names are the HIG colour roles (phase-hig-redesign.md §6.2): `label` is the primary text, `label-secondary`
+/// the secondary text and so on. Theme files of schema version 1 used other names for most of them; the loader maps
+/// them (see `parse::V1_RENAMES`).
 #[derive(Clone, Debug, PartialEq, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 #[allow(missing_docs)]
 pub struct KitTokens {
-    pub bg: Rgba,
-    pub surface: Rgba,
-    pub line: Rgba,
-    pub line_strong: Rgba,
-    pub text: Rgba,
-    pub dim: Rgba,
-    pub faint: Rgba,
-    pub text_on_glass: Rgba,
-    pub dim_on_glass: Rgba,
+    // Backgrounds and fills.
+    pub window_background: Rgba,
+    pub grouped_background: Rgba,
+    pub fill: Rgba,
+    pub fill_hover: Rgba,
+    pub fill_pressed: Rgba,
+    pub selected_content_background: Rgba,
+    pub text_background: Rgba,
+    pub track: Rgba,
+    pub thumb: Rgba,
+    pub knob: Rgba,
+    // Lines.
+    pub separator: Rgba,
+    pub border: Rgba,
+    // Labels.
+    pub label: Rgba,
+    pub label_secondary: Rgba,
+    pub label_tertiary: Rgba,
+    pub label_on_glass: Rgba,
+    pub label_secondary_on_glass: Rgba,
+    // Accent and state.
     pub accent: Rgba,
     pub accent_soft: Rgba,
     pub on_accent: Rgba,
-    pub danger: Rgba,
-    pub warn: Rgba,
-    pub focus: Rgba,
-    pub fill_hover: Rgba,
-    pub fill_pressed: Rgba,
+    pub system_red: Rgba,
+    pub on_system_red: Rgba,
+    pub system_orange: Rgba,
+    pub system_green: Rgba,
+    pub focus_indicator: Rgba,
     pub scrollbar_thumb: Rgba,
     pub scrollbar_thumb_hover: Rgba,
-    pub track: Rgba,
-    pub field: Rgba,
-    pub on_danger: Rgba,
-    pub thumb: Rgba,
     pub radius: Radius,
     pub space: Space,
     pub size: Size,
@@ -376,9 +432,11 @@ render_struct!(
     }
 );
 render_struct!(
-    /// Render form of the glass tokens.
+    /// Render form of the glass tokens. `scroll_edge` is the effective fade height (0 = a hard line: the theme says so,
+    /// or the window material is Acrylic, which has no stable colour to fade to), `page` the opaque colour the fade
+    /// starts from (resolver output, not a theme key).
     SlintGlass {
-        noise: f32, scrim: slint::Color,
+        noise: f32, scrim: slint::Color, scroll_edge: f32, page: slint::Color,
         regular: SlintGlassLevel, thick: SlintGlassLevel, lite: SlintGlassLevel,
         clear: SlintGlassLevel, solid: SlintGlassLevel,
     }
@@ -386,15 +444,17 @@ render_struct!(
 render_struct!(
     /// Render form, the mirror of `tokens.slint`'s `KitTokens`.
     SlintKit {
-        bg: slint::Color, surface: slint::Color, line: slint::Color, line_strong: slint::Color,
-        text: slint::Color, dim: slint::Color, faint: slint::Color,
-        text_on_glass: slint::Color, dim_on_glass: slint::Color,
+        window_background: slint::Color, grouped_background: slint::Color, fill: slint::Color,
+        fill_hover: slint::Color, fill_pressed: slint::Color, selected_content_background: slint::Color,
+        text_background: slint::Color, track: slint::Color, thumb: slint::Color, knob: slint::Color,
+        separator: slint::Color, border: slint::Color,
+        label: slint::Color, label_secondary: slint::Color, label_tertiary: slint::Color,
+        label_on_glass: slint::Color, label_secondary_on_glass: slint::Color,
         accent: slint::Color, accent_soft: slint::Color, on_accent: slint::Color,
-        danger: slint::Color, warn: slint::Color, focus: slint::Color,
-        fill_hover: slint::Color, fill_pressed: slint::Color,
+        system_red: slint::Color, on_system_red: slint::Color, system_orange: slint::Color, system_green: slint::Color,
+        focus_indicator: slint::Color,
         scrollbar_thumb: slint::Color, scrollbar_thumb_hover: slint::Color,
-        track: slint::Color, field: slint::Color, on_danger: slint::Color, thumb: slint::Color,
-        radius: Radius, space: Space, size: Size, font: Font, motion: Motion,
+        radius: Radius, space: Space, size: Size, font: SlintFont, motion: Motion,
         focus_ring: FocusRing, glass: SlintGlass,
     }
 );

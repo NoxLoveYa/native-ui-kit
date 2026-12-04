@@ -73,7 +73,8 @@ fn p2_apply_through_glue() -> Check {
     ensure(ui.get_accent() == color(0x077066ff), || format!("light accent: {:?}", ui.get_accent()))?;
     ensure(ui.get_thick_tint() == color(0xf6f8fbe0), || format!("light thick tint: {:?}", ui.get_thick_tint()))?;
     let t = ui.global::<Theme>().get_t();
-    ensure(t.glass.thick.rim.width == 1.5 && t.radius.pill && t.font.weight_medium == 500, || "nested values did not arrive".into())?;
+    ensure(t.glass.thick.rim.width == 1.5 && t.radius.capsule_from == 34.0 && t.font.weight_medium == 500, || "nested values did not arrive".into())?;
+    ensure(t.font.weight_bold == 700 && t.motion.spring && t.font.scale == 1.0, || "the schema version 2 values did not arrive".into())?;
     ensure(t.motion.fast == 120, || format!("motion.fast = {}", t.motion.fast))?;
 
     store.select(&dark()).map_err(|e| e.to_string())?;
@@ -147,6 +148,12 @@ fn main() {
         checks::glass::checks(),
         checks::focus::checks(),
         checks::icon::checks(),
+        checks::motion::checks(),
+        checks::type_style::checks(),
+        checks::form::checks(),
+        checks::scroll::checks(),
+        checks::stubs::checks(),
+        checks::spikes::checks(),
         checks::button::checks(),
         checks::popover::checks(),
         checks::switch::checks(),

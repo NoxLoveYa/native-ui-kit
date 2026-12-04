@@ -728,7 +728,7 @@ fn app_out(v: &Value) -> Out {
 pub fn write_theme(doc: &ThemeDoc) -> String {
     let mut top = vec![
         ("$schema".to_string(), Out::Raw(json_str("./schema.json"))),
-        ("schema-version".to_string(), Out::Raw("1".to_string())),
+        ("schema-version".to_string(), Out::Raw(parse::CURRENT_SCHEMA_VERSION.to_string())),
         ("name".to_string(), Out::Raw(json_str(&doc.name))),
         ("mode".to_string(), Out::Raw(json_str(if doc.mode == Mode::Dark { "dark" } else { "light" }))),
         ("extends".to_string(), Out::Raw(json_str(doc.extends.as_str()))),
@@ -834,7 +834,7 @@ fn step_for(kind: Kind) -> f64 {
         Kind::Length(_, hi) if hi <= 4.0 => 0.1,
         Kind::Length(..) => 0.5,
         Kind::Float(_, hi) if hi <= 0.2 => 0.001,
-        Kind::Float(_, hi) if hi <= 1.0 => 0.01,
+        Kind::Float(_, hi) if hi <= 2.0 => 0.01,
         Kind::Float(..) => 1.0,
         Kind::Int(..) => 100.0,
         Kind::Duration(_) => 10.0,
@@ -951,10 +951,13 @@ fn show(v: &EditValue) -> String {
     }
 }
 
-const SURFACES: [&str; 11] =
-    ["bg", "surface", "field", "track", "thumb", "line", "line-strong", "fill-hover", "fill-pressed", "scrollbar-thumb", "scrollbar-thumb-hover"];
-const TEXTS: [&str; 5] = ["text", "dim", "faint", "text-on-glass", "dim-on-glass"];
-const ACCENTS: [&str; 7] = ["accent", "accent-soft", "on-accent", "danger", "on-danger", "warn", "focus"];
+const SURFACES: [&str; 14] = [
+    "window-background", "grouped-background", "fill", "fill-hover", "fill-pressed", "selected-content-background", "text-background",
+    "track", "thumb", "knob", "separator", "border", "scrollbar-thumb", "scrollbar-thumb-hover",
+];
+const TEXTS: [&str; 5] = ["label", "label-secondary", "label-tertiary", "label-on-glass", "label-secondary-on-glass"];
+const ACCENTS: [&str; 8] =
+    ["accent", "accent-soft", "on-accent", "system-red", "on-system-red", "system-orange", "system-green", "focus-indicator"];
 
 fn level_view(l: &str) -> GlassView {
     match l {
@@ -1848,7 +1851,10 @@ impl EditorInner {
     fn presets_json(&self) -> Value {
         let Some(e) = self.draft.as_ref().and_then(|d| d.eff.as_ref()) else { return Value::Array(Vec::new()) };
         let k = &e.kit;
-        let list = [k.accent, k.danger, k.warn, k.text, k.dim, k.faint, k.text_on_glass, k.dim_on_glass, k.on_accent, k.on_danger, k.bg, k.line_strong];
+        let list = [
+            k.accent, k.system_red, k.system_orange, k.label, k.label_secondary, k.label_tertiary, k.label_on_glass,
+            k.label_secondary_on_glass, k.on_accent, k.on_system_red, k.window_background, k.border,
+        ];
         Value::Array(list.into_iter().map(colour_json).collect())
     }
 

@@ -45,9 +45,9 @@ export component SliderSkin inherits Rectangle {
 
         Rectangle {
             border-radius: self.width / 2;
-            background: Theme.t.text-on-glass;
+            background: Theme.t.label-on-glass;
             border-width: 1px;
-            border-color: Theme.t.line-strong;
+            border-color: Theme.t.border;
             transform-scale: root.pressed && root.enabled ? 1.2 : (root.hovered && root.enabled ? 1.12 : 1.0);
             animate transform-scale { duration: Theme.t.motion.fast; }
         }
@@ -160,7 +160,7 @@ export component Slider inherits Rectangle {
             spacing: Theme.t.space.s;
             Text {
                 text: root.label;
-                color: Theme.t.dim;
+                color: Theme.t.label-secondary;
                 font-size: Theme.t.font.body;
                 overflow: elide;
                 horizontal-stretch: 1;
@@ -169,7 +169,7 @@ export component Slider inherits Rectangle {
             }
             if root.show-value: Text {
                 text: root.shown-text;
-                color: Theme.t.text;
+                color: Theme.t.label;
                 font-size: Theme.t.font.body;
                 horizontal-alignment: right;
                 width: root.value-box-width;
@@ -282,7 +282,7 @@ export component Slider inherits Rectangle {
 
             if root.show-value && !root.show-label: Text {
                 text: root.shown-text;
-                color: Theme.t.text;
+                color: Theme.t.label;
                 font-size: Theme.t.font.body;
                 horizontal-alignment: right;
                 vertical-alignment: center;

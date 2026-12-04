@@ -1,0 +1,20 @@
+// SearchField (phase-hig-redesign.md section 7.2). STUB, written by WP1 of the HIG redesign: the final exported name and the
+// property surface of the spec, no behaviour. WP2 (controls) builds it on TextField (a family import, like ColorField): a
+// leading `search` icon, a trailing `circle-x` Clear button shown only when the text is not empty (accessible label "Clear",
+// not a Tab stop; Escape clears first), a capsule shape in a toolbar, `edited` per keystroke ("start searching as people type").
+import { Theme } from "tokens.slint";
+
+export component SearchField inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder: @tr("Search");
+    // The accessible name.
+    in property <string> label;
+    // A capsule (true in toolbars) or the rounded rectangle of a text field.
+    in property <bool> capsule: true;
+    in property <string> focus-id;
+    out property <bool> has-focus: false;
+    callback edited(string);
+    callback accepted(string);
+
+    height: Theme.t.size.control;
+}

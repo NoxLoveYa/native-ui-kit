@@ -9,12 +9,12 @@ export component GButton inherits Rectangle {
     height: Theme.t.size.control;
     min-width: 72px;
     preferred-width: label.preferred-width + 2 * Theme.t.space.l;
-    border-radius: Theme.t.radius.pill ? self.height / 2 : Theme.t.radius.control;
+    border-radius: Theme.radius-for(self.height);
     border-width: 1px;
-    border-color: root.primary ? transparent : Theme.t.line-strong;
+    border-color: root.primary ? transparent : Theme.t.border;
     background: root.primary
         ? (ta.pressed ? Theme.t.accent.darker(0.15) : ta.has-hover ? Theme.t.accent.brighter(0.1) : Theme.t.accent)
-        : (ta.pressed ? Theme.t.fill-pressed : ta.has-hover ? Theme.t.fill-hover : Theme.t.surface);
+        : (ta.pressed ? Theme.t.fill-pressed : ta.has-hover ? Theme.t.fill-hover : Theme.t.grouped-background);
     accessible-role: button;
     accessible-label: root.text;
     accessible-action-default => {
@@ -29,7 +29,7 @@ export component GButton inherits Rectangle {
 
     label := Text {
         text: root.text;
-        color: root.primary ? Theme.t.on-accent : Theme.t.text;
+        color: root.primary ? Theme.t.on-accent : Theme.t.label;
         font-size: Theme.t.font.body;
         font-weight: Theme.t.font.weight-medium;
     }

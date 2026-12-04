@@ -48,13 +48,13 @@ mod ui {
             min-width: 96px;
             border-radius: Theme.t.radius.control;
             border-width: 1px;
-            border-color: Theme.t.line-strong;
-            background: ta.pressed ? Theme.t.fill-pressed : ta.has-hover ? Theme.t.fill-hover : Theme.t.surface;
+            border-color: Theme.t.border;
+            background: ta.pressed ? Theme.t.fill-pressed : ta.has-hover ? Theme.t.fill-hover : Theme.t.grouped-background;
             accessible-role: button;
             accessible-label: root.text;
             accessible-action-default => { root.clicked(); }
             ta := TouchArea { clicked => { root.clicked(); } }
-            Text { text: root.text; color: Theme.t.text; font-size: Theme.t.font.body; }
+            Text { text: root.text; color: Theme.t.label; font-size: Theme.t.font.body; }
         }
 
         export component ExampleWindow inherits Window {
@@ -82,7 +82,7 @@ mod ui {
             callback message();
             callback toggle-autostart();
 
-            Rectangle { background: Theme.t.bg; }
+            Rectangle { background: Theme.t.window-background; }
             VerticalLayout {
                 TitleBar {
                     title: "nuk-shell chrome";
@@ -103,9 +103,9 @@ mod ui {
                     Text {
                         text: "maximized " + (WindowChrome.maximized ? "yes" : "no") + "   active " + (WindowChrome.active ? "yes" : "no")
                             + "   max-hover " + (WindowChrome.max-hover ? "yes" : "no") + "   max-pressed " + (WindowChrome.max-pressed ? "yes" : "no");
-                        color: Theme.t.text;
+                        color: Theme.t.label;
                     }
-                    Text { text: root.status; color: Theme.t.dim; wrap: word-wrap; }
+                    Text { text: root.status; color: Theme.t.label-secondary; wrap: word-wrap; }
                     HorizontalLayout {
                         spacing: Theme.t.space.s;
                         alignment: start;

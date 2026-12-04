@@ -10,8 +10,8 @@ import { GSwitch } from "../parts/g-switch.slint";
 import { Panel } from "../parts/panel.slint";
 
 component Caption inherits Text {
-    color: Theme.t.dim;
-    font-size: Theme.t.font.small;
+    color: Theme.t.label-secondary;
+    font-size: Theme.t.font.subheadline;
 }
 
 export component ShellPage inherits Rectangle {
@@ -38,7 +38,7 @@ export component ShellPage inherits Rectangle {
                 }
                 Text {
                     text: Gallery.status;
-                    color: Theme.t.text;
+                    color: Theme.t.label;
                     wrap: word-wrap;
                 }
             }
@@ -78,7 +78,7 @@ export component ShellPage inherits Rectangle {
                 Caption { text: "Single instance"; }
                 Text {
                     text: "Last activation: " + Gallery.activation;
-                    color: Theme.t.text;
+                    color: Theme.t.label;
                     wrap: word-wrap;
                 }
                 Caption { text: "Start the gallery again, for example with  --page tokens : this window comes to the front."; wrap: word-wrap; }
@@ -91,7 +91,7 @@ export component ShellPage inherits Rectangle {
                         + "   active " + (WindowChrome.active ? "yes" : "no")
                         + "   max-hover " + (WindowChrome.max-hover ? "yes" : "no")
                         + "   max-pressed " + (WindowChrome.max-pressed ? "yes" : "no");
-                    color: Theme.t.text;
+                    color: Theme.t.label;
                     wrap: word-wrap;
                 }
             }

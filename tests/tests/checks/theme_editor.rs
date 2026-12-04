@@ -272,8 +272,10 @@ fn te2_kinds() -> Check {
     ensure(slider.accessible_value_step().is_some_and(|s| s > 0.0), || format!("slider step {:?}", slider.accessible_value_step()))?;
     ensure(slider.accessible_value_maximum().is_some_and(|m| m > 0.0), || "slider has no range".to_string())?;
     need(&r.ui, "radius.control (exact value)", AccessibleRole::TextInput)?;
-    let pill = need(&r.ui, "radius.pill", AccessibleRole::Switch)?;
-    ensure(pill.accessible_checkable() == Some(true), || "the switch is not checkable".to_string())?;
+    r.ui.invoke_show_tab("motion".into(), "shared".into());
+    settle();
+    let spring = need(&r.ui, "motion.spring", AccessibleRole::Switch)?;
+    ensure(spring.accessible_checkable() == Some(true), || "the switch is not checkable".to_string())?;
 
     r.ui.invoke_show_tab("glass".into(), "shared".into());
     settle();
@@ -302,7 +304,7 @@ fn te2_kinds() -> Check {
 fn te3_reset() -> Check {
     let r = rig_with_copy()?;
     ensure(resets(&r.ui).is_empty(), || "a Reset button before any override".to_string())?;
-    let danger = need(&r.ui, "danger: #ff5c6c", AccessibleRole::Button)?;
+    let danger = need(&r.ui, "system-red: #ff5c6c", AccessibleRole::Button)?;
     ensure(danger.accessible_description().as_deref() == Some("Inherited from Liquid Dark"), || format!("inherited: {:?}", danger.accessible_description()))?;
 
     r.set_colour("kit.accent", 0x3aa0ffff)?;
@@ -347,18 +349,18 @@ fn te4_keys() -> Check {
     ensure(r.theme_file("liquid-dark-copy").exists() && !r.editor.state().dirty, || "Ctrl+S did not save".to_string())?;
 
     // In the name field: type, then Ctrl+Z (the field's), then Ctrl+S.
-    r.set_colour("kit.danger", 0xff0000ff)?;
+    r.set_colour("kit.system-red", 0xff0000ff)?;
     r.ui.global::<KitFocus>().invoke_request("te-name".into());
     settle();
     ensure(r.ui.global::<KitFocus>().get_last_acked() == "te-name", || "the name field did not take the focus".to_string())?;
     chord(&r.ui, &[Key::Control], "z");
     settle();
-    ensure(row(&r.global(), "kit.danger")?.overridden, || "Ctrl+Z in the name field reached the editor's undo".to_string())?;
+    ensure(row(&r.global(), "kit.system-red")?.overridden, || "Ctrl+Z in the name field reached the editor's undo".to_string())?;
     chord(&r.ui, &[Key::Control], "s");
     settle();
     ensure(!r.editor.state().dirty, || "Ctrl+S in the name field did not save".to_string())?;
     let text = std::fs::read_to_string(r.theme_file("liquid-dark-copy")).map_err(|e| e.to_string())?;
-    ensure(text.contains("\"danger\": \"#ff0000\"") && text.contains("\"accent\": \"#3aa0ff\""), || format!("saved file:\n{text}"))
+    ensure(text.contains("\"system-red\": \"#ff0000\"") && text.contains("\"accent\": \"#3aa0ff\""), || format!("saved file:\n{text}"))
 }
 
 /// TE5: with a failing pair the Check tab shows rows as text with "pass" or "fail" in the label, the tab label counts the
@@ -369,9 +371,9 @@ fn te5_check() -> Check {
         labels(&r.ui, AccessibleRole::Tab).iter().any(|l| l == "Check"),
         || format!("tabs {:?}", labels(&r.ui, AccessibleRole::Tab)),
     )?;
-    r.set_colour("kit.faint", 0x202225ff)?;
+    r.set_colour("kit.label-tertiary", 0x202225ff)?;
     let fails = r.global().get_state().fails;
-    ensure(fails >= 1, || format!("no failing pair after a faint of #202225 (fails {fails})"))?;
+    ensure(fails >= 1, || format!("no failing pair after a label-tertiary of #202225 (fails {fails})"))?;
     let tab = labels(&r.ui, AccessibleRole::Tab).into_iter().find(|l| l.starts_with("Check")).ok_or("no Check tab")?;
     ensure(tab == format!("Check ({fails})"), || format!("tab label {tab:?}, fails {fails}"))?;
 
@@ -385,15 +387,15 @@ fn te5_check() -> Check {
     ensure(row_text.contains(" to 1") && row_text.contains("needs "), || format!("a failing row reads {row_text:?}"))?;
     ensure(texts.iter().any(|l| l.ends_with(", advisory")), || "no advisory row".to_string())?;
 
-    // The link of a failing pair: "Go to faint" jumps to the Colours tab, and the faint row's control is focused.
-    let link = need(&r.ui, "Go to faint", AccessibleRole::Button)?;
+    // The link of a failing pair: "Go to label-tertiary" jumps to the Colours tab, and the label-tertiary row's control is focused.
+    let link = need(&r.ui, "Go to label-tertiary", AccessibleRole::Button)?;
     r.ui.global::<KitFocus>().set_last_acked("".into());
     link.invoke_accessible_default_action();
     settle();
     ensure(r.global().get_tab() == "colours", || format!("the tab after the jump: {:?}", r.global().get_tab()))?;
     advance(120);
-    ensure(r.ui.global::<KitFocus>().get_last_acked() == "te:kit.faint", || {
-        format!("the faint row's control did not take the focus (acked {:?})", r.ui.global::<KitFocus>().get_last_acked())
+    ensure(r.ui.global::<KitFocus>().get_last_acked() == "te:kit.label-tertiary", || {
+        format!("the label-tertiary row's control did not take the focus (acked {:?})", r.ui.global::<KitFocus>().get_last_acked())
     })
 }
 
@@ -430,7 +432,7 @@ fn te6_order() -> Check {
         (AccessibleRole::Button, "Use this theme"),
         (AccessibleRole::Tab, "Colours"),
         (AccessibleRole::TextInput, "Filter tokens"),
-        (AccessibleRole::Button, "bg: #090b0e80, alpha 50 %"),
+        (AccessibleRole::Button, "window-background: #090b0e80, alpha 50 %"),
     ];
     let mut at = 0;
     for (role, label) in expected {
@@ -458,7 +460,7 @@ fn te6_order() -> Check {
         "Tab: Colours",
         "TextInput: Filter tokens",
         "Button: Reset group",
-        "Button: bg:",
+        "Button: window-background:",
     ];
     let mut seen = Vec::new();
     for _ in 0..stops.len() {
@@ -787,7 +789,7 @@ fn te10_end_to_end() -> Check {
     // The focus is back on the field: Ctrl+S saves from there.
     chord(&r.ui, &[Key::Control], "s");
     settle();
-    let expected = "{\n  \"$schema\": \"./schema.json\",\n  \"schema-version\": 1,\n  \"name\": \"Liquid Dark copy\",\n  \"mode\": \"dark\",\n  \"extends\": \"builtin:liquid-dark\",\n  \"kit\": {\n    \"accent\": \"#3aa0ff\"\n  }\n}\n";
+    let expected = "{\n  \"$schema\": \"./schema.json\",\n  \"schema-version\": 2,\n  \"name\": \"Liquid Dark copy\",\n  \"mode\": \"dark\",\n  \"extends\": \"builtin:liquid-dark\",\n  \"kit\": {\n    \"accent\": \"#3aa0ff\"\n  }\n}\n";
     let text = std::fs::read_to_string(r.theme_file("liquid-dark-copy")).map_err(|e| format!("no file: {e}"))?;
     ensure(text == expected, || format!("the saved file is not the minimal JSON:\n{text}"))?;
     ensure(!r.global().get_state().dirty, || "still dirty after Ctrl+S".to_string())
@@ -813,7 +815,7 @@ fn retype(r: &Rig, label: &str, text: &str) -> Check {
 /// (the file is then the renamed one), not save the old name and drop the typing.
 fn ax1_name_ctrl_s() -> Check {
     let r = rig_with_copy()?;
-    r.set_colour("kit.danger", 0xff0000ff)?;
+    r.set_colour("kit.system-red", 0xff0000ff)?;
     r.ui.global::<KitFocus>().invoke_request("te-name".into());
     settle();
     ensure(r.ui.global::<KitFocus>().get_last_acked() == "te-name", || "the name field did not take the focus".to_string())?;
@@ -824,7 +826,7 @@ fn ax1_name_ctrl_s() -> Check {
     let (old, new) = (r.theme_file("liquid-dark-copy"), r.theme_file("ocean"));
     ensure(new.exists() && !old.exists(), || format!("Ctrl+S did not save the renamed theme: ocean.json {}, liquid-dark-copy.json {}", new.exists(), old.exists()))?;
     let text = std::fs::read_to_string(&new).map_err(|e| e.to_string())?;
-    ensure(text.contains("\"name\": \"Ocean\"") && text.contains("\"danger\": \"#ff0000\""), || format!("the saved file:\n{text}"))?;
+    ensure(text.contains("\"name\": \"Ocean\"") && text.contains("\"system-red\": \"#ff0000\""), || format!("the saved file:\n{text}"))?;
     ensure(!r.editor.state().dirty && r.editor.state().name == "Ocean", || format!("state after Ctrl+S: {:?}", r.editor.state()))
 }
 

@@ -38,8 +38,8 @@ export component ToastPage inherits Rectangle {
 
         Text {
             text: "Show a toast";
-            color: Theme.t.dim;
-            font-size: Theme.t.font.small;
+            color: Theme.t.label-secondary;
+            font-size: Theme.t.font.subheadline;
         }
         HorizontalLayout {
             spacing: Theme.t.space.s;
@@ -73,8 +73,8 @@ export component ToastPage inherits Rectangle {
         }
         Text {
             text: "Ctrl+Z undoes the last Removed toast, even after it has gone, until the next toast. It does not work while a text field is being edited.";
-            color: Theme.t.faint;
-            font-size: Theme.t.font.small;
+            color: Theme.t.label-tertiary;
+            font-size: Theme.t.font.subheadline;
             wrap: word-wrap;
         }
     }

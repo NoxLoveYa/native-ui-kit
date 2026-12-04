@@ -95,7 +95,7 @@ export component ColorSwatch inherits Rectangle {
     Rectangle {
         border-radius: root.r;
         border-width: 1px;
-        border-color: Theme.t.line-strong;
+        border-color: Theme.t.border;
         background: transparent;
     }
 }
@@ -112,7 +112,7 @@ export component ColorFieldSkin inherits Rectangle {
     // The text shown: `#rrggbb`, or `#rrggbbaa` with `alpha` and a translucent value.
     out property <string> hex: ColorMath.hex(root.value, root.alpha);
 
-    private property <length> r: Theme.t.radius.pill ? Theme.t.size.control-small / 2 : Theme.t.radius.control;
+    private property <length> r: Theme.radius-for(Theme.t.size.control-small);
     private property <length> pad: (Theme.t.size.control-small - 16px) / 2;
 
     height: Theme.t.size.control-small;
@@ -123,9 +123,9 @@ export component ColorFieldSkin inherits Rectangle {
 
     Rectangle {
         border-radius: root.r;
-        background: Theme.t.field;
+        background: Theme.t.text-background;
         border-width: 1px;
-        border-color: root.open ? Theme.t.accent : (root.hovered && root.enabled ? Theme.t.faint : Theme.t.line-strong);
+        border-color: root.open ? Theme.t.accent : (root.hovered && root.enabled ? Theme.t.label-tertiary : Theme.t.border);
         animate border-color { duration: Theme.t.motion.fast; }
     }
     Rectangle {
@@ -147,8 +147,8 @@ export component ColorFieldSkin inherits Rectangle {
         }
         Text {
             text: root.hex;
-            color: Theme.t.text;
-            font-size: Theme.t.font.small;
+            color: Theme.t.label;
+            font-size: Theme.t.font.subheadline;
             vertical-alignment: center;
             overflow: elide;
             horizontal-stretch: 1;
@@ -163,7 +163,7 @@ export component ColorFieldSkin inherits Rectangle {
     // Measures the widest text; never drawn.
     widest := Text {
         text: root.alpha ? "#rrggbbaa" : "#rrggbb";
-        font-size: Theme.t.font.small;
+        font-size: Theme.t.font.subheadline;
         visible: false;
         accessible-role: none;
     }
@@ -255,7 +255,7 @@ component SvArea inherits Rectangle {
         Rectangle {
             border-radius: Theme.t.radius.inner;
             border-width: 1px;
-            border-color: Theme.t.line-strong;
+            border-color: Theme.t.border;
             background: transparent;
         }
 
@@ -402,7 +402,7 @@ component GradientSlider inherits Rectangle {
             height: 12px;
             border-radius: 6px;
             border-width: 1px;
-            border-color: Theme.t.line-strong;
+            border-color: Theme.t.border;
             background: transparent;
         }
 
@@ -524,7 +524,7 @@ component ColorChip inherits Rectangle {
         height: parent.height + 6px;
         border-radius: root.r + 3px;
         border-width: 1.5px;
-        border-color: Theme.t.dim-on-glass;
+        border-color: Theme.t.label-secondary-on-glass;
         background: transparent;
     }
     FocusRing {
@@ -659,8 +659,8 @@ component ColorPanel inherits Rectangle {
                 }
                 Text {
                     text: @tr("Was");
-                    color: Theme.t.dim-on-glass;
-                    font-size: Theme.t.font.caption;
+                    color: Theme.t.label-secondary-on-glass;
+                    font-size: Theme.t.font.footnote;
                     horizontal-alignment: center;
                     accessible-role: none;
                 }
@@ -678,8 +678,8 @@ component ColorPanel inherits Rectangle {
                 }
                 Text {
                     text: @tr("Now");
-                    color: Theme.t.dim-on-glass;
-                    font-size: Theme.t.font.caption;
+                    color: Theme.t.label-secondary-on-glass;
+                    font-size: Theme.t.font.footnote;
                     horizontal-alignment: center;
                     accessible-role: none;
                 }

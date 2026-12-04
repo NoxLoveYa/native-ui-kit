@@ -34,6 +34,9 @@ quiet = ["chrome", "dep:serde_json"]
 # The stdin test channel (`nuk_shell::control`): built-in `shot`, `pixel` and `quit`, and the app's own commands. It can
 # write PNG files anywhere: an app puts it behind its own off-by-default feature and starts it only with `--quiet`.
 control = ["quiet", "dep:png", "windows/Win32_Storage_Xps"]
+# The Windows appearance settings that change the look (HIG redesign WP1: the text size, `UISettings.TextScaleFactor`
+# and its change event). They go to `nuk::theme::ThemeStore::set_system_overrides`.
+system-appearance = ["dep:nuk", "dep:windows", "windows/UI_ViewManagement", "windows/Foundation"]
 
 [dependencies]
 nuk = { workspace = true, optional = true }      # only `chrome` (follow_theme); default-features = false: no renderer forced

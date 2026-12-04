@@ -173,11 +173,15 @@ pub struct ThemeInfo {
 
 /// How bad a diagnostic is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Severity {
     /// The theme cannot be selected.
     Error,
     /// The theme loads.
     Warning,
+    /// A note, not a problem: the theme loads and counts as healthy (for example a theme file of an older schema version
+    /// that was read through the compatibility layer).
+    Info,
 }
 
 /// A problem found in a theme.
@@ -505,8 +509,8 @@ struct Entry {
 
 impl Entry {
     fn status(&self) -> ThemeStatus {
-        let errors = self.diagnostics.iter().filter(|d| d.severity == Severity::Error).count();
-        let warnings = self.diagnostics.len() - errors;
+        let count = |s: Severity| self.diagnostics.iter().filter(|d| d.severity == s).count();
+        let (errors, warnings) = (count(Severity::Error), count(Severity::Warning));
         if errors > 0 {
             ThemeStatus::Broken(errors)
         } else if warnings > 0 {
@@ -1018,7 +1022,8 @@ fn issues_text(issues: Vec<Issue>) -> String {
 }
 
 /// Load one app built-in theme (`ThemeStoreConfig::builtin_theme`): a theme file composed over the kit built-in it
-/// extends, like a user theme, but it must load without a single diagnostic. `built` holds what is loaded so far, the
+/// extends, like a user theme, but it must load without a warning (a note, such as the one of a schema version 1 file,
+/// is fine and is not kept). `built` holds what is loaded so far, the
 /// kit's built-ins first. The `Err` is the text of [`StoreError::Builtin`].
 fn app_builtin(
     stem: &str,
@@ -1039,7 +1044,8 @@ fn app_builtin(
         });
     }
     let header = parse::parse_header(text).map_err(|e| issues_text(e.issues))?;
-    if !header.issues.is_empty() {
+    // A note is fine (a theme file of schema version 1 loads through the compatibility layer); a warning is not.
+    if header.issues.has_problems() {
         return Err(issues_text(header.issues.into_vec()));
     }
     let base_id = header
@@ -1055,7 +1061,7 @@ fn app_builtin(
         .ok_or_else(|| format!("extends: `{base_id}` is not a kit built-in theme"))?;
     let base_data = base.base.as_ref().ok_or_else(|| format!("extends: `{base_id}` is broken"))?;
     let composed = parse::compose(&header, Some(base_data), app_strict);
-    if !composed.issues.is_empty() {
+    if composed.issues.iter().any(|i| i.severity != Severity::Info) {
         return Err(issues_text(composed.issues));
     }
     let kit = composed.kit.ok_or("the merged theme does not deserialize")?;
@@ -1403,10 +1409,16 @@ impl ThemeStore {
     }
 
     /// Store the OS accessibility state and re-apply the selected theme: transparency off makes the glass `off`,
-    /// animations off zeroes the motion tokens, high contrast has no effect yet.
+    /// animations off zeroes the motion tokens, `text_scale_percent` scales content text, high contrast has no effect yet.
     pub fn set_system_overrides(&self, o: SystemOverrides) {
         self.inner.borrow_mut().overrides = o;
         let _ = self.apply_and_announce();
+    }
+
+    /// The system overrides now (what [`set_system_overrides`](Self::set_system_overrides) stored last, or the default).
+    /// A caller that changes one field reads, changes it and stores the whole value.
+    pub fn system_overrides(&self) -> SystemOverrides {
+        self.inner.borrow().overrides
     }
 
     /// App or user ceiling for the glass: the effective quality is min(theme `glass.quality`, this, the system

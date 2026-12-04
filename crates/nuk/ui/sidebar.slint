@@ -1,0 +1,27 @@
+// Sidebar (phase-hig-redesign.md section 7.2). STUB, written by WP1 of the HIG redesign: the final exported names and the
+// property surface of the spec, no behaviour. WP4 (structure) builds it: lite glass, full height, trailing hairline; section
+// headers in Footnote emphasized `label-secondary`; rows 28 px (`size.row`) with a 16 px accent icon, Body label, a `fill` badge
+// capsule, `selected-content-background` for the selected row; one Tab stop (the current row), Up/Down move and select, Home/End;
+// accessible role `list` named `label`, rows `list-item` with `item-selected`, index and count; `overlay` draws it over the
+// content with a scrim (narrow windows; Escape closes). Pairs T22 and U14 of phase-hig-redesign.md 10.1.
+//
+// What the stub does: it is a plain grouped-background box that shows nothing, so a page that places it compiles.
+import { Theme } from "tokens.slint";
+
+export struct SidebarItem { id: string, label: string, icon: image, badge: string, section: string }
+
+export component Sidebar inherits Rectangle {
+    // Grouped by `section` in model order; "" = no header.
+    in property <[SidebarItem]> items;
+    in-out property <string> current;
+    // The accessible name of the list.
+    in property <string> label: @tr("Sidebar");
+    // Drawn over the content with a scrim (a narrow window), not docked.
+    in property <bool> overlay;
+    out property <bool> has-focus: false;
+    callback selected(string);
+
+    background: Theme.t.grouped-background;
+    // Under the list: app extras (rare; HIG: nothing critical at the bottom of a sidebar).
+    @children
+}

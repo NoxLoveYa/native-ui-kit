@@ -18,7 +18,7 @@ component ThemeListRow inherits Rectangle {
     height: 48px;
     border-radius: Theme.t.radius.control;
     border-width: 1px;
-    border-color: root.inspected ? Theme.t.line-strong : transparent;
+    border-color: root.inspected ? Theme.t.border : transparent;
     background: root.selected ? Theme.t.accent-soft : ta.pressed ? Theme.t.fill-pressed : ta.has-hover ? Theme.t.fill-hover : transparent;
     accessible-role: button;
     accessible-label: root.name + ", " + root.status + (root.selected ? ", selected" : "");
@@ -41,14 +41,14 @@ component ThemeListRow inherits Rectangle {
             alignment: center;
             Text {
                 text: root.name;
-                color: Theme.t.text;
+                color: Theme.t.label;
                 font-weight: Theme.t.font.weight-semibold;
                 overflow: elide;
             }
             Text {
                 text: root.detail;
-                color: Theme.t.dim;
-                font-size: Theme.t.font.small;
+                color: Theme.t.label-secondary;
+                font-size: Theme.t.font.subheadline;
                 overflow: elide;
             }
         }
@@ -80,16 +80,26 @@ export component ThemesPage inherits Rectangle {
                 title: "Themes";
                 subtitle: "Built-in themes and the .json files of the user folder. Drop a file into the folder: it is listed, and selected, within a second. Click a row to select it and read its diagnostics.";
             }
+            // The gallery's status line (theme, mode, apply time, diagnostics). HIG keeps information off the bottom of a
+            // window, so it lives here instead of in a bar under every page.
+            Text {
+                text: Gallery.footer;
+                color: Theme.t.label-secondary;
+                font-size: Theme.t.font.footnote;
+                wrap: word-wrap;
+                accessible-role: text;
+                accessible-label: Gallery.footer;
+            }
 
             Panel {
                 Text {
                     text: "User theme folder";
-                    color: Theme.t.dim;
-                    font-size: Theme.t.font.small;
+                    color: Theme.t.label-secondary;
+                    font-size: Theme.t.font.subheadline;
                 }
                 Text {
                     text: Gallery.themes-dir == "" ? "(none)" : Gallery.themes-dir;
-                    color: Theme.t.text;
+                    color: Theme.t.label;
                     wrap: word-wrap;
                 }
                 HorizontalLayout {
@@ -127,22 +137,22 @@ export component ThemesPage inherits Rectangle {
 
             Text {
                 text: "Diagnostics for " + Gallery.inspected-name;
-                color: Theme.t.text;
-                font-size: Theme.t.font.title;
+                color: Theme.t.label;
+                font-size: Theme.t.font.title3;
                 font-weight: Theme.t.font.weight-semibold;
             }
             if Gallery.diagnostics.length == 0: Text {
                 text: "No diagnostics.";
-                color: Theme.t.dim;
+                color: Theme.t.label-secondary;
             }
             VerticalLayout {
                 spacing: Theme.t.space.xs;
                 for d in Gallery.diagnostics: Rectangle {
                     min-height: row.min-height + 2 * Theme.t.space.s;
                     border-radius: Theme.t.radius.control;
-                    background: Theme.t.surface;
+                    background: Theme.t.grouped-background;
                     border-width: 1px;
-                    border-color: Theme.t.line;
+                    border-color: Theme.t.separator;
 
                     row := HorizontalLayout {
                         padding: Theme.t.space.s;
@@ -159,19 +169,19 @@ export component ThemesPage inherits Rectangle {
                             spacing: Theme.t.space.xxs;
                             Text {
                                 text: d.path == "" ? "(whole file)" : d.path;
-                                color: Theme.t.text;
+                                color: Theme.t.label;
                                 font-weight: Theme.t.font.weight-medium;
                                 wrap: word-wrap;
                             }
                             Text {
                                 text: d.message;
-                                color: Theme.t.dim;
+                                color: Theme.t.label-secondary;
                                 wrap: word-wrap;
                             }
                             if d.file != "": Text {
                                 text: d.file;
-                                color: Theme.t.faint;
-                                font-size: Theme.t.font.caption;
+                                color: Theme.t.label-tertiary;
+                                font-size: Theme.t.font.footnote;
                                 overflow: elide;
                             }
                         }

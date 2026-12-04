@@ -179,8 +179,8 @@ fn sample_doc() -> ThemeDoc {
         ("accent", json("#3aa0ffff")),
         ("glass.levels.regular.rim.inner", json("#ffffff40")),
         ("window-backdrop", json("acrylic")),
-        ("radius.pill", Value::Bool(true)),
-        ("focus", json("#3aa0ff80")),
+        ("radius.capsule-from", Value::from(0.0)),
+        ("focus-indicator", json("#3aa0ff80")),
         ("glass.levels.regular.tint", json("#0d1a2acc")),
         ("radius.control", Value::from(12.0)),
         ("motion.fast", Value::from(150)),
@@ -207,16 +207,16 @@ fn e3_write_theme() {
     let text = write_theme(&doc);
     let want = r##"{
   "$schema": "./schema.json",
-  "schema-version": 1,
+  "schema-version": 2,
   "name": "Ocean",
   "mode": "dark",
   "extends": "builtin:liquid-dark",
   "kit": {
     "accent": "#3aa0ff",
-    "focus": "#3aa0ff80",
+    "focus-indicator": "#3aa0ff80",
     "radius": {
       "control": 12,
-      "pill": true
+      "capsule-from": 0
     },
     "font": {
       "weight-medium": 500
@@ -270,7 +270,7 @@ fn e3_write_theme() {
     let bare = ThemeDoc { kit: Map::new(), app: Map::new(), extends: ThemeId::user("base"), name: "Bare \"one\"".into(), mode: Mode::Light };
     assert_eq!(
         write_theme(&bare),
-        "{\n  \"$schema\": \"./schema.json\",\n  \"schema-version\": 1,\n  \"name\": \"Bare \\\"one\\\"\",\n  \"mode\": \"light\",\n  \"extends\": \"user:base\"\n}\n"
+        "{\n  \"$schema\": \"./schema.json\",\n  \"schema-version\": 2,\n  \"name\": \"Bare \\\"one\\\"\",\n  \"mode\": \"light\",\n  \"extends\": \"user:base\"\n}\n"
     );
 }
 
@@ -281,7 +281,7 @@ fn e4_minimal() {
     let light = r.store.base_view(&ThemeId::builtin("liquid-light")).unwrap().kit_merged;
     let mut ov = Map::new();
     set_in(&mut ov, "accent", get_val(&dark, "accent").unwrap().clone());
-    set_in(&mut ov, "danger", json("#010203ff"));
+    set_in(&mut ov, "system-red", json("#010203ff"));
     set_in(&mut ov, "radius.control", get_val(&dark, "radius.control").unwrap().clone());
     set_in(&mut ov, "glass.levels.thick.rim.inner", get_val(&dark, "glass.rim.inner").unwrap().clone());
     set_in(&mut ov, "glass.levels.regular.rim.mid", json("#12345678"));
@@ -289,7 +289,7 @@ fn e4_minimal() {
     assert!(get_in(&m, "accent").is_none(), "equal to the inherited value: dropped");
     assert!(get_in(&m, "radius.control").is_none());
     assert!(get_in(&m, "glass.levels.thick.rim.inner").is_none(), "a level key equal to its glass.<group> value: dropped");
-    assert_eq!(get_in(&m, "danger"), Some(&json("#010203ff")));
+    assert_eq!(get_in(&m, "system-red"), Some(&json("#010203ff")));
     assert_eq!(get_in(&m, "glass.levels.regular.rim.mid"), Some(&json("#12345678")), "a different one stays");
 
     // A level key equal to the overlay's own shared override is redundant too; the shared one stays.
@@ -369,7 +369,7 @@ fn e6_duplicate() {
     assert_eq!(copy.as_str(), "user:liquid-dark-copy");
     assert_eq!(
         on_disk(&r, "liquid-dark-copy"),
-        "{\n  \"$schema\": \"./schema.json\",\n  \"schema-version\": 1,\n  \"name\": \"Liquid Dark copy\",\n  \"mode\": \"dark\",\n  \"extends\": \"builtin:liquid-dark\"\n}\n"
+        "{\n  \"$schema\": \"./schema.json\",\n  \"schema-version\": 2,\n  \"name\": \"Liquid Dark copy\",\n  \"mode\": \"dark\",\n  \"extends\": \"builtin:liquid-dark\"\n}\n"
     );
     assert_eq!(r.store.selected().as_str(), "builtin:liquid-dark", "the selection does not change");
     assert_eq!(r.ed.state().open, Some(copy.clone()), "the copy is open");
@@ -404,15 +404,15 @@ fn e6_duplicate() {
 fn e7_undo_redo() {
     let r = rig(&[("ocean", ocean_text())]);
     r.ed.open(&id("user:ocean")).unwrap();
-    let danger = || row(&r.ed, "kit.danger");
+    let danger = || row(&r.ed, "kit.system-red");
     let inherited_danger = hex(&danger());
 
     // A gesture is one step: Live values, then the Commit.
     for h in ["#101010", "#202020", "#303030"] {
-        r.ed.set("kit.danger", colour(h), EditPhase::Live).unwrap();
+        r.ed.set("kit.system-red", colour(h), EditPhase::Live).unwrap();
     }
     assert!(r.ed.state().can_undo, "a gesture in progress can be undone");
-    r.ed.set("kit.danger", colour("#404040"), EditPhase::Commit).unwrap();
+    r.ed.set("kit.system-red", colour("#404040"), EditPhase::Commit).unwrap();
     assert_eq!(hex(&danger()), "#404040");
     assert!(r.ed.undo());
     assert!(!danger().overridden, "back to the inherited value in one step");
@@ -453,9 +453,9 @@ fn e7_undo_redo() {
     assert_eq!(hex(&row(&r.ed, "kit.accent")), "#3aa0ff");
 
     // Reset group: every override of the tab, in one step.
-    r.ed.set("kit.danger", colour("#aa0000"), EditPhase::Commit).unwrap();
+    r.ed.set("kit.system-red", colour("#aa0000"), EditPhase::Commit).unwrap();
     skew(&r, 700);
-    r.ed.set("kit.warn", colour("#aaaa00"), EditPhase::Commit).unwrap();
+    r.ed.set("kit.system-orange", colour("#aaaa00"), EditPhase::Commit).unwrap();
     assert_eq!(r.ed.state().overrides, 3);
     r.ed.set("kit.radius.control", EditValue::Number(14.0), EditPhase::Commit).unwrap();
     r.ed.reset_view(View::Colours);
@@ -519,7 +519,7 @@ fn values_are_rounded_to_the_step_and_checked_against_the_range() {
 
 // ---- E8, E9: write-through and echoes -----------------------------------------------------------
 
-const SAVED: &str = "{\n  \"$schema\": \"./schema.json\",\n  \"schema-version\": 1,\n  \"name\": \"Ocean\",\n  \"mode\": \"dark\",\n  \"extends\": \"builtin:liquid-dark\",\n  \"kit\": {\n    \"accent\": \"#112233\"\n  }\n}\n";
+const SAVED: &str = "{\n  \"$schema\": \"./schema.json\",\n  \"schema-version\": 2,\n  \"name\": \"Ocean\",\n  \"mode\": \"dark\",\n  \"extends\": \"builtin:liquid-dark\",\n  \"kit\": {\n    \"accent\": \"#112233\"\n  }\n}\n";
 
 fn editing_ocean(r: &Rig) {
     r.store.select(&id("user:ocean")).unwrap();
@@ -770,7 +770,7 @@ fn the_preview_follows_what_the_draft_looks_like_in_every_follower() {
 
 #[test]
 fn e12_rename_of_the_selected_theme() {
-    let child = "{\n    \"name\" :  \"Child\",\n  \"mode\": \"dark\",\n \"extends\":   \"user:ocean\",\n  \"kit\": { \"danger\": \"#ff0000\" }\n}\n".to_string();
+    let child = "{\n    \"name\" :  \"Child\",\n  \"mode\": \"dark\",\n \"extends\":   \"user:ocean\",\n  \"kit\": { \"system-red\": \"#ff0000\" }\n}\n".to_string();
     let r = build(&[("ocean", ocean_text()), ("child", child.clone())], false, true);
     let cfg = r.store.inner.borrow().cfg.clone();
     r.store.select(&id("user:ocean")).unwrap();
@@ -817,14 +817,14 @@ fn a_rename_picks_a_free_file_name() {
 fn a_file_with_its_own_name_is_not_renamed_by_a_save() {
     let r = rig(&[("my_theme", ocean_text())]);
     r.ed.open(&id("user:my_theme")).unwrap();
-    r.ed.set("kit.danger", colour("#aa0000"), EditPhase::Commit).unwrap();
+    r.ed.set("kit.system-red", colour("#aa0000"), EditPhase::Commit).unwrap();
     r.ed.save().unwrap();
     assert!(r.dir.join("my_theme.json").exists() && !r.dir.join("ocean.json").exists());
 }
 
 #[test]
 fn e13_delete_of_the_selected_theme() {
-    let child = theme("Child", "user:ocean", r##""danger": "#ff0000""##);
+    let child = theme("Child", "user:ocean", r##""system-red": "#ff0000""##);
     let r = build(&[("ocean", ocean_text()), ("child", child)], false, true);
     let cfg = r.store.inner.borrow().cfg.clone();
     r.store.select(&id("user:ocean")).unwrap();
@@ -1032,7 +1032,7 @@ fn builtins_are_read_only() {
     assert_eq!(r.ed.save(), Err(EditError::ReadOnly));
     assert_eq!(r.ed.set_meta(MetaEdit::Name("x".into())), Err(EditError::ReadOnly));
     assert_eq!(r.ed.draft_json(), None);
-    assert_eq!(r.ed.contrast().len(), 42, "the Check tab works on a built-in");
+    assert_eq!(r.ed.contrast().len(), 57, "the Check tab works on a built-in");
     assert!(r.ed.contrast().iter().filter(|p| p.kind != PairKind::Advisory).all(|p| p.pass));
     // Opening it shows it (the preview is on), and closing brings the selection back.
     assert_eq!(red(&r), 0x07);
@@ -1048,7 +1048,7 @@ const BRAND: &str = r##"{ "name": "Brand Dark", "mode": "dark", "extends": "buil
 fn b3_an_app_built_in_is_read_only_and_duplicates_as_an_extension() {
     let r = build_with(&[], false, false, |c| c.builtin_theme("brand-dark", BRAND));
     r.ed.open(&ThemeId::builtin("liquid-dark")).unwrap();
-    let (danger, radius) = (hex(&row(&r.ed, "kit.danger")), number(&row(&r.ed, "kit.radius.control")));
+    let (danger, radius) = (hex(&row(&r.ed, "kit.system-red")), number(&row(&r.ed, "kit.radius.control")));
 
     let brand = ThemeId::builtin("brand-dark");
     r.ed.open(&brand).unwrap();
@@ -1058,13 +1058,13 @@ fn b3_an_app_built_in_is_read_only_and_duplicates_as_an_extension() {
     let accent = row(&r.ed, "kit.accent");
     assert!(!accent.editable && !accent.overridden);
     assert_eq!(hex(&accent), "#ffc83d", "its own value");
-    assert_eq!((hex(&row(&r.ed, "kit.danger")), number(&row(&r.ed, "kit.radius.control"))), (danger, radius), "the kit's, underneath");
+    assert_eq!((hex(&row(&r.ed, "kit.system-red")), number(&row(&r.ed, "kit.radius.control"))), (danger, radius), "the kit's, underneath");
     assert_eq!(r.ed.set("kit.accent", colour("#ffffff"), EditPhase::Commit), Err(EditError::ReadOnly));
     assert_eq!(r.ed.save(), Err(EditError::ReadOnly));
     assert_eq!(r.ed.delete(&brand), Err(EditError::ReadOnly));
     assert_eq!(r.ed.draft_json(), None);
     let failing: Vec<String> = r.ed.contrast().iter().filter(|p| p.kind != PairKind::Advisory && !p.pass).map(|p| format!("{} {} {:.2}", p.id, p.label, p.worst)).collect();
-    assert_eq!((r.ed.contrast().len(), failing), (42, vec![]), "the Check tab works on it");
+    assert_eq!((r.ed.contrast().len(), failing), (57, vec![]), "the Check tab works on it");
     // Opening it shows it (the preview is on), and closing brings the selection back.
     assert_eq!(red(&r), 0xff);
     r.ed.close();
@@ -1075,7 +1075,7 @@ fn b3_an_app_built_in_is_read_only_and_duplicates_as_an_extension() {
     assert_eq!(copy.as_str(), "user:brand-dark-copy");
     assert_eq!(
         on_disk(&r, "brand-dark-copy"),
-        "{\n  \"$schema\": \"./schema.json\",\n  \"schema-version\": 1,\n  \"name\": \"Brand Dark copy\",\n  \"mode\": \"dark\",\n  \"extends\": \"builtin:brand-dark\"\n}\n"
+        "{\n  \"$schema\": \"./schema.json\",\n  \"schema-version\": 2,\n  \"name\": \"Brand Dark copy\",\n  \"mode\": \"dark\",\n  \"extends\": \"builtin:brand-dark\"\n}\n"
     );
     assert!(r.ed.state().editable, "the copy is open and editable");
     let accent = row(&r.ed, "kit.accent");
@@ -1090,13 +1090,13 @@ fn b3_an_app_built_in_is_read_only_and_duplicates_as_an_extension() {
 
 #[test]
 fn e16_a_file_with_warnings_and_a_broken_file() {
-    let warn = r##"{ "name": "Warn", "mode": "dark", "extends": "builtin:liquid-dark", "colour": 1, "kit": { "acent": "#fff", "radius": { "control": 99 }, "danger": "not-a-colour" } }"##;
+    let warn = r##"{ "name": "Warn", "mode": "dark", "extends": "builtin:liquid-dark", "colour": 1, "kit": { "acent": "#fff", "radius": { "control": 99 }, "system-red": "not-a-colour" } }"##;
     let r = rig(&[("warn", warn.to_string()), ("broken", "{ \"name\": ".to_string())]);
 
     r.ed.open(&id("user:warn")).unwrap();
     let issues = r.ed.issues();
     let paths: Vec<&str> = issues.iter().map(|i| i.path.as_str()).collect();
-    assert!(paths.contains(&"kit.acent") && paths.contains(&"kit.radius.control") && paths.contains(&"kit.danger") && paths.contains(&"colour"), "{paths:?}");
+    assert!(paths.contains(&"kit.acent") && paths.contains(&"kit.radius.control") && paths.contains(&"kit.system-red") && paths.contains(&"colour"), "{paths:?}");
     assert_eq!(row(&r.ed, "kit.radius.control").issue.as_deref().map(|s| s.contains("clamped")), Some(true), "the row has its warning");
     assert!(!r.ed.state().dirty);
     assert!(r.ed.state().can_save, "a clean draft with problems can still be saved: it is rewritten without them");
@@ -1176,15 +1176,15 @@ fn reveal_carries_the_absolute_path_of_the_draft_file() {
 fn the_check_tab_follows_the_draft() {
     let r = rig(&[("ocean", ocean_text())]);
     r.ed.open(&id("user:ocean")).unwrap();
-    assert_eq!(r.ed.contrast().len(), 42);
+    assert_eq!(r.ed.contrast().len(), 57);
     let failing_before = r.ed.contrast().iter().filter(|p| !p.pass).count();
-    assert_eq!(row(&r.ed, "kit.faint").contrast.map(|(_, pass)| pass), Some(true));
+    assert_eq!(row(&r.ed, "kit.label-tertiary").contrast.map(|(_, pass)| pass), Some(true));
     // Text the colour of the page: the pairs say so, and so does the token's row.
-    r.ed.set("kit.faint", colour("#090b0e"), EditPhase::Commit).unwrap();
+    r.ed.set("kit.label-tertiary", colour("#090b0e"), EditPhase::Commit).unwrap();
     let failing: Vec<&str> = r.ed.contrast().iter().filter(|p| !p.pass).map(|p| p.id).collect();
     assert!(failing.contains(&"T3"), "{failing:?}");
     assert!(failing.len() > failing_before);
-    let c = row(&r.ed, "kit.faint").contrast.unwrap();
+    let c = row(&r.ed, "kit.label-tertiary").contrast.unwrap();
     assert!(!c.1 && c.0 < 1.5, "{c:?}");
     // The links of a failing pair are rows.
     let t3 = r.ed.contrast().into_iter().find(|p| p.id == "T3").unwrap();
@@ -1255,7 +1255,7 @@ fn the_json_has_every_field_of_the_slint_structs() {
     );
     assert!(rows[0]["choices"].is_array() && rows[0]["colour"]["red"].is_number());
     let pairs = last(&parts, EditorPart::Pairs);
-    assert_eq!(pairs.as_array().unwrap().len(), 42);
+    assert_eq!(pairs.as_array().unwrap().len(), 57);
     assert_eq!(keys(&pairs[0]), sorted(&["id", "group", "label", "fg", "bg", "typical", "worst", "target", "kind", "pass", "tokens"]));
     assert_eq!(pairs[0]["group"], "Text");
     assert_eq!(pairs[0]["target"], "needs 4.5:1");
@@ -1280,11 +1280,11 @@ fn the_json_has_every_field_of_the_slint_structs() {
 
     // A change goes to the window as the part that changed.
     parts.borrow_mut().clear();
-    r.ed.set("kit.danger", colour("#aa0000"), EditPhase::Commit).unwrap();
+    r.ed.set("kit.system-red", colour("#aa0000"), EditPhase::Commit).unwrap();
     let sent: Vec<EditorPart> = parts.borrow().iter().map(|(p, _)| *p).collect();
     assert!(sent.contains(&EditorPart::Rows) && sent.contains(&EditorPart::State) && sent.contains(&EditorPart::Pairs));
     assert_eq!(last(&parts, EditorPart::State)["dirty"], true);
-    let danger = last(&parts, EditorPart::Rows).as_array().unwrap().iter().find(|x| x["path"] == "kit.danger").cloned().unwrap();
+    let danger = last(&parts, EditorPart::Rows).as_array().unwrap().iter().find(|x| x["path"] == "kit.system-red").cloned().unwrap();
     assert_eq!(danger["overridden"], true);
     assert_eq!(danger["colour"]["red"], 0xaa);
     assert!(danger["inherited-text"].as_str().unwrap().starts_with("Overridden; inherited value #ff5c6c from Liquid Dark"));
@@ -1320,7 +1320,7 @@ fn the_window_drives_the_editor_through_its_actions() {
 
     // Duplicate while dirty: save first.
     a.open("user:ocean");
-    a.set_colour("kit.danger", slint::Color::from_rgb_u8(0xaa, 0, 0), true);
+    a.set_colour("kit.system-red", slint::Color::from_rgb_u8(0xaa, 0, 0), true);
     a.duplicate("user:ocean");
     assert_eq!(state()["dialog"], "unsaved");
     a.dialog_answer("save");
@@ -1328,7 +1328,7 @@ fn the_window_drives_the_editor_through_its_actions() {
     assert_eq!(state()["open"], "user:ocean-copy", "then duplicated and opened");
 
     // request_close: asks, then closes after the answer.
-    a.set_flag("kit.radius.pill", false);
+    a.set_flag("kit.motion.spring", false);
     let closed = Rc::new(RefCell::new(None));
     let c = closed.clone();
     r.ed.request_close(move |ok| *c.borrow_mut() = Some(ok));
@@ -1370,9 +1370,9 @@ fn views_filters_and_jumps() {
     let a = wired.borrow().clone().unwrap();
     a.open("user:ocean");
     let paths = || -> Vec<String> { last(&parts, EditorPart::Rows).as_array().unwrap().iter().map(|x| x["path"].as_str().unwrap().to_string()).collect() };
-    assert_eq!(paths().len(), 23, "the colours tab");
-    assert_eq!(paths()[0], "kit.bg");
-    assert_eq!(&paths()[11..13], ["kit.text", "kit.dim"]);
+    assert_eq!(paths().len(), 27, "the colours tab");
+    assert_eq!(paths()[0], "kit.window-background");
+    assert_eq!(&paths()[14..16], ["kit.label", "kit.label-secondary"]);
     a.view_changed("colours", "shared", "ACC");
     assert_eq!(paths(), ["kit.accent", "kit.accent-soft", "kit.on-accent"], "case-insensitive substring of the key path");
     a.view_changed("glass", "regular", "");
@@ -1406,10 +1406,10 @@ fn announcements_count_up() {
     r.ed.open(&id("user:ocean")).unwrap();
     let s1 = last(&parts, EditorPart::State);
     assert_eq!(s1["announce"], "Opened Ocean");
-    r.ed.set("kit.danger", colour("#aa0000"), EditPhase::Commit).unwrap();
+    r.ed.set("kit.system-red", colour("#aa0000"), EditPhase::Commit).unwrap();
     r.ed.undo();
     let s2 = last(&parts, EditorPart::State);
-    assert_eq!(s2["announce"], "Undo: danger");
+    assert_eq!(s2["announce"], "Undo: system-red");
     assert!(s2["announce-seq"].as_i64() > s1["announce-seq"].as_i64());
     r.ed.save().unwrap();
     assert_eq!(last(&parts, EditorPart::State)["announce"], "Saved Ocean");
@@ -1429,7 +1429,7 @@ fn a_dead_window_is_dropped() {
     );
     r.ed.open(&id("user:ocean")).unwrap();
     let n = calls.get();
-    r.ed.set("kit.danger", colour("#aa0000"), EditPhase::Commit).unwrap();
+    r.ed.set("kit.system-red", colour("#aa0000"), EditPhase::Commit).unwrap();
     assert_eq!(calls.get(), n, "no call after the window said it was gone");
 }
 
@@ -1574,7 +1574,7 @@ fn a_save_while_the_file_changed_on_disk_needs_keep_mine() {
 
 #[test]
 fn a_rename_save_does_not_overwrite_an_outside_edit_either() {
-    let child = theme("Child", "user:ocean", r##""danger": "#ff0000""##);
+    let child = theme("Child", "user:ocean", r##""system-red": "#ff0000""##);
     let r = rig(&[("ocean", ocean_text()), ("child", child.clone())]);
     r.ed.open(&id("user:ocean")).unwrap();
     r.ed.set_meta(MetaEdit::Name("Deep Sea".into())).unwrap();
@@ -1601,8 +1601,8 @@ fn a_file_that_was_deleted_under_the_draft_can_still_be_saved_again() {
 #[test]
 #[allow(clippy::permissions_set_readonly_false)]
 fn a_failed_rename_leaves_nothing_behind() {
-    let alpha = theme("Alpha", "user:ocean", r##""danger": "#ff0000""##);
-    let beta = theme("Beta", "user:ocean", r##""warn": "#ffaa00""##);
+    let alpha = theme("Alpha", "user:ocean", r##""system-red": "#ff0000""##);
+    let beta = theme("Beta", "user:ocean", r##""system-orange": "#ffaa00""##);
     let r = rig(&[("ocean", ocean_text()), ("alpha", alpha.clone()), ("beta", beta.clone())]);
     r.ed.open(&id("user:ocean")).unwrap();
     r.ed.set_meta(MetaEdit::Name("Deep Sea".into())).unwrap();
@@ -1640,8 +1640,8 @@ fn a_failed_rename_leaves_nothing_behind() {
 #[test]
 fn a_rename_with_a_dependant_that_another_program_holds_changes_nothing() {
     use std::os::windows::fs::OpenOptionsExt;
-    let alpha = theme("Alpha", "user:ocean", r##""danger": "#ff0000""##);
-    let beta = theme("Beta", "user:ocean", r##""warn": "#ffaa00""##);
+    let alpha = theme("Alpha", "user:ocean", r##""system-red": "#ff0000""##);
+    let beta = theme("Beta", "user:ocean", r##""system-orange": "#ffaa00""##);
     let r = rig(&[("ocean", ocean_text()), ("alpha", alpha.clone()), ("beta", beta.clone())]);
     r.ed.open(&id("user:ocean")).unwrap();
     r.ed.set_meta(MetaEdit::Name("Deep Sea".into())).unwrap();
@@ -1681,7 +1681,7 @@ fn a_delete_that_cannot_remove_the_file_changes_nothing() {
 
 #[test]
 fn an_open_draft_follows_a_base_that_changes_on_disk() {
-    let child = theme("Child", "user:ocean", r##""danger": "#ff0000""##);
+    let child = theme("Child", "user:ocean", r##""system-red": "#ff0000""##);
     let r = rig(&[("ocean", ocean_text()), ("child", child)]);
     r.ed.open(&id("user:child")).unwrap();
     assert_eq!(hex(&row(&r.ed, "kit.accent")), "#3aa0ff");
@@ -1696,10 +1696,10 @@ fn an_open_draft_follows_a_base_that_changes_on_disk() {
     assert!(!accent.overridden);
     assert_eq!(accent.inherited, colour("#445566"));
     assert_eq!(red(&r), 0x44, "and so is the preview");
-    assert_eq!(hex(&row(&r.ed, "kit.danger")), "#ff0000", "the draft's own override stays");
+    assert_eq!(hex(&row(&r.ed, "kit.system-red")), "#ff0000", "the draft's own override stays");
     assert!(!r.ed.state().dirty, "a base that moved is not an edit of the draft");
     // A save writes the minimal file over the new base.
-    r.ed.set("kit.warn", colour("#ffaa00"), EditPhase::Commit).unwrap();
+    r.ed.set("kit.system-orange", colour("#ffaa00"), EditPhase::Commit).unwrap();
     assert!(!r.ed.draft_json().unwrap().contains("accent"));
 }
 
@@ -1727,4 +1727,34 @@ fn a_drag_republishes_the_theme_list_only_when_the_unsaved_mark_flips() {
     assert_eq!(themes(&parts), before + 1, "a drag in progress does not rebuild the list");
     r.ed.set("kit.accent", colour("#151515"), EditPhase::Commit).unwrap();
     assert_eq!(themes(&parts), before + 2, "the finished change does");
+}
+
+// ---- Q12: the editor and schema version 1 files -------------------------------------------------------------------
+
+/// A theme file of schema version 1 opens in the editor under the version 2 names (the rows and the overrides), and its
+/// first save writes schema version 2 with every value kept and no version 1 key left.
+#[test]
+fn a_v1_file_opens_under_v2_names_and_saves_as_v2() {
+    let v1 = r##"{ "schema-version": 1, "name": "Old", "mode": "dark", "extends": "builtin:liquid-dark",
+        "kit": { "text": "#102030", "radius": { "pill": false }, "font": { "small": 12 } } }"##;
+    let r = rig(&[("old", v1.to_string())]);
+    r.ed.open(&id("user:old")).unwrap();
+    let label = row(&r.ed, "kit.label");
+    assert_eq!(hex(&label), "#102030");
+    assert!(label.overridden, "the version 1 value is an override of the version 2 row");
+    assert_eq!(number(&row(&r.ed, "kit.radius.capsule-from")), 999.0, "pill: false");
+    assert_eq!(number(&row(&r.ed, "kit.font.subheadline")), 12.0);
+    let paths: Vec<String> = r.ed.rows(View::Colours, "").into_iter().map(|x| x.path).collect();
+    assert!(!paths.iter().any(|p| p == "kit.text"), "no row has a version 1 name: {paths:?}");
+    assert!(r.ed.issues().iter().any(|i| i.severity == Severity::Info && i.message.contains("schema-version 2")), "{:?}", r.ed.issues());
+
+    r.ed.set("kit.accent", colour("#3aa0ff"), EditPhase::Commit).unwrap();
+    r.ed.save().unwrap();
+    let text = on_disk(&r, "old");
+    assert!(text.contains("\"schema-version\": 2"), "{text}");
+    assert!(text.contains("\"label\": \"#102030\"") && !text.contains("\"text\""), "{text}");
+    assert!(text.contains("\"capsule-from\": 999") && !text.contains("pill"), "{text}");
+    assert!(text.contains("\"subheadline\": 12") && !text.contains("\"small\""), "{text}");
+    let h = parse::parse_header(&text).unwrap();
+    assert!(h.issues.is_empty(), "a version 2 file reads back without a word: {:?}", h.issues);
 }

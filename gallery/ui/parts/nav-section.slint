@@ -1,0 +1,21 @@
+// The header of a group of the page list on the left (Foundations, Controls, ...): Footnote emphasized, secondary label.
+import { Theme } from "@nuk/tokens.slint";
+import { KitText, TextStyle } from "@nuk/type.slint";
+
+export component NavSection inherits Rectangle {
+    in property <string> text;
+
+    height: 28px;
+
+    KitText {
+        x: Theme.t.space.m;
+        y: parent.height - self.preferred-height - Theme.t.space.xs;
+        width: parent.width - 2 * Theme.t.space.m;
+        text: root.text;
+        style: TextStyle.footnote;
+        emphasized: true;
+        color: Theme.t.label-secondary;
+        chrome: true;
+        overflow: elide;
+    }
+}

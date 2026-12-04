@@ -17,8 +17,8 @@ export global DemoCard {
 }
 
 component Label inherits Text {
-    color: Theme.t.dim;
-    font-size: Theme.t.font.small;
+    color: Theme.t.label-secondary;
+    font-size: Theme.t.font.subheadline;
 }
 
 // One header state with its name.
@@ -45,8 +45,8 @@ component Body inherits VerticalLayout {
     spacing: Theme.t.space.s;
     Text {
         text: "The body is the card's @children. A folded card hides it and takes it out of the Tab order.";
-        color: Theme.t.dim;
-        font-size: Theme.t.font.small;
+        color: Theme.t.label-secondary;
+        font-size: Theme.t.font.subheadline;
         wrap: word-wrap;
     }
     HorizontalLayout {

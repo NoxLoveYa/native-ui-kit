@@ -9,38 +9,47 @@ pub(crate) enum Status {
     /// Done.
     Ready,
     /// Filled by a later phase (the badge text).
-    #[allow(dead_code)] // no page is planned any more; the nav badge stays for the next phase
     Planned(&'static str),
 }
 
-/// `(id, title, status)`, in the order of the page list.
-pub(crate) const PAGES: &[(&str, &str, Status)] = &[
-    ("themes", "Themes", Status::Ready),
-    ("tokens", "Tokens", Status::Ready),
-    ("glass", "Glass", Status::Ready),
-    ("shell", "Shell", Status::Ready),
-    ("icon", "Icon", Status::Ready),
-    ("button", "Button", Status::Ready),
-    ("switch", "Switch", Status::Ready),
-    ("toggle-row", "ToggleRow", Status::Ready),
-    ("slider", "Slider", Status::Ready),
-    ("select", "Select", Status::Ready),
-    ("popover", "Popover", Status::Ready),
-    ("menu", "Menu", Status::Ready),
-    ("toast", "Toast", Status::Ready),
-    ("card", "Card", Status::Ready),
-    ("banner", "Banner", Status::Ready),
-    ("dialog", "Dialog", Status::Ready),
-    ("title-bar", "TitleBar", Status::Ready),
-    ("meter", "Meter", Status::Ready),
-    ("text-field", "TextField", Status::Ready),
-    ("segmented", "Segmented", Status::Ready),
-    ("tabs", "Tabs", Status::Ready),
-    ("drawer", "Drawer", Status::Ready),
-    ("reorder-list", "ReorderList", Status::Ready),
-    ("color-field", "ColorField", Status::Ready),
-    ("theme-editor", "Theme editor", Status::Ready),
-    ("typical", "Typical screen", Status::Ready),
+/// `(id, title, section, status)`, in the order of the page list (phase-hig-redesign.md section 8.3). A page that a later
+/// package builds is `Planned` with the package's name until then; its slot, its demo module and its probe stub exist.
+pub(crate) const PAGES: &[(&str, &str, &str, Status)] = &[
+    ("themes", "Themes", "Foundations", Status::Ready),
+    ("tokens", "Tokens", "Foundations", Status::Ready),
+    ("type", "Type", "Foundations", Status::Ready),
+    ("glass", "Glass", "Foundations", Status::Ready),
+    ("icon", "Icons", "Foundations", Status::Ready),
+    ("shell", "Shell", "Foundations", Status::Ready),
+    ("button", "Button", "Controls", Status::Ready),
+    ("switch", "Switch", "Controls", Status::Ready),
+    ("toggle-row", "ToggleRow", "Controls", Status::Ready),
+    ("checkbox", "Checkbox", "Controls", Status::Planned("WP2")),
+    ("radio", "Radio", "Controls", Status::Planned("WP2")),
+    ("slider", "Slider", "Controls", Status::Ready),
+    ("segmented", "Segmented", "Controls", Status::Ready),
+    ("select", "Select", "Controls", Status::Ready),
+    ("text-field", "TextField", "Controls", Status::Ready),
+    ("search-field", "SearchField", "Controls", Status::Planned("WP2")),
+    ("color-field", "ColorField", "Controls", Status::Ready),
+    ("meter", "Meter", "Controls", Status::Ready),
+    ("popover", "Popover", "Overlays", Status::Ready),
+    ("menu", "Menu", "Overlays", Status::Ready),
+    ("toast", "Toast", "Overlays", Status::Ready),
+    ("tooltip", "Tooltip", "Overlays", Status::Planned("WP3")),
+    ("dialog", "Dialog", "Overlays", Status::Ready),
+    ("sheet", "Sheet", "Overlays", Status::Planned("WP3")),
+    ("title-bar", "TitleBar", "Structure", Status::Ready),
+    ("sidebar", "Sidebar", "Structure", Status::Planned("WP4")),
+    ("form", "Form", "Structure", Status::Ready),
+    ("tabs", "Tabs", "Structure", Status::Ready),
+    ("drawer", "Drawer", "Structure", Status::Ready),
+    ("card", "Card", "Structure", Status::Ready),
+    ("banner", "Banner", "Structure", Status::Ready),
+    ("reorder-list", "ReorderList", "Structure", Status::Ready),
+    ("typical", "Typical screen", "Patterns", Status::Ready),
+    ("settings", "Settings", "Patterns", Status::Planned("WP7")),
+    ("theme-editor", "Theme editor", "Patterns", Status::Ready),
 ];
 
 /// The first page, shown when `--page` is missing or unknown.
@@ -50,9 +59,10 @@ pub(crate) const DEFAULT_PAGE: &str = "themes";
 pub(crate) fn rows() -> Vec<PageRow> {
     PAGES
         .iter()
-        .map(|(id, title, status)| PageRow {
+        .map(|(id, title, section, status)| PageRow {
             id: (*id).into(),
             title: (*title).into(),
+            section: (*section).into(),
             status: match status {
                 Status::Ready => "".into(),
                 Status::Planned(phase) => (*phase).into(),
@@ -63,7 +73,7 @@ pub(crate) fn rows() -> Vec<PageRow> {
 
 /// `id` if it is a page, else `None`.
 pub(crate) fn known(id: &str) -> Option<&'static str> {
-    PAGES.iter().map(|(p, _, _)| *p).find(|p| *p == id)
+    PAGES.iter().map(|(p, _, _, _)| *p).find(|p| *p == id)
 }
 
 #[cfg(test)]
@@ -72,8 +82,8 @@ mod tests {
 
     #[test]
     fn ids_are_unique_and_the_default_exists() {
-        for (i, (id, _, _)) in PAGES.iter().enumerate() {
-            assert!(PAGES.iter().skip(i + 1).all(|(other, _, _)| other != id), "duplicate page id {id}");
+        for (i, (id, _, _, _)) in PAGES.iter().enumerate() {
+            assert!(PAGES.iter().skip(i + 1).all(|(other, _, _, _)| other != id), "duplicate page id {id}");
         }
         assert!(known(DEFAULT_PAGE).is_some());
         assert!(known("nope").is_none());
@@ -81,9 +91,13 @@ mod tests {
 
     #[test]
     fn every_page_of_the_spec_is_registered_once() {
-        let ids: Vec<&str> = PAGES.iter().map(|(id, _, _)| *id).collect();
-        assert_eq!(ids.len(), 26);
-        for id in ["glass", "icon", "button", "popover", "typical", "reorder-list", "title-bar", "text-field", "toggle-row", "color-field", "theme-editor"] {
+        let ids: Vec<&str> = PAGES.iter().map(|(id, _, _, _)| *id).collect();
+        assert_eq!(ids.len(), 35);
+        // Every page of phase-hig-redesign.md 8.3, and the Phase 3 and 5 pages that stay.
+        for id in [
+            "glass", "icon", "button", "popover", "typical", "reorder-list", "title-bar", "text-field", "toggle-row", "color-field", "theme-editor",
+            "type", "form", "checkbox", "radio", "search-field", "sheet", "sidebar", "tooltip", "settings",
+        ] {
             assert!(ids.contains(&id), "{id}");
         }
         assert!(!ids.contains(&"widgets"), "the placeholder page is gone");

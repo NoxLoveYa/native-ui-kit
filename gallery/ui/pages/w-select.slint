@@ -44,8 +44,8 @@ component Cell inherits Rectangle {
         y: 38px;
         width: parent.width;
         text: root.name;
-        color: Theme.t.dim;
-        font-size: Theme.t.font.small;
+        color: Theme.t.label-secondary;
+        font-size: Theme.t.font.subheadline;
         horizontal-alignment: center;
     }
 }
@@ -121,8 +121,8 @@ export component SelectPage inherits Rectangle {
         x: Theme.t.space.xl;
         y: 138px;
         text: "States";
-        color: Theme.t.dim;
-        font-size: Theme.t.font.small;
+        color: Theme.t.label-secondary;
+        font-size: Theme.t.font.subheadline;
     }
     HorizontalLayout {
         x: Theme.t.space.xl;
@@ -143,15 +143,15 @@ export component SelectPage inherits Rectangle {
         x: Theme.t.space.xl;
         y: 250px;
         text: "Live";
-        color: Theme.t.dim;
-        font-size: Theme.t.font.small;
+        color: Theme.t.label-secondary;
+        font-size: Theme.t.font.subheadline;
     }
     Text {
         x: Theme.t.space.xl;
         y: 272px;
         text: "Noise model";
-        color: Theme.t.dim;
-        font-size: Theme.t.font.small;
+        color: Theme.t.label-secondary;
+        font-size: Theme.t.font.subheadline;
     }
     std := Select {
         x: Theme.t.space.xl;
@@ -169,8 +169,8 @@ export component SelectPage inherits Rectangle {
         x: 260px;
         y: 272px;
         text: "Long list (40)";
-        color: Theme.t.dim;
-        font-size: Theme.t.font.small;
+        color: Theme.t.label-secondary;
+        font-size: Theme.t.font.subheadline;
     }
     long := Select {
         x: 260px;
@@ -187,8 +187,8 @@ export component SelectPage inherits Rectangle {
         x: 500px;
         y: 272px;
         text: "Empty";
-        color: Theme.t.dim;
-        font-size: Theme.t.font.small;
+        color: Theme.t.label-secondary;
+        font-size: Theme.t.font.subheadline;
     }
     empty := Select {
         x: 500px;

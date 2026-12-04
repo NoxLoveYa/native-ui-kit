@@ -32,15 +32,15 @@ export component Swatch inherits Rectangle {
         Rectangle {
             border-radius: Theme.t.radius.inner;
             border-width: 1px;
-            border-color: Theme.t.line-strong;
+            border-color: Theme.t.border;
         }
     }
     Text {
         x: 54px;
         width: parent.width - 54px;
         text: root.name;
-        color: Theme.t.text;
-        font-size: Theme.t.font.small;
+        color: Theme.t.label;
+        font-size: Theme.t.font.subheadline;
         vertical-alignment: center;
         overflow: elide;
     }

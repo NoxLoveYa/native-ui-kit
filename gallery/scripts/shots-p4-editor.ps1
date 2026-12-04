@@ -39,10 +39,10 @@ New-Item -ItemType Directory -Force $themes | Out-Null
 $enc = New-Object System.Text.UTF8Encoding($false)
 function Write-Theme([string]$stem, [string]$text) { [IO.File]::WriteAllText((Join-Path $themes "$stem.json"), $text, $enc) }
 # Ocean: a user theme with two overrides, in the form the editor itself writes.
-$oceanText = "{`n  `"`$schema`": `"./schema.json`",`n  `"schema-version`": 1,`n  `"name`": `"Ocean`",`n  `"mode`": `"dark`",`n  `"extends`": `"builtin:liquid-dark`",`n  `"kit`": {`n    `"accent`": `"#3aa0ff`",`n    `"accent-soft`": `"#3aa0ff1f`"`n  }`n}`n"
+$oceanText = "{`n  `"`$schema`": `"./schema.json`",`n  `"schema-version`": 2,`n  `"name`": `"Ocean`",`n  `"mode`": `"dark`",`n  `"extends`": `"builtin:liquid-dark`",`n  `"kit`": {`n    `"accent`": `"#3aa0ff`",`n    `"accent-soft`": `"#3aa0ff1f`"`n  }`n}`n"
 Write-Theme "ocean" $oceanText
 # A theme that extends Ocean: deleting or renaming Ocean concerns it.
-Write-Theme "child" "{`n  `"`$schema`": `"./schema.json`",`n  `"schema-version`": 1,`n  `"name`": `"Ocean Child`",`n  `"mode`": `"dark`",`n  `"extends`": `"user:ocean`",`n  `"kit`": {`n    `"accent`": `"#ff8800`"`n  }`n}`n"
+Write-Theme "child" "{`n  `"`$schema`": `"./schema.json`",`n  `"schema-version`": 2,`n  `"name`": `"Ocean Child`",`n  `"mode`": `"dark`",`n  `"extends`": `"user:ocean`",`n  `"kit`": {`n    `"accent`": `"#ff8800`"`n  }`n}`n"
 # A file with three warnings (an unknown key, a number out of range, a bad colour).
 Copy-Item (Join-Path $Root "gallery\themes-sample\broken.json") (Join-Path $themes "warnings.json")
 # A file that cannot be read (JSON syntax): its banner offers "Open the file in its folder".
@@ -125,15 +125,15 @@ try {
         $null = Shot $p $tab
     }
 
-    # the Check tab with a failing pair family: a faint text almost as dark as the page (Ocean itself already fails one pair)
+    # the Check tab with a failing pair family: a label-tertiary text almost as dark as the page (Ocean itself already fails one pair)
     $r = Cmd $p "state"
     $baseFails = [int]$r.result.fails
-    $r = Cmd $p "set kit.faint #202225"
+    $r = Cmd $p "set kit.label-tertiary #202225"
     Check "a faint of #202225 fails more contrast pairs than Ocean's own $baseFails" ((Ok $r) -and $r.result.fails -gt $baseFails) "fails=$($r.result.fails)"
     $null = Cmd $p "tab check"
     $null = Shot $p "check"
     $r = Cmd $p "contrast"
-    Check "contrast lists the failing pairs (T3 faint on the page among them)" ((Ok $r) -and ($r.result.fails -contains "T3")) "fails=$($r.result.fails -join ',')"
+    Check "contrast lists the failing pairs (T3 label-tertiary on the page among them)" ((Ok $r) -and ($r.result.fails -contains "T3")) "fails=$($r.result.fails -join ',')"
     $null = Cmd $p "undo"
     $r = Cmd $p "state"
     Check "undo gives back Ocean's own failures ($baseFails) and a clean draft" ((Ok $r) -and $r.result.fails -eq $baseFails -and -not $r.result.dirty) "fails=$($r.result.fails) dirty=$($r.result.dirty)"
@@ -149,7 +149,7 @@ try {
     $null = Cmd $p "filter"
 
     # unsaved changes, and the two dialogs
-    $null = Cmd $p "set kit.danger #ff00aa"
+    $null = Cmd $p "set kit.system-red #ff00aa"
     $null = Shot $p "dirty"
     $r = Cmd $p "ui-open builtin:liquid-light"
     Check "opening another theme while dirty asks (the Unsaved dialog)" ((Ok $r) -and $r.result.dialog -eq "unsaved" -and $r.result.state.open -eq "user:ocean") "dialog=$($r.result.dialog)"
@@ -210,7 +210,7 @@ try {
 
     # a change on disk
     $null = Cmd $p "open user:ocean"
-    $null = Cmd $p "set kit.warn #ffcc00"
+    $null = Cmd $p "set kit.system-orange #ffcc00"
     Clear-Events $p
     [IO.File]::WriteAllText((Join-Path $themes "ocean.json"), $oceanText.Replace("#3aa0ff1f", "#3aa0ff2f"), $enc)
     $sw = [Diagnostics.Stopwatch]::StartNew(); $ev = @()
@@ -312,7 +312,7 @@ try {
     Check "no applied after the save (no echo apply)" ((Count-Ev $later "applied") -eq 0) ($later -join ",")
     Check "nothing after the write-through: the watcher's echo changed nothing (no list-changed, no previewed, no flicker)" (($after -join ",") -eq ($later -join ",")) "at once: $($after -join ',')  after 1 s: $($later -join ',')"
     $f = Cmd $p "file"
-    $expected = "{`n  `"`$schema`": `"./schema.json`",`n  `"schema-version`": 1,`n  `"name`": `"Liquid Dark copy`",`n  `"mode`": `"dark`",`n  `"extends`": `"builtin:liquid-dark`",`n  `"kit`": {`n    `"accent`": `"#3aa0ff`"`n  }`n}`n"
+    $expected = "{`n  `"`$schema`": `"./schema.json`",`n  `"schema-version`": 2,`n  `"name`": `"Liquid Dark copy`",`n  `"mode`": `"dark`",`n  `"extends`": `"builtin:liquid-dark`",`n  `"kit`": {`n    `"accent`": `"#3aa0ff`"`n  }`n}`n"
     Check "the file is the minimal JSON (only the override)" ((Ok $f) -and $f.result.text -eq $expected) ($f.result.text -replace "`n", "|")
     $onDisk = [IO.File]::ReadAllText((Join-Path $themes "liquid-dark-copy.json"))
     $kitKeys = @((ConvertFrom-Json $onDisk).kit.PSObject.Properties.Name)

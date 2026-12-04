@@ -1,0 +1,90 @@
+// Form: FormSection, FormRow (a trailing control, with a description, stacked) and LinkRow (phase-hig-redesign.md 7.2). The page scrolls
+// in a ScrollArea with the scroll edge (spike S6: the fade under the bar while the content is scrolled). Demo states: default, and
+// `scrolled` (the content scrolled by 120 px, so the fade shows). `demo-cmd form click` activates the live link row from code; it
+// reports `activated:link`.
+import { Theme } from "@nuk/tokens.slint";
+import { ScrollArea } from "@nuk/scroll.slint";
+import { FormSection, FormRow, LinkRow } from "@nuk/form.slint";
+import { Switch } from "@nuk/switch.slint";
+import { Button, ButtonKind } from "@nuk/button.slint";
+import { Icons } from "@nuk/icon.slint";
+import { PageHeader } from "../parts/page-header.slint";
+import { Gallery } from "../state.slint";
+
+export global DemoForm {
+    // `demo-cmd form click`: Rust bumps the counter, the page activates the link row.
+    in-out property <int> click-seq;
+}
+
+export component FormPage inherits Rectangle {
+    private property <int> seq: DemoForm.click-seq;
+    private property <int> links;
+
+    private property <string> demo: Gallery.demo;
+
+    changed seq => {
+        live-link.activate();
+    }
+    // The demo state `scrolled` scrolls the page, so a picture shows the fade of the scroll edge.
+    changed demo => {
+        area.scroll-by(root.demo == "scrolled" ? 120px : -2000px);
+    }
+
+    area := ScrollArea {
+        edge-top: true;
+        content-padding: 0px;
+        VerticalLayout {
+            alignment: start;
+            padding: Theme.t.space.xl;
+            spacing: Theme.t.space.xl;
+            // Forms read best at a limited width (the spec caps them at 680 px).
+            max-width: 680px;
+
+            PageHeader {
+                title: "Form";
+                subtitle: "The inset grouped form of HIG Lists and Settings: a rounded section with a title above and a footer below, rows with the label leading and the control trailing, hairlines inset from the leading edge. A narrow or long row stacks.";
+            }
+
+            FormSection {
+                title: "Startup";
+                footer: "Rows are 40 px at least and grow with their text; the hairline between them starts at the label.";
+                FormRow {
+                    first: true;
+                    label: "Start with Windows";
+                    description: "Launch in the tray when you sign in.";
+                    Switch { label: "Start with Windows"; checked: true; }
+                }
+                FormRow {
+                    label: "Keep running in the tray";
+                    description: "Closing the window hides it instead of quitting.";
+                    Switch { label: "Keep running in the tray"; }
+                }
+                FormRow {
+                    label: "Reload";
+                    icon: Icons.reset;
+                    Button { text: "Reload"; kind: ButtonKind.standard; }
+                }
+            }
+
+            FormSection {
+                title: "Theme files";
+                FormRow {
+                    first: true;
+                    label: "Folder";
+                    description: "C:\\Users\\you\\AppData\\Roaming\\app\\nuk\\themes";
+                    stacked: true;
+                    Button { text: "Open Folder"; icon: Icons.folder; }
+                }
+                live-link := LinkRow {
+                    label: "Edit Themes...";
+                    value: "3 themes";
+                    activated => {
+                        root.links += 1;
+                        Gallery.demo-event("form", "activated", "link");
+                    }
+                }
+                LinkRow { label: "About"; }
+            }
+        }
+    }
+}

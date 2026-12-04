@@ -5,7 +5,7 @@ kit's own and keeps its licence.
 
 ## JetBrainsMono Nerd Font (SIL OFL 1.1)
 
-`crates/nuk/ui/fonts/JetBrainsMonoNerdFont-Regular.ttf` and `JetBrainsMonoNerdFont-Bold.ttf`, embedded by
+`crates/nuk/ui/fonts/JetBrainsMonoNerdFont-Regular.ttf`, `-SemiBold.ttf` and `-Bold.ttf`, embedded by
 `crates/nuk/ui/tokens.slint` and so in every binary built against the kit. Copyright 2020 The JetBrains Mono Project
 Authors (<https://github.com/JetBrains/JetBrainsMono>), patched by the Nerd Fonts project (release `v3.5.1`,
 <https://github.com/ryanoasis/nerd-fonts>), under the SIL Open Font License, Version 1.1. The licence text is

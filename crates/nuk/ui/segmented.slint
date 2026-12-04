@@ -42,9 +42,10 @@ export component SegmentedSkin inherits Rectangle {
     private property <int> tab-index: (root.checked-index >= 0 && !root.items[root.checked-index].state-only) ? root.checked-index : root.step(-1, 1);
     private property <int> focus-target: -1;
     private property <int> focus-seq: 0;
-    private property <length> pill: root.height / 2;
-    // The radius of a segment and of the thumb: the track's less its 2 px padding.
-    private property <length> segment-radius: Theme.t.radius.pill ? root.pill - 2px : Theme.t.radius.inner;
+    // The track's radius (a capsule from `radius.capsule-from` up).
+    private property <length> track-r: Theme.radius-for(root.height);
+    // The radius of a segment and of the thumb: the track's less its 2 px padding (concentric).
+    private property <length> segment-radius: max(root.track-r - 2px, 0px);
 
     // `focus()` on the group: this scope takes the focus and hands it to the Tab-stop segment (the segments are cells of
     // a `for`, which a `forward-focus` cannot name).
@@ -138,14 +139,14 @@ export component SegmentedSkin inherits Rectangle {
 
     GlassSurface {
         material: root.material == Material.auto ? Material.lite : root.material;
-        radius: Theme.t.radius.pill ? root.pill : Theme.t.radius.control;
+        radius: root.track-r;
         elevated: false;
         lit: true;
     }
     // The `track` fill over the lite glass (a fill, as every widget's): a lite tint alone is white on white in Liquid
     // Light, and the track vanished (review gap R1).
     Rectangle {
-        border-radius: Theme.t.radius.pill ? root.pill : Theme.t.radius.control;
+        border-radius: root.track-r;
         background: Theme.t.track;
     }
     // The thumb, under the labels: lite glass, the `thumb` fill (lighter than the track in both themes) and a 1 px
@@ -169,7 +170,7 @@ export component SegmentedSkin inherits Rectangle {
             border-radius: root.segment-radius;
             background: Theme.t.thumb;
             border-width: 1px;
-            border-color: Theme.t.dim;
+            border-color: Theme.t.label-secondary;
         }
     }
 
@@ -214,15 +215,15 @@ export component SegmentedSkin inherits Rectangle {
             // Sized with the semibold label, so that checking a segment does not move the others.
             sizer := Text {
                 text: item.label;
-                font-size: Theme.t.font.small + 1px;
+                font-size: Theme.t.font.subheadline + 1px;
                 font-weight: Theme.t.font.weight-semibold;
                 visible: false;
                 accessible-role: none;
             }
             Text {
                 text: item.label;
-                color: cell.checked ? Theme.t.accent : (cell.hot && cell.choosable ? Theme.t.text : Theme.t.dim);
-                font-size: Theme.t.font.small + 1px;
+                color: cell.checked ? Theme.t.accent : (cell.hot && cell.choosable ? Theme.t.label : Theme.t.label-secondary);
+                font-size: Theme.t.font.subheadline + 1px;
                 font-weight: cell.checked ? Theme.t.font.weight-semibold : Theme.t.font.weight-regular;
                 horizontal-alignment: center;
                 vertical-alignment: center;

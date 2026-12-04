@@ -74,7 +74,8 @@ fn open_by_key(ui: &ColorFieldProbe) -> Check {
 fn at(ui: &ColorFieldProbe, label: &str, fx: f32, fy: f32) -> Result<(f32, f32), String> {
     let e = find(ui, label).ok_or_else(|| format!("no element labelled {label:?}"))?;
     let (p, s) = (e.absolute_position(), e.size());
-    Ok((16.0 + p.x + s.width * fx, 50.0 + p.y + s.height * fy))
+    // The popup sits below the 24 px trigger (`size.control-small`; it was 28 in v1, so the offset was 50): window y = 8 + 24 + the gap.
+    Ok((16.0 + p.x + s.width * fx, 46.0 + p.y + s.height * fy))
 }
 
 fn value_of(ui: &ColorFieldProbe, label: &str) -> Result<String, String> {

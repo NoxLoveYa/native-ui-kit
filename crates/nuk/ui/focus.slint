@@ -31,7 +31,7 @@ export component FocusRing inherits Rectangle {
         height: parent.height + 2 * root.grow;
         border-radius: root.inset ? max(root.shape-radius - 1px, 0px) : root.shape-radius + root.grow;
         border-width: Theme.t.focus-ring.width;
-        border-color: Theme.t.focus;
+        border-color: Theme.t.focus-indicator;
         background: transparent;
     }
 }

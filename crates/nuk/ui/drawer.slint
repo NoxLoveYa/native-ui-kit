@@ -120,7 +120,7 @@ export component Drawer inherits Rectangle {
                 width: 1px;
                 height: parent.height;
                 visible: !root.is-overlay;
-                background: Theme.t.line-strong;
+                background: Theme.t.border;
             }
             // A press on the panel's own space stays on the panel (it must not reach the scrim).
             TouchArea { }
@@ -145,8 +145,8 @@ export component Drawer inherits Rectangle {
                     spacing: Theme.t.space.s;
                     Text {
                         text: root.title;
-                        color: Theme.t.text-on-glass;
-                        font-size: Theme.t.font.title;
+                        color: Theme.t.label-on-glass;
+                        font-size: Theme.t.font.title3;
                         font-weight: Theme.t.font.weight-semibold;
                         vertical-alignment: center;
                         overflow: elide;
@@ -180,8 +180,8 @@ export component Drawer inherits Rectangle {
                     spacing: Theme.t.space.s;
                     Text {
                         text: root.footer-note;
-                        color: Theme.t.dim-on-glass;
-                        font-size: Theme.t.font.small;
+                        color: Theme.t.label-secondary-on-glass;
+                        font-size: Theme.t.font.subheadline;
                         vertical-alignment: center;
                         overflow: elide;
                         horizontal-stretch: 1;

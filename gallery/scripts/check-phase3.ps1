@@ -77,7 +77,8 @@ try {
             try {
                 Add-Type -AssemblyName System.Drawing
                 $bmp = [System.Drawing.Bitmap]::FromFile($f.path)
-                $px = $bmp.GetPixel(80, [math]::Min(300, $bmp.Height - 1)).R
+                # (HIG redesign: x = 162, the empty right margin of the page list; x = 80 now lands on the text of a page-list row)
+                $px = $bmp.GetPixel(162, [math]::Min(300, $bmp.Height - 1)).R
                 $bmp.Dispose()
                 $light = $f.path -like "*-compare.png"
                 Check "$(Split-Path -Leaf $f.path): $(if ($light) { 'light' } else { 'dark' }) window painted as such (nav red channel $px)" $(if ($light) { $px -ge 230 } else { $px -le 60 })

@@ -25,9 +25,9 @@ export component TextFieldSkin inherits Rectangle {
 
     height: Theme.t.size.control;
     border-radius: Theme.t.radius.control;
-    background: Theme.t.field;
+    background: Theme.t.text-background;
     border-width: 1px;
-    border-color: root.error ? Theme.t.danger : (root.focused ? Theme.t.accent : (root.hovered && root.enabled ? Theme.t.faint : Theme.t.line-strong));
+    border-color: root.error ? Theme.t.system-red : (root.focused ? Theme.t.accent : (root.hovered && root.enabled ? Theme.t.label-tertiary : Theme.t.border));
     opacity: root.enabled ? 1 : 0.45;
     animate border-color { duration: Theme.t.motion.fast; }
 
@@ -35,14 +35,14 @@ export component TextFieldSkin inherits Rectangle {
         x: root.text-pad;
         y: (parent.height - self.height) / 2;
         source: root.icon;
-        tint: Theme.t.faint;
+        tint: Theme.t.label-tertiary;
     }
     Text {
         x: root.text-x;
         width: parent.width - root.text-x - root.text-pad;
         height: parent.height;
         text: root.draw-text && root.text != "" ? root.text : root.placeholder;
-        color: root.draw-text && root.text != "" ? Theme.t.text : Theme.t.faint;
+        color: root.draw-text && root.text != "" ? Theme.t.label : Theme.t.label-tertiary;
         font-size: Theme.t.font.body;
         vertical-alignment: center;
         overflow: elide;
@@ -117,8 +117,8 @@ export component TextField inherits Rectangle {
 
         if root.show-label: Text {
             text: root.label;
-            color: Theme.t.dim;
-            font-size: Theme.t.font.small;
+            color: Theme.t.label-secondary;
+            font-size: Theme.t.font.subheadline;
             accessible-role: none;
         }
 
@@ -180,9 +180,9 @@ export component TextField inherits Rectangle {
                     height: 100%;
                     vertical-alignment: center;
                     font-size: Theme.t.font.body;
-                    color: Theme.t.text;
+                    color: Theme.t.label;
                     selection-background-color: Theme.t.accent.with-alpha(0.35);
-                    selection-foreground-color: Theme.t.text;
+                    selection-foreground-color: Theme.t.label;
                     input-type: root.input-type;
                     read-only: root.read-only;
                     enabled: root.enabled;
@@ -224,15 +224,15 @@ export component TextField inherits Rectangle {
 
         if root.error != "": Text {
             text: root.error;
-            color: Theme.t.danger;
-            font-size: Theme.t.font.small;
+            color: Theme.t.system-red;
+            font-size: Theme.t.font.subheadline;
             wrap: word-wrap;
             accessible-role: none;
         }
         if root.error == "" && root.hint != "": Text {
             text: root.hint;
-            color: Theme.t.faint;
-            font-size: Theme.t.font.small;
+            color: Theme.t.label-tertiary;
+            font-size: Theme.t.font.subheadline;
             wrap: word-wrap;
             accessible-role: none;
         }

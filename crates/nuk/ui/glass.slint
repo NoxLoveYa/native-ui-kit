@@ -25,7 +25,7 @@ import { Theme, KitGlassLevel } from "tokens.slint";
 
 export enum Material { regular, thick, lite, clear, solid, auto }
 export enum GlassTone { neutral, accent, danger }
-export enum GlassEdges { all, bottom }
+export enum GlassEdges { all, bottom, leading, trailing }
 
 // The root is a Rectangle so the surface fills its parent like any element does; a component without a base has
 // no size of its own and drew nothing (found by the gallery).
@@ -42,7 +42,8 @@ export component GlassSurface inherits Rectangle {
     in property <bool> raised: false;
     // The rim takes the accent (the active card).
     in property <bool> selected: false;
-    // The title bar draws a bottom edge only.
+    // One edge only (no rim, hairline or specular): the bar's `bottom`, the sidebar's `trailing` and the docked inspector's
+    // `leading` edge, the ones that face the content.
     in property <GlassEdges> edges: GlassEdges.all;
 
     // `auto` and `clear` are `regular` (no lens in Phase 3).
@@ -53,7 +54,7 @@ export component GlassSurface inherits Rectangle {
         Theme.t.glass.regular;
     private property <color> base-fill:
         root.tone == GlassTone.accent ? Theme.t.accent.with-alpha(0.9) :
-        root.tone == GlassTone.danger ? Theme.t.danger.with-alpha(0.9) :
+        root.tone == GlassTone.danger ? Theme.t.system-red.with-alpha(0.9) :
         root.lv.tint;
     // Translucent (alpha < 0.85): the outside-only shadow. Opaque enough: the plain shadow.
     private property <bool> outside-shadow: root.elevated && root.base-fill.alpha / 255 < 0.85;
@@ -232,12 +233,23 @@ export component GlassSurface inherits Rectangle {
         inner-shadow-offset-x: 0px;
         inner-shadow-offset-y: 0px;
     }
-    // 4b. the bottom edge only (title bar).
+    // 4b. one edge only: the bottom (bar), the trailing (sidebar) or the leading (inspector) edge.
     Rectangle {
         visible: root.lit && root.edges == GlassEdges.bottom;
         y: root.height - 3phx;
         height: 3phx;
         background: @linear-gradient(180deg, transparent 0%, root.lv.rim.inner 100%);
+    }
+    Rectangle {
+        visible: root.lit && root.edges == GlassEdges.trailing;
+        x: root.width - 3phx;
+        width: 3phx;
+        background: @linear-gradient(90deg, transparent 0%, root.lv.rim.inner 100%);
+    }
+    Rectangle {
+        visible: root.lit && root.edges == GlassEdges.leading;
+        width: 3phx;
+        background: @linear-gradient(90deg, root.lv.rim.inner 0%, transparent 100%);
     }
 
     // 5. outer hairline: separates light glass from light backdrops. The token decides (Phase 4): a level whose
@@ -275,4 +287,23 @@ export component GlassSurface inherits Rectangle {
 // The dim layer behind a modal (Dialog, overlay Drawer). Here because only this file reads Theme.t.glass.*.
 export component GlassScrim inherits Rectangle {
     background: Theme.t.glass.scrim;
+}
+
+// The scroll-edge effect (phase-hig-redesign.md 6.6), in place of a hard divider under a bar: at the top of a scroll viewport that
+// starts below the bar, a band `glass.scroll-edge` tall that fades from the page colour (`glass.page`: the page over the window
+// material's typical colour, resolver output) to transparent, shown only while the content is scrolled. With `glass.scroll-edge`
+// at 0 (a theme's choice, and always on Acrylic, which has no stable colour to fade from) it is a hard 1 px `separator` line.
+// Why a fade and not a blur: a blurred full-width bar costs a 960 x 96 px footprint per frame while content scrolls, for a barely
+// visible gain; the fade costs one gradient rectangle and nothing at rest. Here because only this file reads Theme.t.glass.*.
+export component GlassScrollEdge inherits Rectangle {
+    // The content is scrolled under the edge (nothing is drawn at the top of the content).
+    in property <bool> active;
+    // The edge draws a fade (false: the hard line).
+    out property <bool> fade: Theme.t.glass.scroll-edge > 0px;
+
+    height: root.fade ? Theme.t.glass.scroll-edge : 1px;
+    visible: root.active;
+    background: root.fade ?
+        @linear-gradient(180deg, Theme.t.glass.page 0%, Theme.t.glass.page.with-alpha(0) 100%) :
+        Theme.t.separator;
 }

@@ -74,7 +74,7 @@ export component ThemeEditorPage inherits Rectangle {
         height: 24px;
         Rectangle {
             height: 1px;
-            background: Theme.t.line;
+            background: Theme.t.separator;
         }
         HorizontalLayout {
             padding-left: Theme.t.space.m;
@@ -82,8 +82,8 @@ export component ThemeEditorPage inherits Rectangle {
             alignment: start;
             Text {
                 text: @tr("App accent");
-                color: Theme.t.dim;
-                font-size: Theme.t.font.small;
+                color: Theme.t.label-secondary;
+                font-size: Theme.t.font.subheadline;
                 vertical-alignment: center;
             }
             Rectangle {

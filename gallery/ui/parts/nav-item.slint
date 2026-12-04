@@ -39,7 +39,7 @@ export component NavItem inherits Rectangle {
         spacing: Theme.t.space.s;
         Text {
             text: root.text;
-            color: Theme.t.text;
+            color: Theme.t.label;
             font-weight: root.selected ? Theme.t.font.weight-semibold : Theme.t.font.weight-regular;
             vertical-alignment: center;
             overflow: elide;
@@ -47,8 +47,8 @@ export component NavItem inherits Rectangle {
         }
         if root.badge != "": Text {
             text: root.badge;
-            color: Theme.t.faint;
-            font-size: Theme.t.font.caption;
+            color: Theme.t.label-tertiary;
+            font-size: Theme.t.font.footnote;
             vertical-alignment: center;
         }
     }

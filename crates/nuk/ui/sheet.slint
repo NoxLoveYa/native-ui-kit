@@ -1,0 +1,31 @@
+// Sheet (phase-hig-redesign.md section 7.2). STUB, written by WP1 of the HIG redesign: the final exported name and the property
+// surface of the spec, no behaviour. WP3 (overlays) builds it like Dialog (a PopupWindow with `no-auto-close`, the focus trap,
+// Escape = Cancel, focus return): thick glass, radius `radius.sheet`, the title in Title 2 at the top leading, a scrolling body
+// (`@children`), and Cancel (bordered) and Done (prominent, Return) at the bottom trailing. `done()` does not close: the app
+// validates (as Dialog's `accepted`). HIG: not all three of Cancel, Done and Back.
+import { Theme } from "tokens.slint";
+
+export component Sheet inherits Rectangle {
+    in property <string> title;
+    in property <string> done-text: @tr("Done");
+    in property <string> cancel-text: @tr("Cancel");
+    in property <bool> show-cancel: true;
+    in property <bool> busy;
+    in property <length> panel-width: 520px;
+    // 0 = the content's height, capped.
+    in property <length> panel-height: 0px;
+    out property <bool> open: false;
+    callback done();
+    callback cancelled();
+    callback opened();
+    callback closed();
+
+    public function show() {
+        root.opened();
+    }
+    public function close() {
+        root.closed();
+    }
+    // The body.
+    @children
+}

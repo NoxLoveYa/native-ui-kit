@@ -9,8 +9,13 @@ under the kit's licence, MIT OR Apache-2.0.
 ## Lucide (ISC)
 
 New icons come from Lucide, redrawn on the same 16 px grid (stroke 1.5, round caps and joins). Each such file keeps
-an SPDX comment (`<!-- SPDX-License-Identifier: ISC -->`) next to the `nuk-icon` marker. No such icon exists yet.
-When the first one is added, copy the Lucide licence text here:
+an SPDX comment (`<!-- SPDX-License-Identifier: ISC -->`) next to the `nuk-icon` marker.
+
+The eleven Lucide icons of the HIG redesign (read from the `main` branch of <https://github.com/lucide-icons/lucide> on
+2026-12-03, `icons/<name>.svg`; converted from Lucide's 24 x 24 grid and stroke 2 to this 16 x 16 grid and stroke 1.5 by scaling
+every coordinate by 2/3, circles and rectangles written as path data, and the dots of `palette` as zero-length round
+strokes): `panel-left`, `chevron-right`, `chevrons-up-down`, `circle-check`, `circle-x`, `house`, `settings`,
+`palette`, `power`, `arrow-left`, `minus`. The Lucide licence text:
 
     ISC License
 

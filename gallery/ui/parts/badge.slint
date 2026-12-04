@@ -5,12 +5,12 @@ export component Badge inherits Rectangle {
     in property <string> text;
     in property <int> tone: 0;
 
-    private property <color> fg: root.tone == 3 ? Theme.t.danger : root.tone == 2 ? Theme.t.warn : root.tone == 1 ? Theme.t.accent : Theme.t.dim;
+    private property <color> fg: root.tone == 3 ? Theme.t.system-red : root.tone == 2 ? Theme.t.system-orange : root.tone == 1 ? Theme.t.accent : Theme.t.label-secondary;
 
     height: 20px;
     min-width: self.preferred-width;
     preferred-width: label.preferred-width + 2 * Theme.t.space.s;
-    border-radius: Theme.t.radius.pill ? self.height / 2 : Theme.t.radius.inner;
+    border-radius: Theme.radius-for(self.height);
     border-width: 1px;
     border-color: root.fg.with-alpha(0.55);
     background: root.fg.with-alpha(0.12);
@@ -18,7 +18,7 @@ export component Badge inherits Rectangle {
     label := Text {
         text: root.text;
         color: root.fg;
-        font-size: Theme.t.font.caption;
+        font-size: Theme.t.font.footnote;
         font-weight: Theme.t.font.weight-medium;
     }
 }

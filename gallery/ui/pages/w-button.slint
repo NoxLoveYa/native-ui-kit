@@ -35,12 +35,12 @@ component StateRow inherits Rectangle {
         Text {
             width: 72px;
             text: root.name;
-            color: Theme.t.dim;
-            font-size: Theme.t.font.small;
+            color: Theme.t.label-secondary;
+            font-size: Theme.t.font.subheadline;
             vertical-alignment: center;
         }
         for s[i] in ["rest", "hover", "pressed", "focus", "checked", "disabled"]: Rectangle {
-            width: root.text == "" ? 40px : 88px;
+            width: root.text == "" ? 40px : root.size == ButtonSize.xl ? 112px : 88px;
             ButtonSkin {
                 y: (parent.height - self.height) / 2;
                 kind: root.kind;
@@ -105,21 +105,25 @@ export component ButtonPage inherits Rectangle {
 
             PageHeader {
                 title: "Button";
-                subtitle: "Standard (lite glass, lit on hover), primary (accent, raised), ghost and danger; capsule, 32 px, or 28 px small. Rows are the states: rest, hover, pressed, keyboard focus, checked, disabled.";
+                subtitle: "Standard (lite glass, lit on hover), primary (the prominent accent), ghost, danger (a red label) and danger-prominent (a red fill, for the confirm button of a destructive alert). Five sizes: mini 20, small 24, regular 28 (rounded rectangles), large 34 and extra large 44 (capsules). Rows are the states: rest, hover, pressed, keyboard focus, checked, disabled."; 
             }
 
             StateRow { name: "standard"; kind: ButtonKind.standard; }
             StateRow { name: "primary"; kind: ButtonKind.primary; }
             StateRow { name: "ghost"; kind: ButtonKind.ghost; }
             StateRow { name: "danger"; kind: ButtonKind.danger; }
+            StateRow { name: "danger-prom."; kind: ButtonKind.danger-prominent; text: "Delete"; }
+            StateRow { name: "mini"; kind: ButtonKind.standard; size: ButtonSize.mini; }
             StateRow { name: "small"; kind: ButtonKind.standard; size: ButtonSize.small; }
+            StateRow { name: "large"; kind: ButtonKind.standard; size: ButtonSize.large; }
+            StateRow { name: "xl"; kind: ButtonKind.primary; size: ButtonSize.xl; }
             StateRow { name: "with icon"; kind: ButtonKind.standard; icon: Icons.plus; text: "Add"; }
             StateRow { name: "icon only"; kind: ButtonKind.ghost; icon: Icons.close; text: ""; }
 
             Text {
                 text: "Live";
-                color: Theme.t.dim;
-                font-size: Theme.t.font.small;
+                color: Theme.t.label-secondary;
+                font-size: Theme.t.font.subheadline;
             }
             HorizontalLayout {
                 spacing: Theme.t.space.s;

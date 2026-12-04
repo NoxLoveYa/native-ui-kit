@@ -905,7 +905,7 @@ Then the owner works through `phase-hig-owner-checks.md` (10.3 owner row) and si
 - Q5 Sizes 20 / 24 / 28 / 34 / 44 px, 28 default.
 - Q6 Accent on fills and indicators only; keep the `builtin:liquid-dark` / `builtin:liquid-light` ids, retune values.
 - Q7 Slight spring on movement only; colour stays a fade; nothing runs at rest.
-- Q8 Alert-style Dialog + new Sheet; arrow on popovers (if spike S1 shows no seam), none on menus.
+- Q8 Alert-style Dialog + new Sheet. **No popover arrow** (decided 2026-12-04 after spike S1, which measured a 10 to 12 LSB seam at best over an app-screen backdrop against a 6 LSB bar; see `phase-hig-notes-wp1.md`): Popover, Menu, Select list and MenuButton list have none. Section 7.1's Popover row loses its arrow (`arrow`, `edge`, the 14 × 7 arrow and its clamp are dropped; the gap to the anchor stays 6 px as in v1), and risk H-R3 is closed by taking the fallback. WP3 builds no arrow (check PO8 is dropped).
 - Q9 Switch + Checkbox + Radio.
 - Q10 macOS text styles 1:1 in JetBrains Mono **with SemiBold added**: bundle the Nerd Font SemiBold face too (+~2.6 MB per app), and use 600 where HIG uses semibold.
 - Q11 Title Case for buttons, menu items and panes.

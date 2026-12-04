@@ -1,0 +1,23 @@
+// Probe of the type checks (TY1, TY2): one KitText whose style, emphasis, leading and chrome flag the check sets, and whose
+// resolved size, weight and line-height factor it reads back.
+import { KitText, TextStyle } from "@nuk/type.slint";
+
+export component TypeProbe inherits Window {
+    width: 300px;
+    height: 100px;
+    in property <TextStyle> style: TextStyle.body;
+    in property <bool> emphasized;
+    in property <bool> paragraph;
+    in property <bool> chrome;
+    out property <length> size: t.font-size;
+    out property <int> weight: t.font-weight;
+    out property <float> leading: t.line-height-factor;
+
+    t := KitText {
+        text: "The quick brown fox";
+        style: root.style;
+        emphasized: root.emphasized;
+        paragraph: root.paragraph;
+        chrome: root.chrome;
+    }
+}

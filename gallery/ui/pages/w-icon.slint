@@ -1,4 +1,5 @@
-// Icon: the kit's glyphs (the owner's own 16 px stroke paths), every one at 16 and 12 px in text, dim and accent.
+// Icon: the kit's glyphs (the owner's own 16 px stroke paths and the Lucide ones of the HIG redesign), every one at 16 and 12 px in
+// label, secondary label and accent.
 // Demo state: default.
 import { Theme } from "@nuk/tokens.slint";
 import { Icon, Icons } from "@nuk/icon.slint";
@@ -12,7 +13,7 @@ component Glyph inherits Rectangle {
 
     height: 84px;
     border-radius: Theme.t.radius.inner;
-    background: Theme.t.surface;
+    background: Theme.t.grouped-background;
     accessible-role: text;
     accessible-label: root.name + " icon";
 
@@ -22,18 +23,18 @@ component Glyph inherits Rectangle {
         HorizontalLayout {
             alignment: center;
             spacing: Theme.t.space.m;
-            Icon { source: root.img; tint: Theme.t.text; }
-            Icon { source: root.img; tint: Theme.t.dim; }
+            Icon { source: root.img; tint: Theme.t.label; }
+            Icon { source: root.img; tint: Theme.t.label-secondary; }
             Icon { source: root.img; tint: Theme.t.accent; }
-            Icon { source: root.img; tint: Theme.t.text; size: Theme.t.size.icon-small; }
-            Icon { source: root.img; tint: Theme.t.dim; size: Theme.t.size.icon-small; }
+            Icon { source: root.img; tint: Theme.t.label; size: Theme.t.size.icon-small; }
+            Icon { source: root.img; tint: Theme.t.label-secondary; size: Theme.t.size.icon-small; }
             Icon { source: root.img; tint: Theme.t.accent; size: Theme.t.size.icon-small; }
         }
         Text {
             text: root.name;
             horizontal-alignment: center;
-            color: Theme.t.dim;
-            font-size: Theme.t.font.small;
+            color: Theme.t.label-secondary;
+            font-size: Theme.t.font.subheadline;
             overflow: elide;
             accessible-role: none;
         }
@@ -52,11 +53,11 @@ export component IconPage inherits Rectangle {
 
             PageHeader {
                 title: "Icon";
-                subtitle: "40 glyphs on a 16 px grid, drawn as strokes and tinted: 16 px (text, dim, accent) then 12 px. New icons come from Lucide, redrawn on the same grid.";
+                subtitle: "51 glyphs on a 16 px grid, drawn as strokes (1.5, round caps) and tinted: 16 px (label, secondary, accent) then 12 px. The eleven new ones come from Lucide (ISC), redrawn on the same grid.";
             }
 
             grid := Rectangle {
-                height: Math.ceil(40 / root.cols) * 92px;
+                height: Math.ceil(51 / root.cols) * 92px;
                 for g[i] in [
         { name: "app", img: Icons.app },
         { name: "camera-alt", img: Icons.camera-alt },
@@ -98,6 +99,17 @@ export component IconPage inherits Rectangle {
         { name: "undo", img: Icons.undo },
         { name: "up", img: Icons.up },
         { name: "warn", img: Icons.warn },
+        { name: "panel-left", img: Icons.panel-left },
+        { name: "chevron-right", img: Icons.chevron-right },
+        { name: "chevrons-up-down", img: Icons.chevrons-up-down },
+        { name: "circle-check", img: Icons.circle-check },
+        { name: "circle-x", img: Icons.circle-x },
+        { name: "house", img: Icons.house },
+        { name: "settings", img: Icons.settings },
+        { name: "palette", img: Icons.palette },
+        { name: "power", img: Icons.power },
+        { name: "arrow-left", img: Icons.arrow-left },
+        { name: "minus", img: Icons.minus },
                 ]: Glyph {
                     x: Math.mod(i, root.cols) * root.cell-w;
                     y: Math.floor(i / root.cols) * 92px;

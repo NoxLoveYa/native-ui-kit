@@ -1,0 +1,21 @@
+// Probe of the families that WP1 only stubs (Sidebar, Checkbox, RadioGroup, SearchField, Sheet): they compile and can be placed.
+// Their wave-2 packages replace this probe with their own.
+import { Sidebar, SidebarItem } from "@nuk/sidebar.slint";
+import { Checkbox, RadioGroup, CheckState } from "@nuk/checkbox.slint";
+import { SearchField } from "@nuk/search-field.slint";
+import { Sheet } from "@nuk/sheet.slint";
+
+export component StubsProbe inherits Window {
+    width: 400px;
+    height: 200px;
+    in property <[SidebarItem]> items;
+    HorizontalLayout {
+        Sidebar { items: root.items; current: "home"; }
+        VerticalLayout {
+            Checkbox { text: "Mute"; state: CheckState.off; }
+            RadioGroup { value: "a"; }
+            SearchField { text: "x"; }
+            Sheet { title: "A sheet"; }
+        }
+    }
+}

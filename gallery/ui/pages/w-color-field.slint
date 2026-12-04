@@ -51,8 +51,8 @@ component Cell inherits Rectangle {
         y: 38px;
         width: parent.width;
         text: root.name;
-        color: Theme.t.dim;
-        font-size: Theme.t.font.small;
+        color: Theme.t.label-secondary;
+        font-size: Theme.t.font.subheadline;
         horizontal-alignment: center;
     }
 }
@@ -121,15 +121,15 @@ export component ColorFieldPage inherits Rectangle {
         x: Theme.t.space.xl;
         y: 138px;
         text: "Live";
-        color: Theme.t.dim;
-        font-size: Theme.t.font.small;
+        color: Theme.t.label-secondary;
+        font-size: Theme.t.font.subheadline;
     }
     Text {
         x: Theme.t.space.xl;
         y: 156px;
         text: "Accent (RGB)";
-        color: Theme.t.dim;
-        font-size: Theme.t.font.small;
+        color: Theme.t.label-secondary;
+        font-size: Theme.t.font.subheadline;
     }
     plain := ColorField {
         x: Theme.t.space.xl;
@@ -153,8 +153,8 @@ export component ColorFieldPage inherits Rectangle {
         x: 200px;
         y: 156px;
         text: "Overlay (RGBA)";
-        color: Theme.t.dim;
-        font-size: Theme.t.font.small;
+        color: Theme.t.label-secondary;
+        font-size: Theme.t.font.subheadline;
     }
     overlay := ColorField {
         x: 200px;
@@ -176,8 +176,8 @@ export component ColorFieldPage inherits Rectangle {
         x: 400px;
         y: 156px;
         text: "Disabled";
-        color: Theme.t.dim;
-        font-size: Theme.t.font.small;
+        color: Theme.t.label-secondary;
+        font-size: Theme.t.font.subheadline;
     }
     ColorField {
         x: 400px;
@@ -193,8 +193,8 @@ export component ColorFieldPage inherits Rectangle {
         x: Theme.t.space.xl;
         y: 250px;
         text: "States, without alpha";
-        color: Theme.t.dim;
-        font-size: Theme.t.font.small;
+        color: Theme.t.label-secondary;
+        font-size: Theme.t.font.subheadline;
     }
     HorizontalLayout {
         x: Theme.t.space.xl;
@@ -214,8 +214,8 @@ export component ColorFieldPage inherits Rectangle {
         x: Theme.t.space.xl;
         y: 346px;
         text: "States, with alpha (a translucent value)";
-        color: Theme.t.dim;
-        font-size: Theme.t.font.small;
+        color: Theme.t.label-secondary;
+        font-size: Theme.t.font.subheadline;
     }
     HorizontalLayout {
         x: Theme.t.space.xl;

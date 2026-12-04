@@ -24,8 +24,8 @@ component StateRow inherits Rectangle {
         Text {
             width: 72px;
             text: root.name;
-            color: Theme.t.dim;
-            font-size: Theme.t.font.small;
+            color: Theme.t.label-secondary;
+            font-size: Theme.t.font.subheadline;
             vertical-alignment: center;
         }
         for s[i] in ["rest", "hover", "pressed", "focus", "disabled"]: Rectangle {
@@ -78,8 +78,8 @@ export component SliderPage inherits Rectangle {
 
             Text {
                 text: "Live";
-                color: Theme.t.dim;
-                font-size: Theme.t.font.small;
+                color: Theme.t.label-secondary;
+                font-size: Theme.t.font.subheadline;
             }
             HorizontalLayout {
                 alignment: start;
@@ -110,7 +110,7 @@ export component SliderPage inherits Rectangle {
                         spacing: Theme.t.space.m;
                         Text {
                             text: "Mix";
-                            color: Theme.t.dim;
+                            color: Theme.t.label-secondary;
                             vertical-alignment: center;
                             width: 56px;
                             accessible-role: none;

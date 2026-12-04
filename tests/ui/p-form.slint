@@ -1,0 +1,40 @@
+// Probe of the form checks (FS1 to FS3): a section with a first row, a second row, a stacked row and a link row.
+import { FormSection, FormRow, LinkRow } from "@nuk/form.slint";
+
+export component FormProbe inherits Window {
+    width: 420px;
+    height: 420px;
+    in-out property <int> links;
+    out property <bool> first-separator: r1.separator;
+    out property <bool> second-separator: r2.separator;
+    out property <length> row1-height: r1.height;
+    out property <length> row1-width: r1.width;
+    out property <length> row1-x: r1.absolute-position.x;
+    out property <length> row1-control-right: c1.absolute-position.x + c1.width;
+    out property <length> row2-height: r2.height;
+    out property <length> row3-x: r3.absolute-position.x;
+    out property <length> row3-y: r3.absolute-position.y;
+    out property <length> row3-height: r3.height;
+    out property <length> row3-control-x: c3.absolute-position.x;
+    out property <length> row3-control-y: c3.absolute-position.y;
+    out property <bool> link-focus: link.has-focus;
+    public function focus-link() { link.focus(); }
+
+    VerticalLayout {
+        padding: 20px;
+        alignment: start;
+        FormSection {
+            title: "Startup";
+            footer: "Runs when you sign in.";
+            r1 := FormRow {
+                first: true;
+                label: "Start with Windows";
+                description: "Launch in the tray when you sign in, a long description that has to wrap onto a second line.";
+                c1 := Rectangle { width: 40px; height: 24px; }
+            }
+            r2 := FormRow { label: "Theme"; c2 := Rectangle { width: 120px; height: 28px; } }
+            r3 := FormRow { label: "Open the folder"; stacked: true; c3 := Rectangle { width: 120px; height: 28px; } }
+            link := LinkRow { label: "Edit Themes..."; value: "3"; activated => { root.links += 1; } }
+        }
+    }
+}

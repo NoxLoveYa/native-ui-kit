@@ -1,6 +1,18 @@
-// Button (phase-3-widgets.md section 5.2). The widget is its skin plus behaviour: ButtonSkin draws every state from plain
-// flags (so the gallery can show hover, pressed and focus without a pointer), Button adds the pointer, the keys and
-// the accessibility.
+// Button v2 (phase-hig-redesign.md section 7.1; phase-3-widgets.md section 5.2 is the v1 contract). The widget is its skin plus
+// behaviour: ButtonSkin draws every state from plain flags (so the gallery can show hover, pressed and focus without a pointer),
+// Button adds the pointer, the keys and the accessibility.
+//
+// Five sizes (HIG macOS control sizes: mini 20, small 24, regular 28 = `normal`, large 34, extra large 44); the shape follows the
+// height (`Theme.radius-for`): a rounded rectangle up to the regular size, a capsule from `radius.capsule-from` (34). Kinds:
+//   standard          lite glass body, label `label`
+//   primary           the prominent style: `accent` glass, `on-accent` label. HIG: one or two per view, and never on a
+//                     destructive action
+//   ghost             no body (toolbar items inside a ToolbarGroup), label `label`, icon `label-secondary`
+//   danger            like standard, with a `system-red` label (HIG: the destructive role)
+//   danger-prominent  `system-red` glass with an `on-system-red` label; the confirm button of a destructive alert only
+// Owner answer Q3: the glass stays on the content layer, so the standard body is still the lite glass of v1.
+//
+// A title that opens another view ends with "..." (the ellipsis character; HIG Buttons).
 //
 // Toggle: with `toggle: true` the button flips `checked` itself, which ends a one-way binding the app put on
 // `checked`. Bind a toggle two-way (`checked <=> state`) or, for a button whose state the app owns (a popover
@@ -11,8 +23,39 @@ import { FocusRing, Focusable } from "focus.slint";
 import { Icon } from "icon.slint";
 import { TooltipSource } from "tooltip.slint";
 
-export enum ButtonKind { standard, primary, ghost, danger }
-export enum ButtonSize { normal, small }
+export enum ButtonKind { standard, primary, ghost, danger, danger-prominent }
+// `normal` is the regular size (28). The enum keeps the v1 order and appends the new sizes.
+export enum ButtonSize { normal, small, mini, large, xl }
+
+// The numbers of the five sizes, in one place so the controls that share the sizes (TextField, SearchField, Select, MenuButton)
+// cannot drift from the buttons.
+export global ButtonMetrics {
+    pure public function height(size: ButtonSize) -> length {
+        return size == ButtonSize.mini ? Theme.t.size.control-mini :
+            size == ButtonSize.small ? Theme.t.size.control-small :
+            size == ButtonSize.large ? Theme.t.size.control-large :
+            size == ButtonSize.xl ? Theme.t.size.control-xl :
+            Theme.t.size.control;
+    }
+    // The space between the edge and the content: 10 / 12 / 12 / 16 / 20 (mini, small, regular, large, xl).
+    pure public function padding(size: ButtonSize) -> length {
+        return size == ButtonSize.mini ? Theme.t.space.m - Theme.t.space.xxs :
+            size == ButtonSize.large ? Theme.t.space.l :
+            size == ButtonSize.xl ? Theme.t.space.xl :
+            Theme.t.space.m;
+    }
+    pure public function font-size(size: ButtonSize) -> length {
+        return size == ButtonSize.mini ? Theme.t.font.footnote :
+            size == ButtonSize.small ? Theme.t.font.subheadline :
+            size == ButtonSize.xl ? Theme.t.font.title3 :
+            Theme.t.font.body;
+    }
+    pure public function icon-size(size: ButtonSize) -> length {
+        return size == ButtonSize.mini ? Theme.t.size.icon-small :
+            size == ButtonSize.xl ? Theme.t.size.icon-large :
+            Theme.t.size.icon;
+    }
+}
 
 export component ButtonSkin inherits Rectangle {
     in property <ButtonKind> kind: ButtonKind.standard;
@@ -25,36 +68,50 @@ export component ButtonSkin inherits Rectangle {
     in property <bool> enabled: true;
     in property <bool> checked;
 
-    private property <length> h: root.size == ButtonSize.small ? Theme.t.size.control-small : Theme.t.size.control;
-    private property <length> r: Theme.t.radius.pill ? root.h / 2 : Theme.t.radius.control;
+    // The corner radius: a capsule from `radius.capsule-from` up, else the rounded rectangle of the height (B6).
+    out property <length> radius: root.r;
+
+    private property <length> h: ButtonMetrics.height(root.size);
+    private property <length> r: Theme.radius-for(root.h);
     private property <bool> has-icon: root.icon.width > 0;
     private property <bool> icon-only: root.text == "" && root.has-icon;
+    private property <bool> prominent: root.kind == ButtonKind.primary || root.kind == ButtonKind.danger-prominent;
     private property <color> fg:
         root.kind == ButtonKind.primary ? Theme.t.on-accent :
-        root.kind == ButtonKind.danger ? Theme.t.on-danger :
-        root.checked ? Theme.t.accent :
-        (root.kind == ButtonKind.ghost && !root.hovered && !root.pressed) ? Theme.t.dim :
-        Theme.t.text;
+        root.kind == ButtonKind.danger-prominent ? Theme.t.on-system-red :
+        root.kind == ButtonKind.danger ? Theme.t.system-red :
+        // an icon-only ghost button is just its glyph: dim at rest, the label colour under the pointer
+        (root.kind == ButtonKind.ghost && root.icon-only && !root.hovered && !root.pressed) ? Theme.t.label-secondary :
+        Theme.t.label;
+    // The glyph: accent while a toggle is on (HIG: the accent marks the state, the label stays monochrome), dim in a ghost
+    // button next to its label.
+    private property <color> icon-fg:
+        (root.checked && !root.prominent) ? Theme.t.accent :
+        (root.kind == ButtonKind.ghost && !root.icon-only) ? Theme.t.label-secondary :
+        root.fg;
 
     height: root.h;
     min-width: root.icon-only ? root.h : root.h * 1.5;
     preferred-width: root.icon-only ? root.h : row.preferred-width;
     opacity: root.enabled ? 1 : 0.45;
+    // The press: a 2 % shrink, with the fill (HIG asks for a visible pressed state).
+    transform-scale: (root.pressed && root.enabled) ? 0.98 : 1.0;
+    animate transform-scale { duration: Theme.t.motion.fast; easing: ease-out; }
 
-    // The surface: standard buttons are lite glass (lit when they are the centre of attention), primary and danger
-    // take their colour. A ghost button has none.
+    // The surface: standard and danger buttons are lite glass (lit when they are the centre of attention), the prominent
+    // kinds take their colour. A ghost button has none.
     if root.kind != ButtonKind.ghost: GlassSurface {
         material: Material.lite;
         radius: root.r;
         elevated: false;
-        tone: root.kind == ButtonKind.primary ? GlassTone.accent : root.kind == ButtonKind.danger ? GlassTone.danger : GlassTone.neutral;
-        raised: root.kind == ButtonKind.primary;
-        lit: root.kind != ButtonKind.standard || root.hovered || root.focus-visible || root.checked;
+        tone: root.kind == ButtonKind.primary ? GlassTone.accent : root.kind == ButtonKind.danger-prominent ? GlassTone.danger : GlassTone.neutral;
+        raised: root.prominent;
+        lit: root.prominent || root.hovered || root.focus-visible || root.checked;
     }
     // Fills on top: checked, hover, pressed.
     Rectangle {
         border-radius: root.r;
-        background: root.checked && root.kind == ButtonKind.standard ? Theme.t.accent-soft : transparent;
+        background: root.checked && !root.prominent ? Theme.t.accent-soft : transparent;
     }
     Rectangle {
         border-radius: root.r;
@@ -64,22 +121,23 @@ export component ButtonSkin inherits Rectangle {
 
     row := HorizontalLayout {
         alignment: center;
-        spacing: Theme.t.space.xs + Theme.t.space.xxs;
-        padding-left: root.icon-only ? 0px : Theme.t.space.m + Theme.t.space.xxs;
-        padding-right: root.icon-only ? 0px : Theme.t.space.m + Theme.t.space.xxs;
+        spacing: root.h >= Theme.t.size.control-large ? Theme.t.space.s : Theme.t.space.xs + Theme.t.space.xxs;
+        padding-left: root.icon-only ? 0px : ButtonMetrics.padding(root.size);
+        padding-right: root.icon-only ? 0px : ButtonMetrics.padding(root.size);
         if root.has-icon: Rectangle {
-            width: Theme.t.size.icon;
+            width: ButtonMetrics.icon-size(root.size);
             Icon {
                 source: root.icon;
-                tint: root.fg;
+                size: ButtonMetrics.icon-size(root.size);
+                tint: root.icon-fg;
                 y: (parent.height - self.height) / 2;
             }
         }
         if root.text != "": Text {
             text: root.text;
             color: root.fg;
-            font-size: Theme.t.font.body;
-            font-weight: Theme.t.font.weight-medium;
+            font-size: ButtonMetrics.font-size(root.size);
+            font-weight: root.prominent ? Theme.t.font.weight-semibold : Theme.t.font.weight-regular;
             vertical-alignment: center;
             overflow: elide;
             accessible-role: none;
@@ -111,6 +169,8 @@ export component Button inherits Rectangle {
     out property <bool> focus-visible: fs.focus-visible;
     // The tooltip bubble is up.
     out property <bool> tooltip-shown: tip.shown;
+    // The corner radius of the body (B6).
+    out property <length> corner-radius: skin.radius;
     callback clicked();
 
     private property <bool> space-down;

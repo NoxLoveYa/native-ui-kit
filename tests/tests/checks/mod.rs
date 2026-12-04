@@ -16,6 +16,12 @@ pub mod button;
 pub mod focus;
 pub mod glass;
 pub mod icon;
+pub mod motion;
+pub mod form;
+pub mod scroll;
+pub mod spikes;
+pub mod stubs;
+pub mod type_style;
 pub mod popover;
 pub mod title_bar;
 

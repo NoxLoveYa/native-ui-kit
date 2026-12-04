@@ -161,7 +161,7 @@ global EditorFmt {
 
 // A 12 px padlock for the built-in themes, drawn from two rectangles (the kit has no lock glyph).
 component Lock inherits Rectangle {
-    in property <color> tint: Theme.t.faint;
+    in property <color> tint: Theme.t.label-tertiary;
     width: 12px;
     height: 12px;
     Rectangle {
@@ -185,8 +185,8 @@ component Lock inherits Rectangle {
 
 // A small caption above a group of rows.
 component Heading inherits Text {
-    color: Theme.t.dim;
-    font-size: Theme.t.font.small;
+    color: Theme.t.label-secondary;
+    font-size: Theme.t.font.subheadline;
     font-weight: Theme.t.font.weight-semibold;
     accessible-role: none;
 }
@@ -236,7 +236,7 @@ component ThemeListRow inherits Rectangle {
         }
         Text {
             text: root.t.name;
-            color: root.t.broken ? Theme.t.faint : Theme.t.text;
+            color: root.t.broken ? Theme.t.label-tertiary : Theme.t.label;
             font-size: Theme.t.font.body;
             font-weight: root.t.open ? Theme.t.font.weight-semibold : Theme.t.font.weight-regular;
             vertical-alignment: center;
@@ -253,8 +253,8 @@ component ThemeListRow inherits Rectangle {
         }
         if root.t.status != "": Text {
             text: root.t.status;
-            color: root.t.broken ? Theme.t.danger : Theme.t.warn;
-            font-size: Theme.t.font.small;
+            color: root.t.broken ? Theme.t.system-red : Theme.t.system-orange;
+            font-size: Theme.t.font.subheadline;
             vertical-alignment: center;
             accessible-role: none;
         }
@@ -443,7 +443,7 @@ component ThemeList inherits Rectangle {
     Rectangle {
         x: parent.width - 1px;
         width: 1px;
-        background: Theme.t.line;
+        background: Theme.t.separator;
     }
 }
 
@@ -610,8 +610,8 @@ component NumberControl inherits HorizontalLayout {
     if root.r.unit != "": Text {
         width: 20px;
         text: root.r.unit;
-        color: Theme.t.dim;
-        font-size: Theme.t.font.small;
+        color: Theme.t.label-secondary;
+        font-size: Theme.t.font.subheadline;
         vertical-alignment: center;
         accessible-role: none;
     }
@@ -642,8 +642,8 @@ component FlagControl inherits HorizontalLayout {
     }
     Text {
         text: root.r.flag ? @tr("on") : @tr("off");
-        color: Theme.t.dim;
-        font-size: Theme.t.font.small;
+        color: Theme.t.label-secondary;
+        font-size: Theme.t.font.subheadline;
         vertical-alignment: center;
         accessible-role: none;
     }
@@ -730,7 +730,7 @@ component ReadOnlyValue inherits Rectangle {
         }
         Text {
             text: root.r.kind == "read-only" ? @tr("Edit this value in the file") : EditorFmt.value-text(root.r);
-            color: Theme.t.text;
+            color: Theme.t.label;
             font-size: Theme.t.font.body;
             vertical-alignment: center;
             overflow: elide;
@@ -762,7 +762,7 @@ component EditorRow inherits Rectangle {
         }
         if root.narrow: Text {
             text: root.name;
-            color: root.r.overridden ? Theme.t.text : Theme.t.dim;
+            color: root.r.overridden ? Theme.t.label : Theme.t.label-secondary;
             font-size: Theme.t.font.body;
             overflow: elide;
             accessible-role: none;
@@ -786,7 +786,7 @@ component EditorRow inherits Rectangle {
                 }
                 Text {
                     text: root.name;
-                    color: root.r.overridden ? Theme.t.text : Theme.t.dim;
+                    color: root.r.overridden ? Theme.t.label : Theme.t.label-secondary;
                     font-size: Theme.t.font.body;
                     vertical-alignment: center;
                     overflow: elide;
@@ -831,14 +831,14 @@ component EditorRow inherits Rectangle {
                         Icon {
                             source: root.r.contrast-fail ? Icons.warn : Icons.check;
                             size: 14px;
-                            tint: root.r.contrast-fail ? Theme.t.danger : Theme.t.accent;
+                            tint: root.r.contrast-fail ? Theme.t.system-red : Theme.t.accent;
                             y: (parent.height - self.height) / 2;
                         }
                     }
                     Text {
                         text: root.r.contrast-text;
-                        color: root.r.contrast-fail ? Theme.t.danger : Theme.t.dim;
-                        font-size: Theme.t.font.small;
+                        color: root.r.contrast-fail ? Theme.t.system-red : Theme.t.label-secondary;
+                        font-size: Theme.t.font.subheadline;
                         vertical-alignment: center;
                         accessible-role: none;
                     }
@@ -871,14 +871,14 @@ component EditorRow inherits Rectangle {
                 Icon {
                     source: Icons.warn;
                     size: 12px;
-                    tint: Theme.t.danger;
+                    tint: Theme.t.system-red;
                     y: 1px;
                 }
             }
             Text {
                 text: root.r.issue;
-                color: Theme.t.danger;
-                font-size: Theme.t.font.small;
+                color: Theme.t.system-red;
+                font-size: Theme.t.font.subheadline;
                 wrap: word-wrap;
                 horizontal-stretch: 1;
                 min-width: 0px;
@@ -890,8 +890,8 @@ component EditorRow inherits Rectangle {
             padding-left: root.narrow ? 0px : 208px + Theme.t.space.s;
             Text {
                 text: root.r.inherited-text;
-                color: Theme.t.faint;
-                font-size: Theme.t.font.small;
+                color: Theme.t.label-tertiary;
+                font-size: Theme.t.font.subheadline;
                 overflow: elide;
                 horizontal-stretch: 1;
                 min-width: 0px;
@@ -941,7 +941,7 @@ component PairRow inherits Rectangle {
                     }
                     Text {
                         text: root.p.label;
-                        color: Theme.t.text;
+                        color: Theme.t.label;
                         font-size: Theme.t.font.body;
                         vertical-alignment: center;
                         overflow: elide;
@@ -954,12 +954,12 @@ component PairRow inherits Rectangle {
                         Icon {
                             source: root.p.pass ? Icons.check : Icons.warn;
                             size: 14px;
-                            tint: root.p.pass ? Theme.t.accent : Theme.t.danger;
+                            tint: root.p.pass ? Theme.t.accent : Theme.t.system-red;
                             y: 2px;
                         }
                         Text {
                             text: root.p.pass ? @tr("Pass") : @tr("Fail");
-                            color: root.p.pass ? Theme.t.accent : Theme.t.danger;
+                            color: root.p.pass ? Theme.t.accent : Theme.t.system-red;
                             font-size: Theme.t.font.body;
                             font-weight: Theme.t.font.weight-semibold;
                             vertical-alignment: center;
@@ -969,8 +969,8 @@ component PairRow inherits Rectangle {
                 }
                 Text {
                     text: @tr("typical ") + root.p.typical + @tr(", worst ") + root.p.worst + (root.p.target != "" ? " · " + root.p.target : "");
-                    color: Theme.t.dim;
-                    font-size: Theme.t.font.small;
+                    color: Theme.t.label-secondary;
+                    font-size: Theme.t.font.subheadline;
                     overflow: elide;
                     accessible-role: none;
                 }
@@ -982,8 +982,8 @@ component PairRow inherits Rectangle {
             spacing: Theme.t.space.xs;
             Text {
                 text: @tr("Fix:");
-                color: Theme.t.dim;
-                font-size: Theme.t.font.small;
+                color: Theme.t.label-secondary;
+                font-size: Theme.t.font.subheadline;
                 vertical-alignment: center;
                 accessible-role: none;
             }
@@ -1017,7 +1017,7 @@ component IssueRow inherits Rectangle {
             Icon {
                 source: Icons.warn;
                 size: 14px;
-                tint: root.issue.severity == "error" ? Theme.t.danger : Theme.t.warn;
+                tint: root.issue.severity == "error" ? Theme.t.system-red : Theme.t.system-orange;
                 y: 2px;
             }
         }
@@ -1027,7 +1027,7 @@ component IssueRow inherits Rectangle {
             spacing: Theme.t.space.xxs;
             Text {
                 text: root.issue.path;
-                color: Theme.t.text;
+                color: Theme.t.label;
                 font-size: Theme.t.font.body;
                 font-weight: Theme.t.font.weight-semibold;
                 overflow: elide;
@@ -1035,8 +1035,8 @@ component IssueRow inherits Rectangle {
             }
             Text {
                 text: root.issue.message;
-                color: Theme.t.dim;
-                font-size: Theme.t.font.small;
+                color: Theme.t.label-secondary;
+                font-size: Theme.t.font.subheadline;
                 wrap: word-wrap;
                 accessible-role: none;
             }
@@ -1062,7 +1062,7 @@ component EditorBody inherits Rectangle {
         }
         if KitThemeEditor.tab == "colours" && KitThemeEditor.rows.length == 0 && KitThemeEditor.filter != "": Text {
             text: @tr("No token matches the filter.");
-            color: Theme.t.dim;
+            color: Theme.t.label-secondary;
             font-size: Theme.t.font.body;
             accessible-role: text;
         }
@@ -1070,8 +1070,8 @@ component EditorBody inherits Rectangle {
             text: KitThemeEditor.state.dark
                 ? @tr("Page pairs are judged for the window material of the theme (Mica: #202020, range #1c1c1c to #2c2c2c in a dark theme). Glass pairs use the worst case, white behind dark glass.")
                 : @tr("Page pairs are judged for the window material of the theme (Mica: #f3f3f3, range #e5e5e5 to #fbfbfb in a light theme). Glass pairs use the worst case, black behind light glass.");
-            color: Theme.t.dim;
-            font-size: Theme.t.font.small;
+            color: Theme.t.label-secondary;
+            font-size: Theme.t.font.subheadline;
             wrap: word-wrap;
             accessible-role: text;
         }
@@ -1083,7 +1083,7 @@ component EditorBody inherits Rectangle {
         }
         if KitThemeEditor.tab == "issues" && KitThemeEditor.issues.length == 0: Text {
             text: @tr("No problems in this theme file.");
-            color: Theme.t.dim;
+            color: Theme.t.label-secondary;
             font-size: Theme.t.font.body;
             accessible-role: text;
         }
@@ -1162,14 +1162,14 @@ component LevelPicker inherits VerticalLayout {
             Icon {
                 source: Icons.info;
                 size: 14px;
-                tint: Theme.t.dim;
+                tint: Theme.t.label-secondary;
                 y: 2px;
             }
         }
         Text {
             text: KitThemeEditor.state.floor-text;
-            color: Theme.t.dim;
-            font-size: Theme.t.font.small;
+            color: Theme.t.label-secondary;
+            font-size: Theme.t.font.subheadline;
             wrap: word-wrap;
             horizontal-stretch: 1;
             min-width: 0px;
@@ -1178,8 +1178,8 @@ component LevelPicker inherits VerticalLayout {
     }
     if KitThemeEditor.level == "shared": Text {
         text: @tr("Rim, specular, shadow, glow and lens values are used by nuk-glass and have no effect yet.");
-        color: Theme.t.faint;
-        font-size: Theme.t.font.small;
+        color: Theme.t.label-tertiary;
+        font-size: Theme.t.font.subheadline;
         wrap: word-wrap;
         accessible-role: none;
     }
@@ -1401,8 +1401,8 @@ export component ThemeEditor inherits Rectangle {
                     spacing: Theme.t.space.s;
                     Text {
                         text: @tr("Extends");
-                        color: Theme.t.dim;
-                        font-size: Theme.t.font.small;
+                        color: Theme.t.label-secondary;
+                        font-size: Theme.t.font.subheadline;
                         vertical-alignment: center;
                         accessible-role: none;
                     }
@@ -1433,8 +1433,8 @@ export component ThemeEditor inherits Rectangle {
                     }
                     Text {
                         text: @tr("Preview");
-                        color: Theme.t.dim;
-                        font-size: Theme.t.font.small;
+                        color: Theme.t.label-secondary;
+                        font-size: Theme.t.font.subheadline;
                         vertical-alignment: center;
                         accessible-role: none;
                     }
@@ -1490,7 +1490,7 @@ export component ThemeEditor inherits Rectangle {
                         if KitThemeEditor.state.dirty: Text {
                             text: "● " + @tr("Unsaved");
                             color: Theme.t.accent;
-                            font-size: Theme.t.font.small;
+                            font-size: Theme.t.font.subheadline;
                             vertical-alignment: center;
                             overflow: elide;
                             min-width: 0px;
@@ -1555,7 +1555,7 @@ export component ThemeEditor inherits Rectangle {
 
                 if root.none-open: Text {
                     text: @tr("Pick a theme to look at it, or Duplicate one to make your own. Built-in themes are read-only.");
-                    color: Theme.t.dim;
+                    color: Theme.t.label-secondary;
                     font-size: Theme.t.font.body;
                     wrap: word-wrap;
                     accessible-role: text;

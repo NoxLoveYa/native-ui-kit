@@ -12,6 +12,7 @@
 //! | `dialogs` | [`dialogs`] | File and message dialogs that are modal to a Slint window |
 //! | `quiet` | `quiet` | Quiet mode for scripted runs: inactive windows on the second monitor, shown without activation |
 //! | `control` | `control` | The stdin test channel: `shot`, `pixel`, `quit` and the app's own commands (needs `--quiet`) |
+//! | `system-appearance` | [`appearance`] | The Windows text size (and later other appearance settings) → `ThemeStore` system overrides |
 //!
 //! `quiet` and `control` are test infrastructure: an app puts them behind its own off-by-default feature
 //! (`test-control = ["nuk-shell/quiet", "nuk-shell/control"]`) and never ships such a build. `control` implies `quiet`,
@@ -35,6 +36,8 @@ pub mod __private {
     pub use nuk::__private::slint;
 }
 
+#[cfg(feature = "system-appearance")]
+pub mod appearance;
 #[cfg(feature = "autostart")]
 pub mod autostart;
 #[cfg(feature = "chrome")]

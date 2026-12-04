@@ -1,10 +1,10 @@
-// Probe of the button checks (B1 to B5): a plain button, a disabled one, a toggle, one with an explicit label, and a
-// button that is only its icon.
-import { Button, ButtonKind } from "@nuk/button.slint";
+// Probe of the button checks (B1 to B7): a plain button, a disabled one, a toggle, one with an explicit label, a button that is
+// only its icon (B1 to B5), and one button of each size and kind (B6, B7).
+import { Button, ButtonKind, ButtonSize } from "@nuk/button.slint";
 import { Icons } from "@nuk/icon.slint";
 
 export component ButtonProbe inherits Window {
-    width: 500px;
+    width: 900px;
     height: 80px;
     in-out property <int> clicks;
     in-out property <int> disabled-clicks;
@@ -17,6 +17,10 @@ export component ButtonProbe inherits Window {
     out property <bool> toggle-focus: tog.has-focus;
     public function focus-plain() { plain.focus(); }
 
+    // B6, B7: the five sizes, in order mini, small, regular, large, extra large.
+    out property <[length]> heights: [mini.height, small.height, plain.height, large.height, xl.height];
+    out property <[length]> radii: [mini.corner-radius, small.corner-radius, plain.corner-radius, large.corner-radius, xl.corner-radius];
+
     HorizontalLayout {
         padding: 8px;
         spacing: 8px;
@@ -26,5 +30,10 @@ export component ButtonProbe inherits Window {
         tog := Button { text: "Preview"; toggle: true; checked <=> root.toggled; clicked => { root.toggle-clicks += 1; } }
         named := Button { text: "Visible text"; label: "Spoken name"; tooltip: "A hint"; }
         icon := Button { icon: Icons.plus; label: "Add"; kind: ButtonKind.ghost; clicked => { root.icon-clicks += 1; } }
+        mini := Button { text: "Mini"; size: ButtonSize.mini; }
+        small := Button { text: "Small"; size: ButtonSize.small; }
+        large := Button { text: "Large"; size: ButtonSize.large; kind: ButtonKind.primary; }
+        xl := Button { text: "Extra Large"; size: ButtonSize.xl; kind: ButtonKind.danger-prominent; }
+        danger := Button { text: "Delete"; kind: ButtonKind.danger; }
     }
 }

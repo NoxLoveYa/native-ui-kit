@@ -19,8 +19,8 @@ export component HomePage inherits Rectangle {
 
                 Text {
                     text: AppState.display-name;
-                    color: Theme.t.text;
-                    font-size: Theme.t.font.display;
+                    color: Theme.t.label;
+                    font-size: Theme.t.font.title1;
                     font-weight: Theme.t.font.weight-semibold;
                 }
                 HeroCard {
@@ -46,8 +46,8 @@ export component HomePage inherits Rectangle {
                 }
                 Text {
                     text: @tr("Start here: ui/pages/home.slint.");
-                    color: Theme.t.dim;
-                    font-size: Theme.t.font.small;
+                    color: Theme.t.label-secondary;
+                    font-size: Theme.t.font.subheadline;
                     wrap: word-wrap;
                 }
             }

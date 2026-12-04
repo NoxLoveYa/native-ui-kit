@@ -32,7 +32,7 @@ export component SwitchSkin inherits Rectangle {
         width: 12px;
         height: 12px;
         border-radius: 6px;
-        background: root.checked ? Theme.t.accent : Theme.t.dim;
+        background: root.checked ? Theme.t.accent : Theme.t.label-secondary;
         animate x, background { duration: Theme.t.motion.fast; }
     }
 
@@ -187,7 +187,7 @@ export component ToggleRow inherits Rectangle {
             spacing: Theme.t.space.xxs;
             Text {
                 text: root.label;
-                color: Theme.t.text;
+                color: Theme.t.label;
                 font-size: Theme.t.font.body;
                 font-weight: Theme.t.font.weight-medium;
                 wrap: word-wrap;
@@ -196,8 +196,8 @@ export component ToggleRow inherits Rectangle {
             }
             if root.hint != "": Text {
                 text: root.hint;
-                color: Theme.t.faint;
-                font-size: Theme.t.font.small;
+                color: Theme.t.label-tertiary;
+                font-size: Theme.t.font.subheadline;
                 wrap: word-wrap;
                 opacity: root.enabled ? 1 : 0.45;
                 accessible-role: none;

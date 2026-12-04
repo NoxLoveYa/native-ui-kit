@@ -29,7 +29,7 @@ component Chevron inherits Icon {
     in property <bool> faded;
 
     source: Icons.chevron;
-    tint: Theme.t.dim;
+    tint: Theme.t.label-secondary;
     opacity: root.faded ? 0.35 : 1;
     transform-rotation: root.expanded ? 0deg : -90deg;
     animate transform-rotation { duration: Theme.t.motion.fast; }
@@ -81,14 +81,14 @@ export component CardHeaderSkin inherits Rectangle {
             Icon {
                 y: (parent.height - self.height) / 2;
                 source: root.icon;
-                tint: root.hovered && root.live ? Theme.t.accent : Theme.t.dim;
+                tint: root.hovered && root.live ? Theme.t.accent : Theme.t.label-secondary;
             }
         }
         Text {
             // The title keeps (up to) 96 px when the header is tight: the summary and the empty space give way first.
             min-width: min(self.preferred-width, 96px);
             text: root.title;
-            color: root.hovered && root.live ? Theme.t.accent : Theme.t.text;
+            color: root.hovered && root.live ? Theme.t.accent : Theme.t.label;
             font-size: Theme.t.font.body;
             font-weight: Theme.t.font.weight-semibold;
             vertical-alignment: center;
@@ -106,10 +106,9 @@ export component CardHeaderSkin inherits Rectangle {
                 x: Theme.t.space.s;
                 y: Theme.t.space.xxs;
                 text: root.badge.to-uppercase();
-                color: Theme.t.dim;
-                font-size: Theme.t.font.caption;
+                color: Theme.t.label-secondary;
+                font-size: Theme.t.font.footnote;
                 font-weight: Theme.t.font.weight-semibold;
-                letter-spacing: Theme.t.font.label-tracking;
                 accessible-role: none;
             }
         }
@@ -123,8 +122,8 @@ export component CardHeaderSkin inherits Rectangle {
             max-width: 240px;
             min-width: 0px;
             text: root.summary;
-            color: root.summary-warn ? Theme.t.warn : Theme.t.faint;
-            font-size: Theme.t.font.small;
+            color: root.summary-warn ? Theme.t.system-orange : Theme.t.label-tertiary;
+            font-size: Theme.t.font.subheadline;
             vertical-alignment: center;
             horizontal-alignment: right;
             overflow: elide;
@@ -181,7 +180,7 @@ component CardSwitch inherits Rectangle {
             width: 12px;
             height: 12px;
             border-radius: 6px;
-            background: root.checked ? Theme.t.accent : Theme.t.dim;
+            background: root.checked ? Theme.t.accent : Theme.t.label-secondary;
             animate x { duration: Theme.t.motion.fast; }
             animate background { duration: Theme.t.motion.fast; }
         }

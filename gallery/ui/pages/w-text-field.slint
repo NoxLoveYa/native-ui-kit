@@ -19,8 +19,8 @@ component MatrixRow inherits HorizontalLayout {
     Text {
         width: 72px;
         text: root.name;
-        color: Theme.t.dim;
-        font-size: Theme.t.font.small;
+        color: Theme.t.label-secondary;
+        font-size: Theme.t.font.subheadline;
         vertical-alignment: center;
     }
     @children
@@ -90,8 +90,8 @@ export component TextFieldPage inherits Rectangle {
 
             Text {
                 text: "Live";
-                color: Theme.t.dim;
-                font-size: Theme.t.font.small;
+                color: Theme.t.label-secondary;
+                font-size: Theme.t.font.subheadline;
             }
             HorizontalLayout {
                 alignment: start;

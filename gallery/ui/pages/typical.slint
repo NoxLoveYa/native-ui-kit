@@ -58,13 +58,13 @@ component Status inherits Rectangle {
         width: 8px;
         height: 8px;
         border-radius: 4px;
-        background: root.running ? Theme.t.accent : Theme.t.faint;
+        background: root.running ? Theme.t.accent : Theme.t.label-tertiary;
     }
     Text {
         x: 16px;
         text: root.running ? "Live" : "Idle";
-        color: root.running ? Theme.t.accent : Theme.t.dim;
-        font-size: Theme.t.font.small;
+        color: root.running ? Theme.t.accent : Theme.t.label-secondary;
+        font-size: Theme.t.font.subheadline;
         vertical-alignment: center;
     }
 }
@@ -81,8 +81,8 @@ component Params inherits VerticalLayout {
         spacing: Theme.t.space.xs;
         Text {
             text: "Method";
-            color: Theme.t.dim;
-            font-size: Theme.t.font.small;
+            color: Theme.t.label-secondary;
+            font-size: Theme.t.font.subheadline;
             accessible-role: none;
         }
         Select {
@@ -499,8 +499,8 @@ export component TypicalPage inherits Rectangle {
                                 spacing: Theme.t.space.xs;
                                 Text {
                                     text: d.name;
-                                    color: Theme.t.dim;
-                                    font-size: Theme.t.font.small;
+                                    color: Theme.t.label-secondary;
+                                    font-size: Theme.t.font.subheadline;
                                     accessible-role: none;
                                 }
                                 Select {
@@ -534,7 +534,7 @@ export component TypicalPage inherits Rectangle {
                             x: Theme.t.space.l;
                             y: Theme.t.space.l;
                             text: "Nothing logged yet.";
-                            color: Theme.t.dim;
+                            color: Theme.t.label-secondary;
                         }
                     }
                 }
@@ -548,9 +548,9 @@ export component TypicalPage inherits Rectangle {
                         width: parent.width - 2 * Theme.t.space.l;
                         height: parent.height - Theme.t.space.s - Theme.t.space.m;
                         border-radius: Theme.t.radius.surface;
-                        background: Theme.t.surface;
+                        background: Theme.t.grouped-background;
                         border-width: 1px;
-                        border-color: Theme.t.line;
+                        border-color: Theme.t.separator;
                         VerticalLayout {
                             padding: Theme.t.space.m;
                             padding-top: Theme.t.space.s;
@@ -558,16 +558,15 @@ export component TypicalPage inherits Rectangle {
                             HorizontalLayout {
                                 Text {
                                     text: "LEVELS";
-                                    color: Theme.t.dim;
-                                    font-size: Theme.t.font.caption;
+                                    color: Theme.t.label-secondary;
+                                    font-size: Theme.t.font.footnote;
                                     font-weight: Theme.t.font.weight-semibold;
-                                    letter-spacing: Theme.t.font.label-tracking;
                                     accessible-role: none;
                                 }
                                 Text {
                                     text: "12 ms buffered, exclusive cable";
-                                    color: Theme.t.faint;
-                                    font-size: Theme.t.font.small;
+                                    color: Theme.t.label-tertiary;
+                                    font-size: Theme.t.font.subheadline;
                                     horizontal-alignment: right;
                                     accessible-role: none;
                                 }

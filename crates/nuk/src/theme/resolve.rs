@@ -18,10 +18,10 @@
 //! until the page pairs pass over their worst-case backdrop
 //! ([`contrast::page_floor`](super::contrast::page_floor)). The report is [`Resolved::page`].
 
-use super::contrast::{PageLegibility, glass_floor, page_floor};
+use super::contrast::{PageLegibility, glass_floor, page_colour, page_floor};
 use super::tokens::{
-    GlassQuality, GlassTokens, KitTokens, Legibility, LegibilityMode, Level, Motion, Rgba, Rim, Shadow, SlintGlass,
-    SlintGlassLevel, SlintKit, SlintRim, SlintShadow, SlintSpecular, Specular, WindowBackdrop,
+    Font, GlassQuality, GlassTokens, KitTokens, Legibility, LegibilityMode, Level, Motion, Rgba, Rim, Shadow, SlintFont,
+    SlintGlass, SlintGlassLevel, SlintKit, SlintRim, SlintShadow, SlintSpecular, Specular, WindowBackdrop,
 };
 use super::Mode;
 
@@ -35,10 +35,15 @@ const FLOOR_UI: f32 = 3.0;
 
 /// The OS accessibility and appearance state that may change the look.
 ///
-/// Defaults describe a normal desktop: transparency on, high contrast off, animations on.
-/// `transparency == false` forces glass `off`, `animations == false` zeroes the motion tokens. `high_contrast`
+/// Defaults describe a normal desktop: transparency on, high contrast off, animations on, text size 100 %.
+/// `transparency == false` forces glass `off`, `animations == false` zeroes the motion tokens,
+/// `text_scale_percent` is the render form's `font.scale` (content text multiplies its size by it). `high_contrast`
 /// is stored and has no effect yet.
+///
+/// Not constructible with a struct literal outside this crate, so a later field is additive: start from
+/// [`SystemOverrides::default`] and set the fields that differ.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct SystemOverrides {
     /// The OS transparency effects setting.
     pub transparency: bool,
@@ -46,12 +51,23 @@ pub struct SystemOverrides {
     pub high_contrast: bool,
     /// The OS animation setting.
     pub animations: bool,
+    /// The OS text size in percent (Settings › Accessibility › Text size): 100 to 225, 100 by default. The resolver caps
+    /// the factor it applies at 200 % (HIG asks apps to support at least that much, and stops there).
+    pub text_scale_percent: u16,
 }
 
 impl Default for SystemOverrides {
     fn default() -> Self {
-        SystemOverrides { transparency: true, high_contrast: false, animations: true }
+        SystemOverrides { transparency: true, high_contrast: false, animations: true, text_scale_percent: 100 }
     }
+}
+
+/// The largest text-size factor the resolver applies (HIG: "at least 200 percent").
+const MAX_TEXT_SCALE: f32 = 2.0;
+
+/// `font.scale` for a system text size in percent: 1.0 to [`MAX_TEXT_SCALE`].
+fn text_scale(percent: u16) -> f32 {
+    (f32::from(percent) / 100.0).clamp(1.0, MAX_TEXT_SCALE)
 }
 
 /// The result of [`resolve`].
@@ -168,16 +184,18 @@ pub fn resolve(kit: &KitTokens, mode: Mode, overrides: &SystemOverrides) -> Reso
 /// `ceiling` is the app's or the user's glass quality limit (see [`effective_quality`]).
 pub fn resolve_with(kit: &KitTokens, mode: Mode, overrides: &SystemOverrides, ceiling: GlassQuality) -> Resolved {
     let KitTokens {
-        bg, surface, line, line_strong, text, dim, faint, text_on_glass, dim_on_glass, accent, accent_soft, on_accent,
-        danger, warn, focus, fill_hover, fill_pressed, scrollbar_thumb, scrollbar_thumb_hover, track, field, on_danger, thumb,
-        radius, space, size, font, motion, focus_ring, window_backdrop, glass,
+        window_background, grouped_background, fill, fill_hover, fill_pressed, selected_content_background, text_background,
+        track, thumb, knob, separator, border, label, label_secondary, label_tertiary, label_on_glass,
+        label_secondary_on_glass, accent, accent_soft, on_accent, system_red, on_system_red, system_orange, system_green,
+        focus_indicator, scrollbar_thumb, scrollbar_thumb_hover, radius, space, size, font, motion, focus_ring,
+        window_backdrop, glass,
     } = kit.clone();
     let GlassTokens {
-        quality, legibility, noise, rim: _, specular: _, lens: _, shadow: _, glow: _, scrim, mut levels,
+        quality, legibility, noise, rim: _, specular: _, lens: _, shadow: _, glow: _, scrim, scroll_edge, mut levels,
     } = glass;
 
     // The legibility floor, before the quality ladder.
-    let fg = [(text_on_glass, FLOOR_TEXT), (dim_on_glass, FLOOR_TEXT), (focus, FLOOR_UI)];
+    let fg = [(label_on_glass, FLOOR_TEXT), (label_secondary_on_glass, FLOOR_TEXT), (focus_indicator, FLOOR_UI)];
     let found = [
         floor("regular", levels.regular.tint, &legibility, fg),
         floor("thick", levels.thick.tint, &legibility, fg),
@@ -211,25 +229,44 @@ pub fn resolve_with(kit: &KitTokens, mode: Mode, overrides: &SystemOverrides, ce
             (l, 0.0, WindowBackdrop::None)
         }
     };
-    let motion = if overrides.animations { motion } else { Motion { fast: 0, normal: 0, slow: 0 } };
+    let motion = if overrides.animations { motion } else { Motion { fast: 0, normal: 0, slow: 0, spring: false } };
 
     // The page floor, for the material that is really behind the window (`backdrop`: `none` when the glass is `off`).
     let page = page_floor(kit, mode, backdrop);
-    let bg = Rgba { a: page.alpha(), ..bg };
+    let window_background = Rgba { a: page.alpha(), ..window_background };
+
+    // The scroll-edge fade runs from the page colour to transparent: the page as it is drawn over the material's typical
+    // colour. Acrylic shows the desktop, which has no stable colour to fade from: the edge is the hard line there.
+    let scroll_edge = if backdrop == WindowBackdrop::Acrylic { 0.0 } else { scroll_edge };
+    let page_colour = page_colour(window_background, mode, backdrop);
+
+    let Font {
+        family, footnote, subheadline, callout, body, title3, title2, title1, large_title, weight_regular, weight_medium,
+        weight_semibold, weight_bold, leading, leading_loose,
+    } = font;
+    let font = SlintFont {
+        family, footnote, subheadline, callout, body, title3, title2, title1, large_title, weight_regular, weight_medium,
+        weight_semibold, weight_bold, leading, leading_loose,
+        scale: text_scale(overrides.text_scale_percent),
+    };
 
     let slint = SlintKit {
-        bg: c(bg), surface: c(surface), line: c(line), line_strong: c(line_strong),
-        text: c(text), dim: c(dim), faint: c(faint),
-        text_on_glass: c(text_on_glass), dim_on_glass: c(dim_on_glass),
-        accent: c(accent), accent_soft: c(accent_soft), on_accent: c(on_accent),
-        danger: c(danger), warn: c(warn), focus: c(focus),
+        window_background: c(window_background), grouped_background: c(grouped_background), fill: c(fill),
         fill_hover: c(fill_hover), fill_pressed: c(fill_pressed),
+        selected_content_background: c(selected_content_background), text_background: c(text_background),
+        track: c(track), thumb: c(thumb), knob: c(knob), separator: c(separator), border: c(border),
+        label: c(label), label_secondary: c(label_secondary), label_tertiary: c(label_tertiary),
+        label_on_glass: c(label_on_glass), label_secondary_on_glass: c(label_secondary_on_glass),
+        accent: c(accent), accent_soft: c(accent_soft), on_accent: c(on_accent),
+        system_red: c(system_red), on_system_red: c(on_system_red), system_orange: c(system_orange),
+        system_green: c(system_green), focus_indicator: c(focus_indicator),
         scrollbar_thumb: c(scrollbar_thumb), scrollbar_thumb_hover: c(scrollbar_thumb_hover),
-        track: c(track), field: c(field), on_danger: c(on_danger), thumb: c(thumb),
         radius, space, size, font, motion, focus_ring,
         glass: SlintGlass {
             noise,
             scrim: c(scrim),
+            scroll_edge,
+            page: c(page_colour),
             regular: level(levels.regular),
             thick: level(levels.thick),
             lite: level(levels.lite),

@@ -74,7 +74,7 @@ fn merge_partial_user_theme() {
     assert_eq!(k.radius.surface, dark.radius.surface, "objects merge key by key");
     assert_eq!(k.glass.levels.regular.tint, rgba("#0d1a2acc"));
     assert_eq!(k.glass.levels.thick, dark.glass.levels.thick);
-    assert_eq!(k.surface, dark.surface, "missing keys come from the base");
+    assert_eq!(k.grouped_background, dark.grouped_background, "missing keys come from the base");
     assert_eq!(s.themes().len(), 3);
 }
 
@@ -83,7 +83,7 @@ fn light_mode_defaults_to_light_base() {
     let s = store();
     let id = s.add_theme_json("l", r#"{ "name": "L", "mode": "light" }"#);
     s.select(&id).unwrap();
-    assert_eq!(s.kit().text, rgba("#14171c"));
+    assert_eq!(s.kit().label, rgba("#14171c"));
 }
 
 #[test]
@@ -146,7 +146,7 @@ fn extends_chain_cycle_unknown() {
     }
     s.select(&c).unwrap();
     let k = s.kit();
-    assert_eq!((k.accent, k.dim, k.faint), (rgba("#010101"), rgba("#030303"), rgba("#040404")));
+    assert_eq!((k.accent, k.label_secondary, k.label_tertiary), (rgba("#010101"), rgba("#030303"), rgba("#040404")));
 
     let x = s.add_theme_json("x", &theme("X", Some("user:y"), "{}"));
     let y = s.add_theme_json("y", &theme("Y", Some("user:x"), "{}"));
@@ -176,11 +176,13 @@ fn extends_chain_cycle_unknown() {
 #[test]
 fn schema_version_newer_is_error() {
     let s = store();
-    let id = s.add_theme_json("v2", r#"{ "schema-version": 2, "name": "V2", "mode": "dark" }"#);
+    let id = s.add_theme_json("v3", r#"{ "schema-version": 3, "name": "V3", "mode": "dark" }"#);
     assert_eq!(status(&s, &id), ThemeStatus::Broken(1));
     assert_eq!(s.diagnostics(&id)[0].path, "schema-version");
-    let ok = s.add_theme_json("v1", r#"{ "schema-version": 1, "name": "V1", "mode": "dark" }"#);
-    assert_eq!(status(&s, &ok), ThemeStatus::Ok);
+    for v in [1, 2] {
+        let ok = s.add_theme_json(&format!("v{v}"), &format!(r#"{{ "schema-version": {v}, "name": "V{v}", "mode": "dark" }}"#));
+        assert_eq!(status(&s, &ok), ThemeStatus::Ok, "schema-version {v}");
+    }
 }
 
 #[test]
@@ -327,6 +329,9 @@ fn slint_value_shape() {
     let v = serde_json::to_value(&s.resolved().slint).unwrap();
     let obj = v.as_object().unwrap();
     assert!(!obj.contains_key("window-backdrop"));
+    // The render form carries the text-size factor (not a theme key) and the scroll-edge page colour.
+    assert_eq!(obj["font"]["scale"], 1.0);
+    assert!(obj["glass"]["page"].is_object() && obj["glass"]["scroll-edge"] == 24.0);
     let accent = obj["accent"].as_object().unwrap();
     assert_eq!(accent.keys().map(String::as_str).collect::<BTreeSet<_>>(), BTreeSet::from(["red", "green", "blue", "alpha"]));
     assert_eq!(accent["red"], 0x2e);
@@ -335,7 +340,7 @@ fn slint_value_shape() {
     let glass = obj["glass"].as_object().unwrap();
     assert_eq!(
         glass.keys().map(String::as_str).collect::<BTreeSet<_>>(),
-        BTreeSet::from(["noise", "scrim", "regular", "thick", "lite", "clear", "solid"]),
+        BTreeSet::from(["noise", "scrim", "scroll-edge", "page", "regular", "thick", "lite", "clear", "solid"]),
         "Rust-only glass keys and the level container are absent; levels are flattened"
     );
     let level = glass["regular"].as_object().unwrap();
@@ -344,7 +349,7 @@ fn slint_value_shape() {
         BTreeSet::from(["blur", "tint", "sheen", "rim", "specular", "shadow", "glow"])
     );
 
-    // 163 leaves; a colour object is one leaf
+    // 184 leaves (the file leaves, plus the resolver's `font.scale` and `glass.page`); a colour object is one leaf
     fn count(v: &Value) -> usize {
         match v {
             Value::Object(m) if m.contains_key("red") && m.contains_key("alpha") => 1,
@@ -352,9 +357,9 @@ fn slint_value_shape() {
             _ => 1,
         }
     }
-    assert_eq!(count(&v), 163);
+    assert_eq!(count(&v), 184);
     let outside: usize = obj.iter().filter(|(k, _)| *k != "glass").map(|(_, v)| count(v)).sum();
-    assert_eq!(outside, 56);
+    assert_eq!(outside, 75);
 }
 
 #[test]
@@ -965,10 +970,10 @@ fn builtin_kit(id: &str) -> KitTokens {
 #[test]
 fn new_colour_tokens_are_in_both_themes() {
     let dark = store().kit();
-    assert_eq!((dark.track, dark.field, dark.on_danger), (rgba("#ffffff1f"), rgba("#00000038"), rgba("#1a0306")));
+    assert_eq!((dark.track, dark.text_background, dark.on_system_red), (rgba("#ffffff1f"), rgba("#00000038"), rgba("#1a0306")));
     assert_eq!(dark.thumb, rgba("#ffffff14"));
     let light = builtin_kit("liquid-light");
-    assert_eq!((light.track, light.field, light.on_danger), (rgba("#0000001f"), rgba("#ffffffb3"), rgba("#ffffff")));
+    assert_eq!((light.track, light.text_background, light.on_system_red), (rgba("#0000001f"), rgba("#ffffffb3"), rgba("#ffffff")));
     assert_eq!(light.thumb, rgba("#ffffffe6"));
 }
 
@@ -982,12 +987,12 @@ fn segmented_thumb_outline_reads_on_the_track() {
     for (id, micas) in [("liquid-dark", contrast::MICA_DARK), ("liquid-light", contrast::MICA_LIGHT)] {
         let k = builtin_kit(id);
         for mica in micas {
-            let page = contrast::over(k.bg, mica);
+            let page = contrast::over(k.window_background, mica);
             let track = contrast::over(k.track, page);
             let thumb = contrast::over(k.thumb, track);
             let at = |what: &str, r: f32, min: f32| assert!(r >= min, "{id} over {}: {what} {r:.2}:1 (needs {min})", mica.to_hex());
-            at("outline on track", contrast::ratio(k.dim, track), 3.0);
-            at("outline on thumb", contrast::ratio(k.dim, thumb), 3.0);
+            at("outline on track", contrast::ratio(k.label_secondary, track), 3.0);
+            at("outline on thumb", contrast::ratio(k.label_secondary, thumb), 3.0);
             at("thumb fill against track", contrast::ratio(thumb, track), 1.15);
             at("track against page", contrast::ratio(track, page), 1.15);
         }
@@ -997,10 +1002,10 @@ fn segmented_thumb_outline_reads_on_the_track() {
 #[test]
 fn on_danger_reads_on_the_danger_fill() {
     let dark = store().kit();
-    let c = contrast::ratio(dark.on_danger, dark.danger);
+    let c = contrast::ratio(dark.on_system_red, dark.system_red);
     assert!(c >= 6.0, "dark on-danger on danger: {c:.2}:1");
     let light = builtin_kit("liquid-light");
-    let c = contrast::ratio(light.on_danger, light.danger);
+    let c = contrast::ratio(light.on_system_red, light.system_red);
     assert!(c >= 4.5, "light on-danger on danger: {c:.2}:1");
 }
 
@@ -1036,10 +1041,10 @@ fn contrast_arithmetic() {
         let k = builtin_kit(id);
         let t = k.glass.levels.regular.tint;
         assert_eq!(k.glass.legibility.backdrop, backdrop);
-        assert_eq!(contrast::min_alpha(t, backdrop, k.dim_on_glass, 4.5), Some(tint_floor), "{id}: dim-on-glass 4.5");
-        let text = contrast::min_alpha(t, backdrop, k.text_on_glass, 4.5).unwrap();
+        assert_eq!(contrast::min_alpha(t, backdrop, k.label_secondary_on_glass, 4.5), Some(tint_floor), "{id}: dim-on-glass 4.5");
+        let text = contrast::min_alpha(t, backdrop, k.label_on_glass, 4.5).unwrap();
         assert!(text <= tint_floor, "{id}: text-on-glass needs {text}");
-        let focus = contrast::min_alpha(t, backdrop, k.focus, 3.0).unwrap();
+        let focus = contrast::min_alpha(t, backdrop, k.focus_indicator, 3.0).unwrap();
         assert!(focus <= tint_floor, "{id}: focus needs {focus}");
     }
     // A foreground that cannot reach the target on any tint: `None`.
@@ -1097,8 +1102,8 @@ fn the_legibility_floor_is_a_floor_for_every_focus_grey() {
         let backdrop = base.glass.legibility.backdrop;
         for g in 0..=255u8 {
             let mut k = base.clone();
-            k.focus = opaque(g, g, g);
-            let fg = [(k.text_on_glass, 4.5), (k.dim_on_glass, 4.5), (k.focus, 3.0)];
+            k.focus_indicator = opaque(g, g, g);
+            let fg = [(k.label_on_glass, 4.5), (k.label_secondary_on_glass, 4.5), (k.focus_indicator, 3.0)];
             let r = resolve_with(&k, mode, &SystemOverrides::default(), GlassQuality::Full);
             let tints = [k.glass.levels.regular.tint, k.glass.levels.thick.tint, k.glass.levels.clear.tint];
             for (lv, tint) in r.legibility.iter().zip(tints) {
@@ -1225,23 +1230,42 @@ fn the_legibility_floor_raises_or_reports() {
 
 /// The ratios of phase-4-themes-editor.md §4.4: id, then dark typical / worst, light typical / worst.
 const CONTRAST_TABLE: &[(&str, [f32; 4])] = &[
-    ("T1", [15.84, 14.94, 16.46, 15.32]), ("T2", [7.07, 6.67, 7.21, 6.72]), ("T3", [5.66, 5.34, 5.40, 5.03]),
-    ("T4", [14.46, 13.47, 16.92, 16.20]), ("T5", [6.46, 6.01, 7.42, 7.10]), ("T6", [5.17, 4.81, 5.56, 5.32]),
-    ("T7", [16.48, 15.84, 17.51, 17.18]), ("T8", [5.89, 5.66, 5.75, 5.64]), ("T9", [5.03, 4.62, 5.46, 5.10]),
-    ("T10", [6.50, 5.94, 5.77, 5.72]), ("T11", [11.66, 11.00, 5.47, 5.09]), ("T12", [9.14, 8.44, 4.91, 4.57]),
-    ("T13", [6.09, 5.74, 5.32, 4.95]), ("T14", [9.70, 9.04, 5.66, 5.42]), ("T15", [10.04, 9.95, 4.95, 4.88]),
-    ("T16", [5.58, 5.58, 5.07, 5.03]), ("T17", [13.64, 12.79, 15.05, 14.11]), ("T18", [6.09, 5.71, 6.60, 6.18]),
-    ("T19", [4.87, 4.57, 4.94, 4.63]), ("T20", [12.46, 11.47, 13.85, 12.83]),
-    ("G1", [7.76, 7.76, 10.52, 10.52]), ("G2", [4.79, 4.79, 4.61, 4.61]), ("G3", [10.10, 10.10, 12.82, 12.82]),
-    ("G4", [6.24, 6.24, 5.62, 5.62]), ("G5", [5.61, 5.61, 3.49, 3.49]),
-    ("U1", [11.66, 11.00, 5.47, 5.09]), ("U2", [10.65, 9.92, 5.62, 5.38]), ("U3", [5.61, 5.61, 3.49, 3.49]),
-    ("U4", [3.34, 3.34, 3.20, 3.16]), ("U5", [3.32, 3.32, 3.24, 3.22]), ("U6", [5.03, 4.62, 5.46, 5.10]),
-    ("U7", [9.14, 8.44, 4.91, 4.57]), ("U8", [8.29, 7.62, 4.14, 3.86]), ("U9", [11.46, 10.53, 12.46, 11.63]),
-    ("U10", [5.03, 4.62, 5.46, 5.10]), ("U11", [3.94, 3.60, 7.61, 7.54]), ("U12", [3.34, 3.34, 3.20, 3.16]),
-    ("U13", [6.11, 5.98, 5.59, 5.47]),
-    ("A1", [1.21, 1.20, 1.26, 1.25]), ("A2", [1.41, 1.41, 1.32, 1.31]), ("A3", [1.27, 1.27, 1.39, 1.34]),
-    ("A4", [1.00, 1.00, 1.32, 1.31]),
+    ("T1", [15.84, 14.94, 16.46, 15.32]), ("T2", [7.07, 6.67, 7.21, 6.72]), ("T3", [5.66, 5.34, 5.40, 5.03]), ("T4", [14.46, 13.47, 16.92, 16.20]),
+    ("T5", [6.46, 6.01, 7.42, 7.10]), ("T6", [5.17, 4.81, 5.56, 5.32]), ("T7", [16.48, 15.84, 17.51, 17.18]), ("T8", [5.89, 5.66, 5.75, 5.64]),
+    ("T9", [5.03, 4.62, 5.46, 5.10]), ("T10", [6.50, 5.94, 5.77, 5.72]), ("T11", [11.66, 11.00, 5.47, 5.09]), ("T12", [9.14, 8.44, 4.91, 4.57]),
+    ("T13", [6.09, 5.74, 5.32, 4.95]), ("T14", [9.70, 9.04, 5.66, 5.42]), ("T15", [10.04, 9.95, 4.95, 4.88]), ("T16", [5.58, 5.58, 5.07, 5.03]),
+    ("T17", [13.64, 12.79, 15.05, 14.11]), ("T18", [6.09, 5.71, 6.60, 6.18]), ("T19", [4.87, 4.57, 4.94, 4.63]), ("T20", [12.46, 11.47, 13.85, 12.83]),
+    ("T21", [9.57, 8.86, 17.96, 17.96]), ("T22", [10.64, 9.87, 13.49, 12.86]), ("T23", [8.84, 8.20, 5.29, 5.21]), ("T24", [13.97, 12.96, 17.66, 17.37]),
+    ("T25", [6.24, 5.79, 7.74, 7.61]), ("T26", [4.99, 4.63, 5.80, 5.70]), ("G1", [7.76, 7.76, 10.52, 10.52]), ("G2", [4.79, 4.79, 4.61, 4.61]),
+    ("G3", [10.10, 10.10, 12.82, 12.82]), ("G4", [6.24, 6.24, 5.62, 5.62]), ("G5", [5.61, 5.61, 3.49, 3.49]), ("U1", [11.66, 11.00, 5.47, 5.09]),
+    ("U2", [10.65, 9.92, 5.62, 5.38]), ("U3", [5.61, 5.61, 3.49, 3.49]), ("U4", [3.34, 3.34, 3.20, 3.16]), ("U5", [3.32, 3.32, 3.24, 3.22]),
+    ("U6", [3.34, 3.34, 3.20, 3.16]), ("U7", [11.66, 11.00, 5.47, 5.09]), ("U8", [8.29, 7.62, 4.14, 3.86]), ("U9", [3.34, 3.34, 3.20, 3.16]),
+    ("U10", [5.03, 4.62, 5.46, 5.10]), ("U11", [3.94, 3.60, 7.61, 7.54]), ("U12", [3.34, 3.34, 3.20, 3.16]), ("U13", [6.11, 5.98, 5.59, 5.47]),
+    ("U14", [7.84, 7.27, 4.48, 4.27]), ("U15", [10.29, 9.54, 5.87, 5.77]), ("U16", [3.29, 3.24, 3.22, 3.21]), ("U17", [10.29, 9.54, 5.87, 5.77]),
+    ("U18", [12.12, 12.12, 5.97, 5.97]), ("A1", [1.21, 1.20, 1.26, 1.25]), ("A2", [1.41, 1.41, 1.32, 1.31]), ("A3", [1.27, 1.27, 1.39, 1.34]),
+    ("A4", [1.00, 1.00, 1.32, 1.31]), ("A5", [1.46, 1.45, 1.02, 1.01]), ("A6", [1.36, 1.35, 1.25, 1.25]), ("A7", [12.10, 11.12, 1.44, 1.37]),
+    ("A8", [3.07, 2.98, 3.03, 2.99]),
 ];
+
+/// Prints every pair of both built-ins, in the shape of [`CONTRAST_TABLE`] (dark typical, dark worst, light typical,
+/// light worst). Run: `cargo test -p nuk -- --ignored --nocapture dump_contrast_table`.
+#[test]
+#[ignore = "helper: prints the pair table"]
+fn dump_contrast_table() {
+    let dark = contrast::check(&builtin_kit("liquid-dark"), Mode::Dark);
+    let light = contrast::check(&builtin_kit("liquid-light"), Mode::Light);
+    for (d, l) in dark.iter().zip(&light) {
+        println!(
+            "(\"{}\", [{:.2}, {:.2}, {:.2}, {:.2}]),{}",
+            d.id,
+            d.typical,
+            d.worst,
+            l.typical,
+            l.worst,
+            if d.pass && l.pass { "" } else { "   // FAILS" }
+        );
+    }
+}
 
 /// C3: every required pair of both built-ins passes, and the numbers are the ones of §4.4 (this locks the proposal).
 #[test]
@@ -1263,7 +1287,7 @@ fn builtins_meet_contrast_floors() {
             assert_eq!(p.target, match p.kind { contrast::PairKind::Text => 4.5, contrast::PairKind::Ui => 3.0, contrast::PairKind::Advisory => 0.0 });
             assert!(!p.tokens.is_empty() && p.tokens.iter().all(|t| t.starts_with("kit.")), "{id} {}: {:?}", p.id, p.tokens);
         }
-        assert_eq!(pairs.iter().filter(|p| p.kind != contrast::PairKind::Advisory).count(), 38);
+        assert_eq!(pairs.iter().filter(|p| p.kind != contrast::PairKind::Advisory).count(), 49);
     }
     assert!(problems.is_empty(), "{}", problems.join("\n"));
 }
@@ -1309,7 +1333,7 @@ fn print_page_floors() {
             let fails: Vec<&str> = pairs.iter().filter(|p| !p.pass).map(|p| p.id).collect();
             println!(
                 "{id:<13} {name:<9} bg alpha own {:#04x} floor {:>3} ({:.3}) raised {:<5} -> bg {}{:02x}; tightest {} {:.2}/{:.2} (needs {}); fails {fails:?}",
-                f.bg_alpha, f.floor_alpha, f64::from(f.floor_alpha) / 255.0, f.raised, &k.bg.to_hex()[..7], f.alpha(), tight.id, tight.typical, tight.worst, tight.target
+                f.bg_alpha, f.floor_alpha, f64::from(f.floor_alpha) / 255.0, f.raised, &k.window_background.to_hex()[..7], f.alpha(), tight.id, tight.typical, tight.worst, tight.target
             );
         }
     }
@@ -1340,7 +1364,7 @@ fn print_floor_timing() {
     let n = 2000;
     let t = Instant::now();
     let mut sink = 0u32;
-    let fg = [(k.text_on_glass, 4.5), (k.dim_on_glass, 4.5), (k.focus, 3.0)];
+    let fg = [(k.label_on_glass, 4.5), (k.label_secondary_on_glass, 4.5), (k.focus_indicator, 3.0)];
     for _ in 0..n {
         sink += u32::from(std::hint::black_box(contrast::glass_floor(tint, backdrop, &fg)).unwrap_or(0));
     }
@@ -1397,9 +1421,9 @@ fn the_acrylic_page_floor_is_the_lowest_passing_alpha() {
         assert!(contrast::check(&k, mode).iter().all(|p| p.pass), "{id}: at the floor everything passes");
         // judged at a fixed alpha (warn mode does not raise): the floor passes, one less fails
         k.glass.legibility.mode = LegibilityMode::Warn;
-        k.bg.a = floor;
+        k.window_background.a = floor;
         assert!(contrast::check(&k, mode).iter().all(|p| p.pass), "{id}: alpha {floor}");
-        k.bg.a = floor - 1;
+        k.window_background.a = floor - 1;
         let failing: Vec<&str> = contrast::check(&k, mode).iter().filter(|p| !p.pass).map(|p| p.id).collect();
         assert!(!failing.is_empty(), "{id}: alpha {} should fail", floor - 1);
         // the worst-case backdrop is what is under the page: white and black
@@ -1415,16 +1439,16 @@ fn the_acrylic_page_floor_is_the_lowest_passing_alpha() {
 fn the_mica_alt_page_floor_is_the_lowest_passing_alpha() {
     for (id, mode, floor, raised) in [("liquid-dark", Mode::Dark, 121u8, false), ("liquid-light", Mode::Light, 183, true)] {
         let mut k = with_material(id, WindowBackdrop::MicaAlt);
-        let own = k.bg.a;
+        let own = k.window_background.a;
         let f = contrast::page_floor(&k, mode, WindowBackdrop::MicaAlt);
         assert_eq!((f.floor_alpha, f.reachable, f.raised, f.material, f.bg_alpha), (floor, true, raised, WindowBackdrop::MicaAlt, own), "{id}");
         assert_eq!(f.alpha(), if raised { floor } else { own });
         assert!(contrast::check(&k, mode).iter().all(|p| p.pass), "{id}: at the floor everything passes");
         // judged at a fixed alpha (warn does not raise): the floor passes, one less fails
         k.glass.legibility.mode = LegibilityMode::Warn;
-        k.bg.a = floor;
+        k.window_background.a = floor;
         assert!(contrast::check(&k, mode).iter().all(|p| p.pass), "{id}: alpha {floor}");
-        k.bg.a = floor - 1;
+        k.window_background.a = floor - 1;
         let failing: Vec<&str> = contrast::check(&k, mode).iter().filter(|p| !p.pass).map(|p| p.id).collect();
         assert!(!failing.is_empty(), "{id}: alpha {} should fail", floor - 1);
     }
@@ -1437,7 +1461,7 @@ fn the_mica_alt_page_floor_is_the_lowest_passing_alpha() {
     s.select(&id).unwrap();
     let r = s.resolved();
     assert_eq!(r.backdrop, WindowBackdrop::MicaAlt);
-    assert_eq!(r.slint.bg, rgba("#f6f8fbb7").to_slint(), "enforce raises bg to the floor");
+    assert_eq!(r.slint.window_background, rgba("#f6f8fbb7").to_slint(), "enforce raises bg to the floor");
     assert_eq!((r.page.bg_alpha, r.page.floor_alpha, r.page.raised, r.page.reachable), (0x66, 183, true, true));
     let id = s.add_theme_json(
         "alt-light-warn",
@@ -1445,15 +1469,15 @@ fn the_mica_alt_page_floor_is_the_lowest_passing_alpha() {
     );
     s.select(&id).unwrap();
     let r = s.resolved();
-    assert_eq!((alpha(r.slint.bg), r.page.floor_alpha, r.page.raised), (0x66, 183, false));
+    assert_eq!((alpha(r.slint.window_background), r.page.floor_alpha, r.page.raised), (0x66, 183, false));
     assert!(contrast::check(&s.kit(), Mode::Light).iter().any(|p| !p.pass), "the readout shows the failing pairs under warn");
     // a dark theme above its floor is left alone; glass `off` makes the page opaque, not Mica Alt
     let id = s.add_theme_json("alt-dark", &material_theme("Alt dark", "dark", r#"{ "window-backdrop": "mica-alt" }"#));
     s.select(&id).unwrap();
-    assert_eq!((alpha(s.resolved().slint.bg), s.resolved().page.raised), (0x80, false));
+    assert_eq!((alpha(s.resolved().slint.window_background), s.resolved().page.raised), (0x80, false));
     s.set_glass_quality(GlassQuality::Off);
     let r = s.resolved();
-    assert_eq!((r.backdrop, r.page.material, alpha(r.slint.bg)), (WindowBackdrop::None, WindowBackdrop::None, 255));
+    assert_eq!((r.backdrop, r.page.material, alpha(r.slint.window_background)), (WindowBackdrop::None, WindowBackdrop::None, 255));
 }
 
 /// A user theme of `mode` (extending that mode's built-in) with the `kit` text.
@@ -1469,18 +1493,18 @@ fn backdrop_none_makes_the_page_opaque() {
     s.select(&flat).unwrap();
     let r = s.resolved();
     assert_eq!(r.backdrop, WindowBackdrop::None);
-    assert_eq!(r.slint.bg, rgba("#090b0eff").to_slint(), "the same rgb, alpha 1");
+    assert_eq!(r.slint.window_background, rgba("#090b0eff").to_slint(), "the same rgb, alpha 1");
     assert_eq!((r.page.material, r.page.bg_alpha, r.page.floor_alpha, r.page.raised), (WindowBackdrop::None, 0x80, 255, true));
     assert_eq!(r.page.alpha(), 255);
-    assert_eq!(s.kit().bg, rgba("#090b0e80"), "the theme's own value is not touched: only what is drawn");
+    assert_eq!(s.kit().window_background, rgba("#090b0e80"), "the theme's own value is not touched: only what is drawn");
     // not tied to the legibility mode
     let warn = s.add_theme_json("flat-warn", &material_theme("Flat warn", "dark", r#"{ "window-backdrop": "none", "glass": { "legibility": { "mode": "warn" } } }"#));
     s.select(&warn).unwrap();
-    assert_eq!(alpha(s.resolved().slint.bg), 255);
+    assert_eq!(alpha(s.resolved().slint.window_background), 255);
     // light, too
     let light = s.add_theme_json("flat-light", &material_theme("Flat light", "light", r#"{ "window-backdrop": "none" }"#));
     s.select(&light).unwrap();
-    assert_eq!(s.resolved().slint.bg, rgba("#f6f8fbff").to_slint());
+    assert_eq!(s.resolved().slint.window_background, rgba("#f6f8fbff").to_slint());
     // an already opaque page is not "raised"
     let opaque_bg = s.add_theme_json("flat-opaque", &material_theme("Flat opaque", "dark", r##"{ "window-backdrop": "none", "bg": "#101010" }"##));
     s.select(&opaque_bg).unwrap();
@@ -1492,18 +1516,18 @@ fn backdrop_none_makes_the_page_opaque() {
         let id = s.add_theme_json(m, &material_theme(m, "dark", &format!(r#"{{ "window-backdrop": "{m}" }}"#)));
         s.select(&id).unwrap();
         let r = s.resolved();
-        assert_eq!((alpha(r.slint.bg), r.page.raised, r.page.floor_alpha), (0x80, false, floor), "{m}");
+        assert_eq!((alpha(r.slint.window_background), r.page.raised, r.page.floor_alpha), (0x80, false, floor), "{m}");
     }
 
     // no backdrop is also what the glass `off` means (transparency off, or a ceiling of off): the page is opaque then too
     let s = store();
-    assert_eq!(alpha(s.resolved().slint.bg), 0x80);
+    assert_eq!(alpha(s.resolved().slint.window_background), 0x80);
     s.set_system_overrides(SystemOverrides { transparency: false, ..SystemOverrides::default() });
     let r = s.resolved();
-    assert_eq!((r.backdrop, alpha(r.slint.bg), r.page.material), (WindowBackdrop::None, 255, WindowBackdrop::None));
+    assert_eq!((r.backdrop, alpha(r.slint.window_background), r.page.material), (WindowBackdrop::None, 255, WindowBackdrop::None));
     s.set_system_overrides(SystemOverrides::default());
     s.set_glass_quality(GlassQuality::Reduced);
-    assert_eq!(alpha(s.resolved().slint.bg), 0x80, "reduced keeps the window backdrop, so the page stays see-through");
+    assert_eq!(alpha(s.resolved().slint.window_background), 0x80, "reduced keeps the window backdrop, so the page stays see-through");
 }
 
 /// (b) `window-backdrop: acrylic`: the resolver raises the `bg` alpha to the page floor (enforce), or only reports it (warn);
@@ -1516,7 +1540,7 @@ fn backdrop_acrylic_raises_bg_to_the_page_floor() {
         s.select(&id).unwrap();
         let r = s.resolved();
         assert_eq!(r.backdrop, WindowBackdrop::Acrylic);
-        assert_eq!(r.slint.bg, rgba(&format!("{rgb}{floor:02x}")).to_slint(), "{mode}: enforce raises bg to the floor");
+        assert_eq!(r.slint.window_background, rgba(&format!("{rgb}{floor:02x}")).to_slint(), "{mode}: enforce raises bg to the floor");
         assert_eq!((r.page.bg_alpha, r.page.floor_alpha, r.page.raised, r.page.reachable), (own, floor, true, true), "{mode}");
 
         let warn = s.add_theme_json(
@@ -1525,7 +1549,7 @@ fn backdrop_acrylic_raises_bg_to_the_page_floor() {
         );
         s.select(&warn).unwrap();
         let r = s.resolved();
-        assert_eq!(alpha(r.slint.bg), own, "{mode}: warn keeps the theme's alpha");
+        assert_eq!(alpha(r.slint.window_background), own, "{mode}: warn keeps the theme's alpha");
         assert_eq!((r.page.floor_alpha, r.page.raised), (floor, false), "{mode}: and reports the floor");
         let mode_enum = if mode == "dark" { Mode::Dark } else { Mode::Light };
         let failing = contrast::check(&s.kit(), mode_enum).iter().filter(|p| !p.pass).count();
@@ -1538,17 +1562,17 @@ fn backdrop_acrylic_raises_bg_to_the_page_floor() {
         );
         s.select(&high).unwrap();
         let r = s.resolved();
-        assert_eq!((alpha(r.slint.bg), r.page.raised), (0xfa, false), "{mode}");
+        assert_eq!((alpha(r.slint.window_background), r.page.raised), (0xfa, false), "{mode}");
     }
     // a page the floor cannot save (`faint` is the page colour): the page becomes opaque, and the report says so
     let bad = s.add_theme_json("acrylic-bad", &material_theme("Acrylic bad", "dark", r##"{ "window-backdrop": "acrylic", "faint": "#090b0e" }"##));
     s.select(&bad).unwrap();
     let r = s.resolved();
-    assert_eq!((alpha(r.slint.bg), r.page.floor_alpha, r.page.reachable, r.page.raised), (255, 255, false, true));
+    assert_eq!((alpha(r.slint.window_background), r.page.floor_alpha, r.page.reachable, r.page.raised), (255, 255, false, true));
     // under the quality `off`, Acrylic is no backdrop at all
     s.set_glass_quality(GlassQuality::Off);
     let r = s.resolved();
-    assert_eq!((r.backdrop, r.page.material, alpha(r.slint.bg)), (WindowBackdrop::None, WindowBackdrop::None, 255));
+    assert_eq!((r.backdrop, r.page.material, alpha(r.slint.window_background)), (WindowBackdrop::None, WindowBackdrop::None, 255));
 }
 
 /// The four window materials have stable ids in the file form and in the schema (`none | acrylic | mica | mica-alt`).
@@ -1579,19 +1603,22 @@ fn contrast_pairs_name_real_tokens() {
     }
 }
 
-/// C5: the final values of §4.3, one assert per changed token, in both files.
+/// C5: the final values of §4.3 as the HIG redesign retuned them (§6.2: `grouped-background`, and the new `fill`,
+/// `selected-content-background`, `system-green` and `knob`), one assert per changed token, in both files.
 #[test]
 fn final_values_of_phase_4() {
     let dark = builtin_kit("liquid-dark");
     let want = [
-        (dark.bg, "#090b0e80"), (dark.surface, "#ffffff09"), (dark.line, "#ffffff12"), (dark.line_strong, "#ffffff5c"),
-        (dark.dim, "#98a2b0"), (dark.faint, "#86909f"), (dark.fill_pressed, "#ffffff17"),
-        (dark.scrollbar_thumb, "#ffffff5c"), (dark.scrollbar_thumb_hover, "#ffffff8c"), (dark.field, "#00000038"),
+        (dark.window_background, "#090b0e80"), (dark.grouped_background, "#ffffff0d"), (dark.separator, "#ffffff12"), (dark.border, "#ffffff5c"),
+        (dark.label_secondary, "#98a2b0"), (dark.label_tertiary, "#86909f"), (dark.fill_pressed, "#ffffff17"),
+        (dark.scrollbar_thumb, "#ffffff5c"), (dark.scrollbar_thumb_hover, "#ffffff8c"), (dark.text_background, "#00000038"),
         (dark.thumb, "#ffffff14"),
+        // new in schema version 2
+        (dark.fill, "#ffffff1f"), (dark.selected_content_background, "#ffffff1a"), (dark.system_green, "#4cd97b"), (dark.knob, "#f5f7fa"),
         // unchanged
-        (dark.text, "#eceff3"), (dark.accent, "#2ee6d6"), (dark.accent_soft, "#2ee6d61f"), (dark.on_accent, "#041311"),
-        (dark.danger, "#ff5c6c"), (dark.warn, "#ffb84d"), (dark.focus, "#2ee6d6"), (dark.fill_hover, "#ffffff0f"),
-        (dark.track, "#ffffff1f"), (dark.on_danger, "#1a0306"), (dark.text_on_glass, "#eef1f5"), (dark.dim_on_glass, "#b8c0cc"),
+        (dark.label, "#eceff3"), (dark.accent, "#2ee6d6"), (dark.accent_soft, "#2ee6d61f"), (dark.on_accent, "#041311"),
+        (dark.system_red, "#ff5c6c"), (dark.system_orange, "#ffb84d"), (dark.focus_indicator, "#2ee6d6"), (dark.fill_hover, "#ffffff0f"),
+        (dark.track, "#ffffff1f"), (dark.on_system_red, "#1a0306"), (dark.label_on_glass, "#eef1f5"), (dark.label_secondary_on_glass, "#b8c0cc"),
     ];
     for (got, hex) in want {
         assert_eq!(got, rgba(hex), "dark {hex}");
@@ -1601,13 +1628,14 @@ fn final_values_of_phase_4() {
 
     let light = builtin_kit("liquid-light");
     let want = [
-        (light.bg, "#f6f8fb66"), (light.surface, "#ffffff59"), (light.line, "#0000001a"), (light.line_strong, "#00000070"),
-        (light.dim, "#4a5260"), (light.faint, "#5c6572"), (light.accent, "#077066"), (light.accent_soft, "#07706614"),
-        (light.on_accent, "#ffffff"), (light.danger, "#c0293a"), (light.warn, "#945300"), (light.focus, "#077066"),
+        (light.window_background, "#f6f8fb66"), (light.grouped_background, "#ffffffcc"), (light.separator, "#0000001a"), (light.border, "#00000070"),
+        (light.label_secondary, "#4a5260"), (light.label_tertiary, "#5c6572"), (light.accent, "#077066"), (light.accent_soft, "#07706614"),
+        (light.on_accent, "#ffffff"), (light.system_red, "#c0293a"), (light.system_orange, "#945300"), (light.focus_indicator, "#077066"),
         (light.fill_hover, "#0000000a"), (light.fill_pressed, "#00000014"),
         (light.scrollbar_thumb, "#00000070"), (light.scrollbar_thumb_hover, "#00000099"),
-        (light.track, "#0000001f"), (light.field, "#ffffffb3"), (light.on_danger, "#ffffff"), (light.thumb, "#ffffffe6"),
-        (light.text, "#14171c"), (light.text_on_glass, "#14171c"), (light.dim_on_glass, "#4a5260"),
+        (light.track, "#0000001f"), (light.text_background, "#ffffffb3"), (light.on_system_red, "#ffffff"), (light.thumb, "#ffffffe6"),
+        (light.label, "#14171c"), (light.label_on_glass, "#14171c"), (light.label_secondary_on_glass, "#4a5260"),
+        (light.fill, "#ffffffe6"), (light.selected_content_background, "#0000001a"), (light.system_green, "#1b7a3e"), (light.knob, "#ffffff"),
     ];
     for (got, hex) in want {
         assert_eq!(got, rgba(hex), "light {hex}");
@@ -1617,9 +1645,29 @@ fn final_values_of_phase_4() {
         assert_eq!((k.glass.legibility.mode, k.window_backdrop, k.glass.quality), (LegibilityMode::Enforce, WindowBackdrop::Mica, GlassQuality::Full));
     }
     assert_eq!((dark.glass.legibility.backdrop, light.glass.legibility.backdrop), (rgba("#ffffff"), rgba("#000000")));
+    // The numbers of §6.5 to §6.7.
+    for k in [&dark, &light] {
+        let (r, s, z, f, m) = (&k.radius, &k.space, &k.size, &k.font, &k.motion);
+        assert_eq!((r.control, r.inner, r.group, r.surface, r.sheet, r.capsule_from), (7.0, 6.0, 10.0, 12.0, 16.0, 34.0));
+        assert_eq!(s.xxl, 24.0);
+        assert_eq!(
+            (z.control_mini, z.control_small, z.control, z.control_large, z.control_xl, z.row, z.form_row, z.titlebar, z.sidebar),
+            (20.0, 24.0, 28.0, 34.0, 44.0, 28.0, 40.0, 48.0, 220.0)
+        );
+        assert_eq!((z.icon, z.icon_small, z.icon_large, z.caption_button), (16.0, 12.0, 20.0, 46.0));
+        assert_eq!(
+            (f.footnote, f.subheadline, f.callout, f.body, f.title3, f.title2, f.title1, f.large_title),
+            (10.0, 11.0, 12.0, 13.0, 15.0, 17.0, 22.0, 26.0)
+        );
+        assert_eq!((f.weight_regular, f.weight_medium, f.weight_semibold, f.weight_bold), (400, 500, 600, 700));
+        assert_eq!((f.leading, f.leading_loose), (0.93, 1.0));
+        assert_eq!((m.fast, m.normal, m.slow, m.spring), (120, 200, 300, true));
+        assert_eq!(k.glass.scroll_edge, 24.0);
+    }
 }
 
 const FONT_REGULAR: &[u8] = include_bytes!("../../ui/fonts/JetBrainsMonoNerdFont-Regular.ttf");
+const FONT_SEMIBOLD: &[u8] = include_bytes!("../../ui/fonts/JetBrainsMonoNerdFont-SemiBold.ttf");
 const FONT_BOLD: &[u8] = include_bytes!("../../ui/fonts/JetBrainsMonoNerdFont-Bold.ttf");
 
 /// A table of a TrueType font file, by tag.
@@ -1649,28 +1697,34 @@ fn font_names(font: &[u8], name_id: u16) -> Vec<String> {
         .collect()
 }
 
-/// WP1b: `font.family` of both built-in themes (and the default literal of `tokens.slint`) is the family the bundled
-/// font files report, Regular is 400 and Bold is 700 (so the 600 of `weight-semibold` takes Bold), and `tokens.slint`
-/// imports both files. A Slint `Text` cannot be asked for its resolved family (the testing backend measures with a
+/// WP1b (three faces since the HIG redesign): `font.family` of both built-in themes (and the default literal of
+/// `tokens.slint`) is the family the bundled font files report, Regular is 400, SemiBold is 600 and Bold is 700 (so the
+/// 600 of `weight-semibold` is a real semibold), and `tokens.slint` imports all three files. A Slint `Text` cannot be asked for its resolved family (the testing backend measures with a
 /// fixed advance), so this is the check that the name in the theme is the name of the font.
 #[test]
 fn bundled_font_family_matches_the_font_files() {
     // Name id 16 (the typographic family) lists the long name and the short "JetBrainsMono NF" (which is also id 1, the
     // legacy family). The themes use the long one; the gallery pictures show Slint resolves it.
     let family = "JetBrainsMono Nerd Font";
-    for (face, bytes) in [("Regular", FONT_REGULAR), ("Bold", FONT_BOLD)] {
+    for (face, bytes) in [("Regular", FONT_REGULAR), ("SemiBold", FONT_SEMIBOLD), ("Bold", FONT_BOLD)] {
         assert!(font_names(bytes, 16).iter().any(|n| n == family), "{face}: typographic family names {:?}", font_names(bytes, 16));
-        assert_eq!(font_names(bytes, 2), [face], "{face}: the style name");
+        // Name id 2 (the legacy style) is Regular or Bold; the weights between carry their style in id 17 (typographic).
+        let style = if face == "SemiBold" { font_names(bytes, 17) } else { font_names(bytes, 2) };
+        assert!(!style.is_empty() && style.iter().all(|s| s == face), "{face}: the style name {style:?}");
     }
-    assert_eq!(font_names(FONT_REGULAR, 1), font_names(FONT_BOLD, 1), "one legacy family for both faces");
+    // The legacy family (name id 1) is the short name for Regular and Bold; the weights between them carry the style in it
+    // ("JetBrainsMono NF SemiBold"): that is how Windows groups four styles per legacy family, and why the themes name the
+    // typographic family (id 16), which all three share.
+    assert_eq!(font_names(FONT_REGULAR, 1), font_names(FONT_BOLD, 1), "one legacy family for Regular and Bold");
+    assert!(font_names(FONT_SEMIBOLD, 1).iter().all(|n| n.starts_with("JetBrainsMono NF")), "{:?}", font_names(FONT_SEMIBOLD, 1));
     let weight = |font: &[u8]| u16::from_be_bytes([font_table(font, b"OS/2")[4], font_table(font, b"OS/2")[5]]);
-    assert_eq!((weight(FONT_REGULAR), weight(FONT_BOLD)), (400, 700), "usWeightClass");
+    assert_eq!((weight(FONT_REGULAR), weight(FONT_SEMIBOLD), weight(FONT_BOLD)), (400, 600, 700), "usWeightClass");
 
     for id in ["liquid-dark", "liquid-light"] {
         assert_eq!(builtin_kit(id).font.family, family, "{id}");
     }
     let slint = include_str!("../../ui/tokens.slint");
-    for file in ["JetBrainsMonoNerdFont-Regular.ttf", "JetBrainsMonoNerdFont-Bold.ttf"] {
+    for file in ["JetBrainsMonoNerdFont-Regular.ttf", "JetBrainsMonoNerdFont-SemiBold.ttf", "JetBrainsMonoNerdFont-Bold.ttf"] {
         assert!(slint.contains(&format!("import \"fonts/{file}\";")), "tokens.slint imports {file}");
     }
     assert!(slint.contains(&format!("family: \"{family}\",")), "the default literal names the family");
@@ -1702,6 +1756,7 @@ fn tokens_slint_literal() -> String {
                 let leaf = path.rsplit('.').next().unwrap_or("");
                 let is_float = matches!(leaf, "noise" | "sheen" | "intensity" | "angle" | "spread" | "back")
                     && (path.contains("specular") || path.ends_with("noise") || path.ends_with("sheen"));
+                let is_float = is_float || matches!(path, "font.leading" | "font.leading-loose" | "font.scale");
                 let is_int = path.starts_with("font.weight");
                 let is_motion = path.starts_with("motion.");
                 let f = n.as_f64().unwrap() as f32;
@@ -1911,8 +1966,8 @@ fn b1_app_built_ins_are_listed_after_the_kit_s() {
     let dark = ThemeStore::new(config()).unwrap().kit();
     s.select(&ThemeId::builtin("brand-dark")).unwrap();
     let k = s.kit();
-    assert_eq!((k.accent, k.focus), (rgba("#ff8a00"), rgba("#ff8a00")));
-    assert_eq!(k.surface, dark.surface, "the rest is the kit built-in's");
+    assert_eq!((k.accent, k.focus_indicator), (rgba("#ff8a00"), rgba("#ff8a00")));
+    assert_eq!(k.grouped_background, dark.grouped_background, "the rest is the kit built-in's");
     assert_eq!(k.radius.control, dark.radius.control);
     s.select(&ThemeId::builtin("brand-light")).unwrap();
     assert_eq!(s.kit().accent, rgba("#a04000"));
@@ -1987,7 +2042,7 @@ fn b5_a_user_theme_may_extend_an_app_built_in() {
     let k = s.kit();
     assert_eq!(k.accent, rgba("#ff8a00"), "the app theme's accent");
     assert_eq!(k.radius.control, 12.0, "its own override");
-    assert_eq!(k.surface, ThemeStore::new(config()).unwrap().kit().surface, "and the kit's rest, two levels down");
+    assert_eq!(k.grouped_background, ThemeStore::new(config()).unwrap().kit().grouped_background, "and the kit's rest, two levels down");
     // The chain is two deep: the editor's duplicate of it is still inside the limit.
     assert_eq!(s.depth_of(&id), Some(2));
     assert_eq!(s.depth_of(&ThemeId::builtin("brand-dark")), Some(1));
@@ -2030,4 +2085,241 @@ fn b7_a_bad_or_clashing_stem_is_refused() {
     for good in ["a", "brand-dark", "0-9", &"a".repeat(48)] {
         ThemeStore::new(config().builtin_theme(good, ok)).unwrap_or_else(|e| panic!("{good:?}: {e}"));
     }
+}
+
+// ---- Schema version 2: the compatibility layer for version 1 files (HIG redesign, Q12) ----------------------------
+
+/// Every leaf of schema version 1, frozen: the `LEAVES` table of `parse.rs` at `d6d3274` (`*` is a glass level name).
+const V1_LEAVES: &[&str] = &[
+    "bg", "surface", "line", "line-strong", "text", "dim",
+    "faint", "text-on-glass", "dim-on-glass", "accent", "accent-soft", "on-accent",
+    "danger", "warn", "focus", "fill-hover", "fill-pressed", "scrollbar-thumb",
+    "scrollbar-thumb-hover", "track", "field", "on-danger", "thumb", "radius.control",
+    "radius.surface", "radius.inner", "radius.pill", "space.xxs", "space.xs", "space.s",
+    "space.m", "space.l", "space.xl", "space.xxl", "size.control", "size.control-small",
+    "size.row", "size.titlebar", "size.caption-button", "size.icon", "size.icon-small", "font.family",
+    "font.caption", "font.small", "font.body", "font.title", "font.display", "font.weight-regular",
+    "font.weight-medium", "font.weight-semibold", "font.label-tracking", "motion.fast", "motion.normal", "motion.slow",
+    "focus-ring.width", "focus-ring.offset", "window-backdrop", "glass.quality", "glass.legibility.backdrop", "glass.legibility.mode",
+    "glass.noise", "glass.rim.width", "glass.rim.inner", "glass.rim.mid", "glass.rim.end", "glass.rim.outer",
+    "glass.specular.intensity", "glass.specular.angle", "glass.specular.spread", "glass.specular.back", "glass.specular.color", "glass.lens.refraction",
+    "glass.lens.depth", "glass.lens.fringe", "glass.shadow.color", "glass.shadow.blur", "glass.shadow.offset-y", "glass.shadow.spread",
+    "glass.glow.color", "glass.glow.blur", "glass.glow.offset-y", "glass.glow.spread", "glass.scrim", "glass.levels.*.blur",
+    "glass.levels.*.tint", "glass.levels.*.sheen", "glass.levels.*.rim.width", "glass.levels.*.rim.inner", "glass.levels.*.rim.mid", "glass.levels.*.rim.end",
+    "glass.levels.*.rim.outer", "glass.levels.*.specular.intensity", "glass.levels.*.specular.angle", "glass.levels.*.specular.spread", "glass.levels.*.specular.back", "glass.levels.*.specular.color",
+    "glass.levels.*.shadow.color", "glass.levels.*.shadow.blur", "glass.levels.*.shadow.offset-y", "glass.levels.*.shadow.spread", "glass.levels.*.glow.color", "glass.levels.*.glow.blur",
+    "glass.levels.*.glow.offset-y", "glass.levels.*.glow.spread",
+];
+
+/// The leaves schema version 2 added (none of them has a version 1 name).
+const V2_NEW_LEAVES: &[&str] = &[
+    "fill", "selected-content-background", "knob", "system-green",
+    "radius.group", "radius.sheet", "radius.capsule-from",
+    "size.control-mini", "size.control-large", "size.control-xl", "size.form-row", "size.sidebar", "size.icon-large",
+    "font.callout", "font.title2", "font.large-title", "font.weight-bold", "font.leading", "font.leading-loose",
+    "motion.spring", "glass.scroll-edge",
+];
+
+/// The parity test of the rename (Q12): every version 1 leaf maps to exactly one version 2 leaf, or is listed as removed;
+/// no two map to the same one; every version 2 leaf is either reached from version 1 or is one of the new ones.
+#[test]
+fn v1_leaves_map_to_exactly_one_v2_leaf_or_are_removed() {
+    let v2: BTreeSet<&str> = parse::LEAVES.iter().map(|(p, _)| *p).collect();
+    let renames: BTreeMap<&str, &str> = parse::V1_RENAMES.iter().copied().collect();
+    assert_eq!(renames.len(), parse::V1_RENAMES.len(), "a version 1 leaf is renamed at most once");
+    let v1: BTreeSet<&str> = V1_LEAVES.iter().copied().collect();
+    assert_eq!(v1.len(), V1_LEAVES.len(), "the frozen list has no duplicate");
+    assert_eq!(v1.len(), 104, "the table of Phase 4 and 5 had 104 leaf patterns");
+
+    for old in renames.keys() {
+        assert!(v1.contains(old), "`{old}` is renamed but was never a version 1 leaf");
+        assert!(!v2.contains(old), "`{old}` is a version 2 leaf too: the alias would be ambiguous");
+    }
+    for gone in parse::V1_REMOVED {
+        assert!(v1.contains(gone), "`{gone}` is listed as removed but was never a version 1 leaf");
+        assert!(!v2.contains(gone) && !renames.contains_key(gone), "`{gone}` is removed: it maps to nothing");
+    }
+
+    let mut reached: BTreeMap<&str, &str> = BTreeMap::new();
+    for &old in V1_LEAVES {
+        if parse::V1_REMOVED.contains(&old) {
+            continue;
+        }
+        let new = renames.get(old).copied().unwrap_or(old);
+        assert!(v2.contains(new), "version 1 `{old}` maps to `{new}`, which is not a version 2 leaf");
+        assert_eq!(reached.insert(new, old), None, "`{new}` is the target of two version 1 leaves");
+    }
+    for new in V2_NEW_LEAVES {
+        assert!(v2.contains(new), "`{new}` is claimed as new but is not a leaf");
+        assert!(!reached.contains_key(new), "`{new}` is claimed as new but a version 1 leaf maps to it");
+    }
+    let accounted: BTreeSet<&str> = reached.keys().copied().chain(V2_NEW_LEAVES.iter().copied()).collect();
+    assert_eq!(accounted, v2, "every version 2 leaf comes from a version 1 leaf or is new");
+    assert_eq!(V2_NEW_LEAVES.len(), 21);
+    assert_eq!(v2.len(), 104 - parse::V1_REMOVED.len() + V2_NEW_LEAVES.len());
+}
+
+/// C6 (phase-hig-redesign.md 10.3): a theme file of schema version 1 (or without the key) loads through the mapping: the values arrive under the version 2
+/// names, `radius.pill` becomes `radius.capsule-from` (0 or 999), `font.label-tracking` is dropped, and the file gets one
+/// note, not a warning, so it stays healthy.
+#[test]
+fn a_schema_version_1_theme_loads_through_the_mapping() {
+    let v1 = r##"{ "schema-version": 1, "name": "Old", "mode": "dark", "kit": {
+        "text": "#010203", "dim": "#040506", "faint": "#070809", "bg": "#0a0b0c80", "line": "#0d0e0f", "line-strong": "#101112",
+        "text-on-glass": "#131415", "dim-on-glass": "#161718", "field": "#191a1b", "surface": "#1c1d1e",
+        "danger": "#ff0000", "on-danger": "#00ffff", "warn": "#ffaa00", "focus": "#123456", "accent": "#3aa0ff",
+        "radius": { "pill": false, "control": 9 },
+        "font": { "caption": 9, "small": 12, "title": 16, "display": 21, "label-tracking": 2 } } }"##;
+    for text in [v1.to_string(), v1.replace(r#""schema-version": 1, "#, "")] {
+        let s = store();
+        let id = s.add_theme_json("old", &text);
+        assert_eq!(status(&s, &id), ThemeStatus::Ok, "a note is not a problem: {:?}", s.diagnostics(&id));
+        let d = s.diagnostics(&id);
+        assert_eq!(d.len(), 1, "{d:?}");
+        assert_eq!((d[0].severity, d[0].path.as_str()), (Severity::Info, "schema-version"));
+        assert!(d[0].message.contains("bg → window-background") && d[0].message.contains("and ") && d[0].message.contains("schema-version 2"), "{}", d[0].message);
+        s.select(&id).unwrap();
+        let k = s.kit();
+        let dark = builtin_kit("liquid-dark");
+        assert_eq!((k.label, k.label_secondary, k.label_tertiary), (rgba("#010203"), rgba("#040506"), rgba("#070809")));
+        assert_eq!((k.window_background, k.separator, k.border), (rgba("#0a0b0c80"), rgba("#0d0e0f"), rgba("#101112")));
+        assert_eq!((k.label_on_glass, k.label_secondary_on_glass), (rgba("#131415"), rgba("#161718")));
+        assert_eq!((k.text_background, k.grouped_background), (rgba("#191a1b"), rgba("#1c1d1e")));
+        assert_eq!((k.system_red, k.on_system_red, k.system_orange, k.focus_indicator), (rgba("#ff0000"), rgba("#00ffff"), rgba("#ffaa00"), rgba("#123456")));
+        assert_eq!(k.accent, rgba("#3aa0ff"), "a leaf that kept its name");
+        assert_eq!((k.font.footnote, k.font.subheadline, k.font.title3, k.font.title1), (9.0, 12.0, 16.0, 21.0));
+        assert_eq!(k.radius.capsule_from, 999.0, "pill: false");
+        assert_eq!(k.radius.control, 9.0);
+        assert_eq!(k.fill, dark.fill, "a version 2 leaf the file does not know comes from the base");
+        assert_eq!(k.font.body, dark.font.body);
+    }
+
+    // `pill: true` is every control a capsule.
+    let s = store();
+    let id = s.add_theme_json("pill", r##"{ "schema-version": 1, "name": "P", "mode": "dark", "kit": { "radius": { "pill": true } } }"##);
+    s.select(&id).unwrap();
+    assert_eq!(s.kit().radius.capsule_from, 0.0);
+
+    // A file that uses only names that did not change has nothing to say.
+    let plain = s.add_theme_json("plain", r##"{ "schema-version": 1, "name": "Plain", "mode": "dark", "kit": { "accent": "#3aa0ff", "space": { "m": 10 } } }"##);
+    assert!(s.diagnostics(&plain).is_empty(), "{:?}", s.diagnostics(&plain));
+}
+
+/// In a file that says `schema-version: 2` a version 1 key still loads, with a deprecation warning; a version 2 key wins over
+/// its alias (whatever the order in the file), and the removed `font.label-tracking` is ignored with a warning.
+#[test]
+fn a_v1_key_in_a_v2_file_is_a_deprecation_warning_and_the_v2_key_wins() {
+    let s = store();
+    let id = s.add_theme_json(
+        "mixed",
+        r##"{ "schema-version": 2, "name": "Mixed", "mode": "dark", "kit": {
+            "text": "#222222", "label": "#111111", "dim": "#333333", "radius": { "pill": true }, "font": { "label-tracking": 1 } } }"##,
+    );
+    let d = s.diagnostics(&id);
+    let by_path = |p: &str| d.iter().find(|x| x.path == p).map(|x| (x.severity, x.message.clone()));
+    let (sev, m) = by_path("kit.text").expect("the shadowed alias is reported");
+    assert!(sev == Severity::Warning && m.contains("ignored") && m.contains("`label`"), "{m}");
+    let (sev, m) = by_path("kit.dim").expect("a deprecated key is reported");
+    assert!(sev == Severity::Warning && m.contains("schema-version 1 key") && m.contains("`label-secondary`"), "{m}");
+    assert!(by_path("kit.radius.pill").unwrap().1.contains("`radius.capsule-from`"));
+    assert!(by_path("kit.font.label-tracking").unwrap().1.contains("removed"));
+    assert_eq!(status(&s, &id), ThemeStatus::Warnings(4), "{d:?}");
+    assert!(d.iter().all(|x| x.severity == Severity::Warning), "no note: the file says it is version 2");
+    s.select(&id).unwrap();
+    let k = s.kit();
+    assert_eq!(k.label, rgba("#111111"), "the version 2 key wins over its alias");
+    assert_eq!(k.label_secondary, rgba("#333333"), "an alias without a version 2 key is read");
+    assert_eq!(k.radius.capsule_from, 0.0);
+}
+
+/// An app theme (`ThemeStoreConfig::builtin_theme`) written in the version 1 format still loads, without a warning (the
+/// note of the mapping is not kept), and applies the values under the version 2 names. The same file with a real warning
+/// is still refused.
+#[test]
+fn an_app_built_in_theme_in_the_v1_format_still_loads() {
+    let v1 = r##"{ "schema-version": 1, "name": "Old Brand", "mode": "dark", "extends": "builtin:liquid-dark",
+        "kit": { "accent": "#ff8a00", "accent-soft": "#ff8a001f", "focus": "#ff8a00", "text": "#fafafa", "radius": { "pill": true } } }"##;
+    let s = ThemeStore::new(config().builtin_theme("old-brand", v1)).unwrap();
+    let id = ThemeId::builtin("old-brand");
+    assert_eq!(status(&s, &id), ThemeStatus::Ok);
+    assert!(s.diagnostics(&id).is_empty());
+    s.select(&id).unwrap();
+    let k = s.kit();
+    assert_eq!((k.accent, k.focus_indicator, k.label, k.radius.capsule_from), (rgba("#ff8a00"), rgba("#ff8a00"), rgba("#fafafa"), 0.0));
+    assert_eq!(k.grouped_background, builtin_kit("liquid-dark").grouped_background);
+
+    let with_warning = v1.replace(r##""accent": "#ff8a00","##, r##""acent": "#ff8a00","##);
+    let message = builtin_error(config().builtin_theme("old-brand", Box::leak(with_warning.into_boxed_str())));
+    assert!(message.contains("acent"), "{message}");
+
+    // The version 2 spelling of the same theme is the same theme.
+    let v2 = r##"{ "schema-version": 2, "name": "Old Brand", "mode": "dark", "extends": "builtin:liquid-dark",
+        "kit": { "accent": "#ff8a00", "accent-soft": "#ff8a001f", "focus-indicator": "#ff8a00", "label": "#fafafa", "radius": { "capsule-from": 0 } } }"##;
+    let s2 = ThemeStore::new(config().builtin_theme("old-brand", v2)).unwrap();
+    s2.select(&id).unwrap();
+    assert_eq!(s2.kit(), k);
+}
+
+/// `SystemOverrides::text_scale_percent` becomes the render form's `font.scale` (1.0 to 2.0: HIG's 200 %); the sizes of the
+/// theme stay as they are, content text multiplies them (type.slint), chrome does not.
+#[test]
+fn the_system_text_size_becomes_font_scale() {
+    let k = builtin_kit("liquid-dark");
+    for (percent, scale) in [(100, 1.0), (125, 1.25), (150, 1.5), (200, 2.0), (225, 2.0), (80, 1.0), (0, 1.0)] {
+        let o = SystemOverrides { text_scale_percent: percent, ..SystemOverrides::default() };
+        let r = resolve(&k, Mode::Dark, &o);
+        assert_eq!(r.slint.font.scale, scale, "{percent} %");
+        assert_eq!((r.slint.font.body, r.slint.font.title1, r.slint.font.footnote), (k.font.body, k.font.title1, k.font.footnote), "the sizes are not scaled");
+    }
+    assert_eq!(SystemOverrides::default().text_scale_percent, 100);
+    let s = store();
+    let mut o = s.system_overrides();
+    o.text_scale_percent = 150;
+    s.set_system_overrides(o);
+    assert_eq!(s.resolved().slint.font.scale, 1.5);
+    assert_eq!(s.system_overrides().text_scale_percent, 150);
+}
+
+/// The scroll-edge fade: `glass.scroll-edge` is the height, the page colour is the page over the material's typical
+/// colour (opaque for `none`), and Acrylic, which has no stable colour to fade from, gets the hard line (height 0).
+#[test]
+fn the_scroll_edge_fade_follows_the_window_material() {
+    let k = builtin_kit("liquid-dark");
+    let sys = SystemOverrides::default();
+    let mica = resolve(&k, Mode::Dark, &sys).slint.glass;
+    assert_eq!(mica.scroll_edge, 24.0);
+    let expect = contrast::over(k.window_background, contrast::MICA_DARK[0]);
+    assert_eq!(mica.page, expect.to_slint(), "bg over the typical Mica");
+    assert_eq!(mica.page, rgba("#141517").to_slint());
+
+    let acrylic = resolve(&with_material("liquid-dark", WindowBackdrop::Acrylic), Mode::Dark, &sys).slint.glass;
+    assert_eq!(acrylic.scroll_edge, 0.0, "Acrylic: the hard line");
+
+    let none = resolve(&with_material("liquid-dark", WindowBackdrop::None), Mode::Dark, &sys).slint;
+    assert_eq!(none.glass.scroll_edge, 24.0);
+    assert_eq!(none.glass.page, rgba("#090b0eff").to_slint(), "an opaque page fades from itself");
+
+    // Mica Alt raises the page alpha to its floor first; the fade starts from the page as drawn.
+    let alt = resolve(&with_material("liquid-light", WindowBackdrop::MicaAlt), Mode::Light, &sys);
+    let drawn = Rgba { a: alt.page.alpha(), ..rgba("#f6f8fb66") };
+    assert!(alt.page.raised && drawn.a > 0x66, "the floor raised the alpha");
+    assert_eq!(alt.slint.glass.page, contrast::over(drawn, contrast::MICA_ALT_LIGHT[0]).to_slint());
+
+    // A theme can ask for the hard line.
+    let mut flat = builtin_kit("liquid-dark");
+    flat.glass.scroll_edge = 0.0;
+    assert_eq!(resolve(&flat, Mode::Dark, &sys).slint.glass.scroll_edge, 0.0);
+    // Glass `off` has no backdrop either: the page is opaque and the fade is kept.
+    let off = resolve_with(&k, Mode::Dark, &sys, GlassQuality::Off).slint.glass;
+    assert_eq!((off.scroll_edge, off.page), (24.0, rgba("#090b0eff").to_slint()));
+}
+
+/// Animation effects off zeroes the durations and the spring.
+#[test]
+fn animations_off_stops_the_spring_too() {
+    let k = builtin_kit("liquid-dark");
+    assert!(k.motion.spring);
+    let o = SystemOverrides { animations: false, ..SystemOverrides::default() };
+    let m = resolve(&k, Mode::Dark, &o).slint.motion;
+    assert_eq!((m.fast, m.normal, m.slow, m.spring), (0, 0, 0, false));
 }

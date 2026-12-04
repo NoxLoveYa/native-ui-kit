@@ -24,9 +24,9 @@ export component ThemeChip inherits Rectangle {
     pill := Rectangle {
         y: (parent.height - self.height) / 2;
         height: 26px;
-        border-radius: Theme.t.radius.pill ? self.height / 2 : Theme.t.radius.control;
+        border-radius: Theme.radius-for(self.height);
         border-width: 1px;
-        border-color: root.active ? transparent : Theme.t.line-strong;
+        border-color: root.active ? transparent : Theme.t.border;
         background: root.active ? Theme.t.accent : (ta.pressed && root.interactive) ? Theme.t.fill-pressed : (ta.has-hover && root.interactive) ? Theme.t.fill-hover : transparent;
 
         ta := TouchArea {
@@ -38,8 +38,8 @@ export component ThemeChip inherits Rectangle {
 
         label := Text {
             text: root.text;
-            color: root.active ? Theme.t.on-accent : Theme.t.text;
-            font-size: Theme.t.font.small;
+            color: root.active ? Theme.t.on-accent : Theme.t.label;
+            font-size: Theme.t.font.subheadline;
             font-weight: Theme.t.font.weight-medium;
         }
     }

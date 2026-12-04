@@ -1,0 +1,19 @@
+// Probe of check SX1: a ScrollArea with the scroll edge, over content taller than the area.
+import { ScrollArea } from "@nuk/scroll.slint";
+
+export component ScrollProbe inherits Window {
+    width: 200px;
+    height: 120px;
+    in property <bool> edge: true;
+    out property <bool> shown: area.edge-shown;
+    out property <length> scrolled: area.scroll-y;
+    out property <length> edge-height: area.edge-height;
+    public function scroll-by(d: length) { area.scroll-by(d); }
+
+    area := ScrollArea {
+        width: parent.width;
+        height: parent.height;
+        edge-top: root.edge;
+        Rectangle { height: 400px; background: #808080; }
+    }
+}

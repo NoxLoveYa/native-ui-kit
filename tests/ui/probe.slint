@@ -4,6 +4,7 @@
 // One import per kit file (the file's main widget), so a family can add or remove exported names without touching
 // this file. The family probes live in p-<family>.slint and are re-exported at the end.
 import { Theme } from "@nuk/tokens.slint";
+import { Motion } from "@nuk/motion.slint";
 import { GlassSurface, Material } from "@nuk/glass.slint";
 import { WindowChrome } from "@nuk/chrome.slint";
 import { TitleBar } from "@nuk/title-bar.slint";
@@ -29,6 +30,12 @@ import { Card } from "@nuk/card.slint";
 import { Tabs } from "@nuk/tabs.slint";
 import { ReorderList } from "@nuk/reorder.slint";
 import { ColorField } from "@nuk/color-field.slint";
+import { KitText } from "@nuk/type.slint";
+import { FormSection } from "@nuk/form.slint";
+import { Sidebar } from "@nuk/sidebar.slint";
+import { Checkbox } from "@nuk/checkbox.slint";
+import { SearchField } from "@nuk/search-field.slint";
+import { Sheet } from "@nuk/sheet.slint";
 import { ThemeEditor } from "@nuk/theme-editor.slint";
 import { AppTheme } from "@app/app-tokens.slint";
 
@@ -64,6 +71,15 @@ export { ReorderProbe } from "p-reorder.slint";
 export { TitleBarProbe } from "p-title-bar.slint";
 export { ColorFieldProbe } from "p-color-field.slint";
 export { ThemeEditorProbe } from "p-theme-editor.slint";
+export { MotionProbe } from "p-motion.slint";
+export { TypeProbe } from "p-type.slint";
+export { FormProbe } from "p-form.slint";
+export { ScrollProbe } from "p-scroll.slint";
+export { StubsProbe } from "p-stubs.slint";
+export { SpikeProbe } from "p-spikes.slint";
+// The enums the new probes expose.
+export { TextStyle } from "@nuk/type.slint";
+export { CheckState } from "@nuk/checkbox.slint";
 
 export component ProbeWindow inherits Window {
     out property <color> accent: Theme.t.accent;
@@ -72,7 +88,7 @@ export component ProbeWindow inherits Window {
 
     GlassSurface {
         material: Material.thick;
-        Text { text: "probe"; color: Theme.t.text; }
+        Text { text: "probe"; color: Theme.t.label; }
     }
     // Check P4: caption buttons found by accessible label.
     TitleBar { y: 0px; title: "probe"; }

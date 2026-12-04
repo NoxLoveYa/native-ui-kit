@@ -21,7 +21,7 @@ component Field inherits Rectangle {
         spacing: Theme.t.space.xs;
         Text {
             text: root.label;
-            color: Theme.t.text;
+            color: Theme.t.label;
             font-size: Theme.t.font.body;
             font-weight: Theme.t.font.weight-medium;
             accessible-role: none;
@@ -31,8 +31,8 @@ component Field inherits Rectangle {
 }
 
 component Caption inherits Text {
-    color: Theme.t.dim;
-    font-size: Theme.t.font.small;
+    color: Theme.t.label-secondary;
+    font-size: Theme.t.font.subheadline;
     wrap: word-wrap;
 }
 
@@ -50,8 +50,8 @@ export component SettingsPage inherits Rectangle {
 
                 Text {
                     text: @tr("Settings");
-                    color: Theme.t.text;
-                    font-size: Theme.t.font.title;
+                    color: Theme.t.label;
+                    font-size: Theme.t.font.title3;
                     font-weight: Theme.t.font.weight-semibold;
                 }
 
@@ -162,7 +162,7 @@ export component SettingsPage inherits Rectangle {
                         spacing: Theme.t.space.s;
                         Text {
                             text: AppState.display-name + " " + AppState.version;
-                            color: Theme.t.text;
+                            color: Theme.t.label;
                             font-weight: Theme.t.font.weight-medium;
                             wrap: word-wrap;
                         }
@@ -205,8 +205,8 @@ export component SettingsPage inherits Rectangle {
             content-padding: 0px;
             Text {
                 text: AppState.notices;
-                color: Theme.t.dim-on-glass;
-                font-size: Theme.t.font.small;
+                color: Theme.t.label-secondary-on-glass;
+                font-size: Theme.t.font.subheadline;
                 wrap: word-wrap;
             }
         }

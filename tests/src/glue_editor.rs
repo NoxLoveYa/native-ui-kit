@@ -43,16 +43,16 @@ mod tests {
         assert_eq!(state.extends.as_str(), "builtin:liquid-dark");
         assert_eq!(g.get_themes().row_count(), 3);
         assert!((0..3).any(|i| g.get_themes().row_data(i).is_some_and(|t| t.open && !t.builtin)));
-        assert_eq!(g.get_pairs().row_count(), 42);
+        assert_eq!(g.get_pairs().row_count(), 57);
         assert_eq!(g.get_presets().row_count(), 12);
         assert_eq!(g.get_extends_options().row_count(), 2);
         assert_eq!(g.get_extends_options().row_data(0).unwrap().value.as_str(), "builtin:liquid-dark");
 
         // The colours tab, and its first row.
         let rows = g.get_rows();
-        assert_eq!(rows.row_count(), 23);
+        assert_eq!(rows.row_count(), 27);
         let first = rows.row_data(0).unwrap();
-        assert_eq!((first.path.as_str(), first.kind.as_str(), first.editable), ("kit.bg", "colour", true));
+        assert_eq!((first.path.as_str(), first.kind.as_str(), first.editable), ("kit.window-background", "colour", true));
         assert_eq!(first.choices.row_count(), 0);
 
         // A tab change through the callback reaches the model: the glass tab's first row has `choices` (a `[string]`).

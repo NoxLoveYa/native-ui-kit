@@ -26,8 +26,8 @@ export component TabSkin inherits Rectangle {
     in property <bool> hovered;
     in property <bool> focus-visible;
 
-    private property <length> r: Theme.t.radius.pill ? root.height / 2 : Theme.t.radius.control;
-    private property <color> fg: root.selected ? Theme.t.accent : root.hovered ? Theme.t.text : Theme.t.dim;
+    private property <length> r: Theme.radius-for(root.height);
+    private property <color> fg: root.selected ? Theme.t.accent : root.hovered ? Theme.t.label : Theme.t.label-secondary;
 
     height: Theme.t.size.control;
     min-width: root.height;
@@ -261,7 +261,7 @@ export component Tabs inherits Rectangle {
     Rectangle {
         y: root.height - 1px;
         height: 1px;
-        background: Theme.t.line;
+        background: Theme.t.separator;
     }
 
     HorizontalLayout {

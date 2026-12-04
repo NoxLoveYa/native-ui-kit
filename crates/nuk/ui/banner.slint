@@ -46,16 +46,16 @@ export component Banner inherits Rectangle {
     }
 
     private property <color> edge:
-        root.tone == BannerTone.error ? Theme.t.danger :
-        root.tone == BannerTone.warn ? Theme.t.warn :
+        root.tone == BannerTone.error ? Theme.t.system-red :
+        root.tone == BannerTone.warn ? Theme.t.system-orange :
         Theme.t.accent;
 
     min-height: row.min-height;
     preferred-height: row.preferred-height;
-    background: Theme.t.surface;
+    background: Theme.t.grouped-background;
     border-radius: Theme.t.radius.control;
     border-width: 1px;
-    border-color: Theme.t.line;
+    border-color: Theme.t.separator;
     clip: true;
 
     Rectangle {
@@ -77,7 +77,7 @@ export component Banner inherits Rectangle {
             spacing: Theme.t.space.xxs;
             Text {
                 text: root.title;
-                color: Theme.t.text;
+                color: Theme.t.label;
                 font-size: Theme.t.font.body;
                 font-weight: root.tone == BannerTone.busy ? Theme.t.font.weight-medium : Theme.t.font.weight-semibold;
                 wrap: word-wrap;
@@ -87,8 +87,8 @@ export component Banner inherits Rectangle {
             }
             if root.detail != "": Text {
                 text: root.detail;
-                color: Theme.t.dim;
-                font-size: Theme.t.font.small;
+                color: Theme.t.label-secondary;
+                font-size: Theme.t.font.subheadline;
                 wrap: word-wrap;
                 accessible-role: none;
             }

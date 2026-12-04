@@ -4,8 +4,9 @@
 // `level`: 0 = no diagnostics, 1 = warnings, 2 = broken.
 export struct ThemeRow { id: string, name: string, mode: string, origin: string, status: string, level: int, selected: bool }
 export struct DiagRow { is-error: bool, severity: string, file: string, path: string, message: string }
-// `status` is "" for a finished page, or the phase that will fill it.
-export struct PageRow { id: string, title: string, status: string }
+// `status` is "" for a finished page, or the package that will fill it; `section` is the group of the page list ("Foundations",
+// "Controls", "Overlays", "Structure", "Patterns"), the same string on every row of a group.
+export struct PageRow { id: string, title: string, status: string, section: string }
 
 export global Gallery {
     // Navigation.

@@ -33,7 +33,7 @@ component MaterialCard inherits Rectangle {
         x: 12px;
         width: parent.width - 24px;
         text: root.name;
-        color: Theme.t.text-on-glass;
+        color: Theme.t.label-on-glass;
         font-weight: Theme.t.font.weight-semibold;
         overflow: elide;
     }
@@ -42,8 +42,8 @@ component MaterialCard inherits Rectangle {
         x: 12px;
         width: parent.width - 24px;
         text: "Aa 0123";
-        color: Theme.t.dim-on-glass;
-        font-size: Theme.t.font.small;
+        color: Theme.t.label-secondary-on-glass;
+        font-size: Theme.t.font.subheadline;
         overflow: elide;
     }
 }
@@ -82,8 +82,8 @@ component FlagTile inherits Rectangle {
         y: (parent.height - self.height) / 2;
         text: root.name;
         horizontal-alignment: center;
-        color: root.tone == GlassTone.neutral ? Theme.t.text-on-glass : (root.tone == GlassTone.accent ? Theme.t.on-accent : Theme.t.on-danger);
-        font-size: Theme.t.font.small;
+        color: root.tone == GlassTone.neutral ? Theme.t.label-on-glass : (root.tone == GlassTone.accent ? Theme.t.on-accent : Theme.t.on-system-red);
+        font-size: Theme.t.font.subheadline;
         overflow: elide;
     }
 }
@@ -107,7 +107,7 @@ component MeasureBoard inherits Rectangle {
                 height: 80px;
                 RectReporter { name: "regular-white"; }
             }
-            Text { x: 8px; y: 6px; text: "white"; color: #000000; font-size: Theme.t.font.small; }
+            Text { x: 8px; y: 6px; text: "white"; color: #000000; font-size: Theme.t.font.subheadline; }
         }
         // grey: the rim gradient across the left edge
         Rectangle {
@@ -121,7 +121,7 @@ component MeasureBoard inherits Rectangle {
                 height: 80px;
                 RectReporter { name: "regular-grey"; }
             }
-            Text { x: 8px; y: 6px; text: "grey"; color: #000000; font-size: Theme.t.font.small; }
+            Text { x: 8px; y: 6px; text: "grey"; color: #000000; font-size: Theme.t.font.subheadline; }
         }
         // stripes: a regular tile, and a tile that has the regular tint but no blur (the reference)
         Rectangle {
@@ -149,7 +149,7 @@ component MeasureBoard inherits Rectangle {
                 background: Theme.t.glass.regular.tint;
                 RectReporter { name: "blur0-stripes"; }
             }
-            Text { x: 8px; y: 266px; text: "stripes"; color: #000000; font-size: Theme.t.font.small; }
+            Text { x: 8px; y: 266px; text: "stripes"; color: #000000; font-size: Theme.t.font.subheadline; }
         }
     }
 }
@@ -195,7 +195,7 @@ export component GlassPage inherits Rectangle {
 
             PageHeader {
                 title: "Glass";
-                subtitle: "GlassSurface v1: thin stripes show the blur, the white, black and grey patches show tint and contrast, the rim is a gradient, the shadow stays outside.";
+                subtitle: "GlassSurface: thin stripes show the blur, the white, black and grey patches show tint and contrast, the rim is a gradient, the shadow stays outside. One edge only (bottom, trailing, leading) is what a bar, a sidebar and a docked inspector show toward the content. Glass stays on the content layer (owner answer Q3).";
             }
 
             if Gallery.demo == "measure": MeasureBoard { }
@@ -241,6 +241,8 @@ export component GlassPage inherits Rectangle {
                     FlagTile { name: "unlit"; lit: false; }
                     FlagTile { name: "selected"; selected: true; }
                     FlagTile { name: "bottom"; edges: GlassEdges.bottom; radius: 0px; }
+                    FlagTile { name: "trailing"; edges: GlassEdges.trailing; radius: 0px; }
+                    FlagTile { name: "leading"; edges: GlassEdges.leading; radius: 0px; }
                 }
             }
         }

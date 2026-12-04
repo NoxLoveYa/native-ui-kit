@@ -66,13 +66,13 @@ fn tb2_slot() -> Check {
 }
 
 /// TB3: Rust's hit test of the maximize button (`nuk-shell` `chrome/hit_test.rs`) assumes three caption buttons, each
-/// `size.caption-button` (46) wide and `size.titlebar` (44) high, flush at the top-right in the order minimize, maximize,
+/// `size.caption-button` (46) wide and `size.titlebar` (48) high, flush at the top-right in the order minimize, maximize,
 /// close. The v1 title bar must not move them.
 fn tb3_geometry() -> Check {
     let ui = probe()?;
     let width = ui.get_bar_width();
     let bar_h = ui.get_bar_height();
-    ensure((bar_h - 44.0).abs() < 0.5, || format!("title bar height {bar_h}, expected 44"))?;
+    ensure((bar_h - 48.0).abs() < 0.5, || format!("title bar height {bar_h}, expected 48"))?;
     let near = |a: f32, b: f32| (a - b).abs() < 0.5;
     for (name, slot) in [("Minimize", 3.0), ("Maximize", 2.0), ("Close", 1.0)] {
         let b = find(&ui, name).ok_or_else(|| format!("no {name} button"))?;

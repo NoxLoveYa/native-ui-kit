@@ -31,7 +31,7 @@ export component HeroCard inherits Rectangle {
                 height: parent.height;
                 text: root.title;
                 color: AppTheme.t.on-hero;
-                font-size: Theme.t.font.display;
+                font-size: Theme.t.font.title1;
                 font-weight: Theme.t.font.weight-semibold;
                 vertical-alignment: center;
                 overflow: elide;
@@ -39,7 +39,7 @@ export component HeroCard inherits Rectangle {
         }
         Text {
             text: root.text;
-            color: Theme.t.text-on-glass;
+            color: Theme.t.label-on-glass;
             wrap: word-wrap;
         }
     }

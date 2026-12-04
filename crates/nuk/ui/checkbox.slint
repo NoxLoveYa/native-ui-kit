@@ -1,0 +1,40 @@
+// Checkbox and RadioGroup (phase-hig-redesign.md section 7.2). STUB, written by WP1 of the HIG redesign: the final exported names
+// and the property surface of the spec, no behaviour. WP2 (controls) builds them.
+//
+// Checkbox: 14 x 14 box, radius 4; off = `text-background` fill and a 1 px `border`; on and mixed = `accent` fill with a check or
+// minus glyph in `on-accent` (pair U18); text trailing (Body), a click on the text toggles; Space toggles; mixed becomes on.
+// Role `checkbox`, `checkable`, `checked` (mixed: not checked, description "mixed").
+// RadioGroup: a vertical (or `horizontal`) list of 14 px circles; selected = `accent` fill with a 6 px `on-accent` dot; the arrow
+// keys move and select (and wrap); roles `radio-group` / `radio-button`; HIG: 2 to 5 options.
+import { Theme } from "tokens.slint";
+import { SegmentItem } from "segmented.slint";
+
+export enum CheckState { off, on, mixed }
+
+export component Checkbox inherits Rectangle {
+    in-out property <CheckState> state;
+    in property <string> text;
+    // The accessible name (defaults to `text`).
+    in property <string> label;
+    in property <bool> enabled: true;
+    in property <string> focus-id;
+    in property <string> description;
+    out property <bool> has-focus: false;
+    callback toggled(CheckState);
+
+    min-height: Theme.t.size.control-small;
+    @children
+}
+
+export component RadioGroup inherits Rectangle {
+    in property <[SegmentItem]> items;
+    in-out property <string> value;
+    in property <string> label;
+    in property <bool> horizontal;
+    in property <bool> enabled: true;
+    in property <string> focus-id;
+    callback selected(string);
+
+    min-height: Theme.t.size.control-small;
+    @children
+}

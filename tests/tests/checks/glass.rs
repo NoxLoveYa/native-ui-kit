@@ -65,12 +65,12 @@ fn light() -> ThemeId {
 fn g1_defaults() -> Check {
     let ui = ProbeWindow::new().map_err(|e| e.to_string())?;
     let t = ui.global::<Theme>().get_t();
-    ensure((t.track, t.field, t.on_danger, t.thumb) == (color(0xffffff1f), color(0x00000038), color(0x1a0306ff), color(0xffffff14)), || {
-        format!("new tokens: {:?} {:?} {:?} {:?}", t.track, t.field, t.on_danger, t.thumb)
+    ensure((t.track, t.text_background, t.on_system_red, t.thumb) == (color(0xffffff1f), color(0x00000038), color(0x1a0306ff), color(0xffffff14)), || {
+        format!("new tokens: {:?} {:?} {:?} {:?}", t.track, t.text_background, t.on_system_red, t.thumb)
     })?;
     // Phase 4 (phase-4-themes-editor.md 4.3): the brighter dim and faint, the 3:1 line-strong, no lite hairline in dark.
-    ensure((t.dim, t.faint, t.line_strong) == (color(0x98a2b0ff), color(0x86909fff), color(0xffffff5c)), || {
-        format!("dark dim, faint, line-strong: {:?} {:?} {:?}", t.dim, t.faint, t.line_strong)
+    ensure((t.label_secondary, t.label_tertiary, t.border) == (color(0x98a2b0ff), color(0x86909fff), color(0xffffff5c)), || {
+        format!("dark dim, faint, line-strong: {:?} {:?} {:?}", t.label_secondary, t.label_tertiary, t.border)
     })?;
     ensure(t.glass.lite.rim.outer == color(0x00000000), || format!("dark lite rim.outer {:?}", t.glass.lite.rim.outer))?;
     ensure(t.glass.regular.rim.mid == color(0xffffff1f), || format!("dark rim.mid: {:?}", t.glass.regular.rim.mid))?;
@@ -102,12 +102,12 @@ fn g2_sd_values() -> Check {
     ensure(intensities(&l) == [0.8, 0.56, 0.24, 0.8, 0.0], || format!("light intensities {:?}", intensities(&l)))?;
     let t = ui.global::<Theme>().get_t();
     ensure(
-        (t.track, t.field, t.on_danger, t.thumb) == (color(0x0000001f), color(0xffffffb3), color(0xffffffff), color(0xffffffe6)),
+        (t.track, t.text_background, t.on_system_red, t.thumb) == (color(0x0000001f), color(0xffffffb3), color(0xffffffff), color(0xffffffe6)),
         || "light new tokens".into(),
     )?;
     // Phase 4: the deep teal accent with white on it, the darker danger, the lite hairline.
-    ensure((t.accent, t.on_accent, t.danger, t.focus) == (color(0x077066ff), color(0xffffffff), color(0xc0293aff), color(0x077066ff)), || {
-        format!("light accent, on-accent, danger, focus: {:?} {:?} {:?} {:?}", t.accent, t.on_accent, t.danger, t.focus)
+    ensure((t.accent, t.on_accent, t.system_red, t.focus_indicator) == (color(0x077066ff), color(0xffffffff), color(0xc0293aff), color(0x077066ff)), || {
+        format!("light accent, on-accent, danger, focus: {:?} {:?} {:?} {:?}", t.accent, t.on_accent, t.system_red, t.focus_indicator)
     })?;
     ensure(t.glass.lite.rim.outer == color(0x0000001f), || format!("light lite rim.outer {:?}", t.glass.lite.rim.outer))
 }
@@ -144,7 +144,10 @@ fn g3_quality_ladder() -> Check {
     ensure(noise == 0.02 && ls[0].blur == 8.0, || "full does not come back".into())?;
 
     // the system override reaches the window the same way
-    store.set_system_overrides(SystemOverrides { transparency: false, ..SystemOverrides::default() });
+    // (`SystemOverrides` is `#[non_exhaustive]`: start from the default and set the field.)
+    let mut no_transparency = SystemOverrides::default();
+    no_transparency.transparency = false;
+    store.set_system_overrides(no_transparency);
     ensure(levels(&ui).1[0].tint == color(0x161b22ff), || "transparency off: not solid".into())?;
     store.set_system_overrides(SystemOverrides::default());
     ensure(levels(&ui).1[0].blur == 8.0, || "transparency back on".into())

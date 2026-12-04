@@ -11,6 +11,11 @@ pub mod ui {
     nuk::glue!(ProbeWindow, app = AppTheme: AppTokens);
     // The theme editor's probe shows the live preview (TE10): its `Theme.t` follows the store.
     nuk::glue!(ThemeEditorProbe);
+    // HIG redesign WP1: the probes whose checks switch themes or the system text size.
+    nuk::glue!(MotionProbe);
+    nuk::glue!(TypeProbe);
+    nuk::glue!(ButtonProbe);
+    nuk::glue!(ScrollProbe);
     // `KitFocus` is exported by probe.slint; the focus checks (F2, F3) drive the FocusProbe window with it.
     nuk::focus_glue!(FocusProbe);
     // The toast contract compiles against `KitToast` (the checks of the toast are WP4's, on their own probe).

@@ -5,7 +5,15 @@
 // content scrolls or the pointer is over the area. In a layout, give the ScrollArea a `max-height`: its preferred
 // height is the content's, so it grows up to that and then scrolls. A popup that is not in a layout sizes itself
 // with `content-height` (Popover does).
+//
+// Scroll edge (HIG redesign WP1): with `edge-top: true` the area draws a ScrollEdge at its top, in place of a hard divider under
+// a bar. The area must start BELOW the bar (the content never scrolls behind it: Slint cannot sample the Mica colour, so
+// nothing could hide it there); the fade is shown only while the content is scrolled. HIG: one scroll edge effect per view.
 import { Theme } from "tokens.slint";
+import { GlassScrollEdge } from "glass.slint";
+
+// The fade (or the hard line, `glass.scroll-edge: 0` and Acrylic) at the top of a scroll viewport. `active` is "scrolled".
+export component ScrollEdge inherits GlassScrollEdge { }
 
 export component ScrollArea inherits Rectangle {
     in property <length> content-padding: Theme.t.space.xs;
@@ -21,6 +29,12 @@ export component ScrollArea inherits Rectangle {
     out property <length> scroll-y: -fl.content-y;
     // The content is taller than the area.
     out property <bool> overflows: content.preferred-height > root.height + 0.5px;
+    // Draw a ScrollEdge at the top while the content is scrolled.
+    in property <bool> edge-top: false;
+    // The scroll edge is showing: `edge-top` and the content is scrolled.
+    out property <bool> edge-shown: root.edge-top && -fl.content-y > 0.5px;
+    // How tall the scroll edge is when it shows: the fade's height (`glass.scroll-edge`), or 1 px for the hard line.
+    out property <length> edge-height: edge.height;
 
     private property <length> vh: max(content.preferred-height, fl.height);
     private property <length> thumb-h: min(root.vh, max(24px, fl.height * fl.height / root.vh));
@@ -64,6 +78,14 @@ export component ScrollArea inherits Rectangle {
             padding: root.content-padding;
             @children
         }
+    }
+
+    // Always built (one rectangle, drawn only while `active`): `edge-height` reads its height, the fade's or the line's.
+    edge := ScrollEdge {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        active: root.edge-shown;
     }
 
     Rectangle {

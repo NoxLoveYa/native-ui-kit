@@ -80,13 +80,13 @@ export component TitleBarPage inherits Rectangle {
                                     width: 8px;
                                     height: 8px;
                                     border-radius: 4px;
-                                    background: root.running ? Theme.t.accent : Theme.t.faint;
+                                    background: root.running ? Theme.t.accent : Theme.t.label-tertiary;
                                 }
                                 Text {
                                     x: 16px;
                                     text: root.running ? "Live" : "Idle";
-                                    color: root.running ? Theme.t.accent : Theme.t.dim;
-                                    font-size: Theme.t.font.small;
+                                    color: root.running ? Theme.t.accent : Theme.t.label-secondary;
+                                    font-size: Theme.t.font.subheadline;
                                     vertical-alignment: center;
                                 }
                             }

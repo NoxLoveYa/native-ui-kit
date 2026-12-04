@@ -1,5 +1,9 @@
-// The nuk gallery window: the window pattern of title-bar.slint, a page list on the left, the page on the right and a
-// status line at the bottom. One component, so compare mode is a second instance of it (own globals, own theme).
+// The nuk gallery window: the window pattern of title-bar.slint, a page list on the left (grouped as HIG Sidebars are: Foundations,
+// Controls, Overlays, Structure, Patterns) and the page on the right. The theme switch (Dark, Light, Compare) is a Segmented in the
+// title bar; the status line is a line of the Themes page (HIG keeps nothing important at the bottom of a window). One
+// component, so compare mode is a second instance of it (own globals, own theme).
+//
+// The page list is the gallery's own (NavSection + NavItem) until WP4 of the HIG redesign has built the kit Sidebar; it swaps it in.
 //
 // Registration of a page needs nothing here once WP1 has done it: every page has its import, its `if Gallery.page ==`
 // line and its `export { Demo<X> }` line below, and its own file (`pages/w-<id>.slint`) to fill.
@@ -8,11 +12,18 @@ import { WindowChrome } from "@nuk/chrome.slint";
 import { TitleBar } from "@nuk/title-bar.slint";
 import { KitRoot } from "@nuk/root.slint";
 import { ScrollArea } from "@nuk/scroll.slint";
+import { Segmented, SegmentItem } from "@nuk/segmented.slint";
+import { Button, ButtonKind, ButtonSize } from "@nuk/button.slint";
+import { Icons } from "@nuk/icon.slint";
 import { Gallery } from "state.slint";
 import { NavItem } from "parts/nav-item.slint";
+import { NavSection } from "parts/nav-section.slint";
 import { ThemeChip } from "parts/theme-chip.slint";
 import { ThemesPage } from "pages/themes.slint";
 import { TokensPage } from "pages/tokens.slint";
+import { TypePage } from "pages/w-type.slint";
+import { FormPage, DemoForm } from "pages/w-form.slint";
+import { StubPage } from "pages/stubs.slint";
 import { GlassPage } from "pages/glass.slint";
 import { ShellPage } from "pages/shell.slint";
 import { IconPage, DemoIcon } from "pages/w-icon.slint";
@@ -51,6 +62,7 @@ export { KitColorText, KitColorParse } from "@nuk/color-field.slint";
 export { AppTheme, AppTokens } from "app-tokens.slint";
 export { Gallery, ThemeRow, DiagRow, PageRow } from "state.slint";
 export { GalleryTray, TrayTheme } from "tray.slint";
+export { DemoForm } from "pages/w-form.slint";
 export { DemoIcon } from "pages/w-icon.slint";
 export { DemoButton } from "pages/w-button.slint";
 export { DemoSwitch } from "pages/w-switch.slint";
@@ -91,10 +103,13 @@ export component GalleryWindow inherits Window {
     default-font-family: Theme.t.font.family;
     default-font-size: Theme.t.font.body;
 
+    // The theme switch of the title bar: the two built-ins.
+    private property <string> switch-value: Gallery.theme-id == "builtin:liquid-light" ? "light" : "dark";
+
     // Feeds KitWindow (the popups place themselves with it) and owns Ctrl+Z.
     KitRoot {
         Rectangle {
-            background: Theme.t.bg;
+            background: Theme.t.window-background;
         }
 
         VerticalLayout {
@@ -107,25 +122,31 @@ export component GalleryWindow inherits Window {
                     spacing: Theme.t.space.xs;
                     padding-right: Theme.t.space.s;
 
-                    if !Gallery.fixed-theme: ThemeChip {
-                        text: "Dark";
-                        name: "Liquid Dark";
-                        active: Gallery.theme-id == "builtin:liquid-dark";
-                        clicked => {
-                            Gallery.select-theme("builtin:liquid-dark");
+                    if !Gallery.fixed-theme: Segmented {
+                        label: "Theme";
+                        y: (parent.height - self.height) / 2;
+                        items: [
+                            { value: "dark", label: "Dark", tooltip: "Liquid Dark" },
+                            { value: "light", label: "Light", tooltip: "Liquid Light" },
+                        ];
+                        value: root.switch-value;
+                        selected(v) => {
+                            if (v == "dark") {
+                                Gallery.select-theme("builtin:liquid-dark");
+                            } else {
+                                Gallery.select-theme("builtin:liquid-light");
+                            }
                         }
                     }
-                    if !Gallery.fixed-theme: ThemeChip {
-                        text: "Light";
-                        name: "Liquid Light";
-                        active: Gallery.theme-id == "builtin:liquid-light";
-                        clicked => {
-                            Gallery.select-theme("builtin:liquid-light");
-                        }
-                    }
-                    if !Gallery.fixed-theme: ThemeChip {
+                    // Compare is a mode, not a third theme: a toggle next to the switch (a Segmented chooses one of its values).
+                    if !Gallery.fixed-theme: Button {
+                        y: (parent.height - self.height) / 2;
                         text: "Compare";
-                        active: Gallery.compare-open;
+                        icon: Icons.compare;
+                        kind: ButtonKind.ghost;
+                        size: ButtonSize.small;
+                        checked: Gallery.compare-open;
+                        tooltip: "Show the other theme in a second window";
                         clicked => {
                             Gallery.toggle-compare();
                         }
@@ -142,24 +163,30 @@ export component GalleryWindow inherits Window {
                 Rectangle {
                     width: 168px;
 
-                    // 26 pages do not fit 700 px: the list scrolls.
+                    // 35 pages do not fit 700 px: the list scrolls.
                     ScrollArea {
                         content-padding: Theme.t.space.s;
                         content-spacing: Theme.t.space.xxs;
-                        for p in Gallery.pages: NavItem {
-                            text: p.title;
-                            badge: p.status;
-                            selected: Gallery.page == p.id;
-                            clicked => {
-                                Gallery.page = p.id;
-                                Gallery.page-changed(p.id);
+                        for p[i] in Gallery.pages: VerticalLayout {
+                            // A group header above the first page of a group.
+                            if i == 0 || Gallery.pages[max(i - 1, 0)].section != p.section: NavSection {
+                                text: p.section;
+                            }
+                            NavItem {
+                                text: p.title;
+                                badge: p.status;
+                                selected: Gallery.page == p.id;
+                                clicked => {
+                                    Gallery.page = p.id;
+                                    Gallery.page-changed(p.id);
+                                }
                             }
                         }
                     }
                     Rectangle {
                         x: parent.width - self.width;
                         width: 1px;
-                        background: Theme.t.line;
+                        background: Theme.t.separator;
                     }
                 }
 
@@ -170,6 +197,15 @@ export component GalleryWindow inherits Window {
 
                     if Gallery.page == "themes": ThemesPage { }
                     if Gallery.page == "tokens": TokensPage { }
+                    if Gallery.page == "type": TypePage { }
+                    if Gallery.page == "form": FormPage { }
+                    if Gallery.page == "checkbox": StubPage { title: "Checkbox"; package: "WP2 (controls)"; plan: "On, off and mixed; Space toggles; a click on the text toggles; role checkbox."; }
+                    if Gallery.page == "radio": StubPage { title: "Radio"; package: "WP2 (controls)"; plan: "A group of two to five exclusive options; the arrow keys move and select; roles radio-group and radio-button."; }
+                    if Gallery.page == "search-field": StubPage { title: "SearchField"; package: "WP2 (controls)"; plan: "A search icon, a clear button when the text is not empty, Escape clears; edited fires per keystroke."; }
+                    if Gallery.page == "tooltip": StubPage { title: "Tooltip"; package: "WP3 (overlays)"; plan: "The solid bubble, 500 ms, Footnote text."; }
+                    if Gallery.page == "sheet": StubPage { title: "Sheet"; package: "WP3 (overlays)"; plan: "A card that floats over its dimmed window; Cancel and Done at the bottom trailing."; }
+                    if Gallery.page == "sidebar": StubPage { title: "Sidebar"; package: "WP4 (structure)"; plan: "Lite glass, section headers, rows with an accent icon, a selection fill; one Tab stop."; }
+                    if Gallery.page == "settings": StubPage { title: "Settings"; package: "WP7 (integration)"; plan: "The template's Settings panes with demo data, as the mockup draws them."; }
                     if Gallery.page == "glass": GlassPage { }
                     if Gallery.page == "shell": ShellPage { }
                     if Gallery.page == "icon": IconPage { }
@@ -194,26 +230,6 @@ export component GalleryWindow inherits Window {
                     if Gallery.page == "color-field": ColorFieldPage { }
                     if Gallery.page == "theme-editor": ThemeEditorPage { }
                     if Gallery.page == "typical": TypicalPage { }
-                }
-            }
-
-            Rectangle {
-                height: 28px;
-                accessible-role: text;
-                accessible-label: Gallery.footer;
-
-                Rectangle {
-                    height: 1px;
-                    background: Theme.t.line;
-                }
-                Text {
-                    x: Theme.t.space.m;
-                    width: parent.width - 2 * Theme.t.space.m;
-                    text: Gallery.footer;
-                    color: Theme.t.dim;
-                    font-size: Theme.t.font.small;
-                    vertical-alignment: center;
-                    overflow: elide;
                 }
             }
         }

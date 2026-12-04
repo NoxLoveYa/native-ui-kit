@@ -39,9 +39,9 @@ export component SelectSkin inherits Rectangle {
     // `field` fill, 1 px line, radius.control; open: the border takes the accent.
     Rectangle {
         border-radius: Theme.t.radius.control;
-        background: Theme.t.field;
+        background: Theme.t.text-background;
         border-width: 1px;
-        border-color: root.open ? Theme.t.accent : Theme.t.line-strong;
+        border-color: root.open ? Theme.t.accent : Theme.t.border;
         animate border-color { duration: Theme.t.motion.fast; }
     }
     Rectangle {
@@ -55,7 +55,7 @@ export component SelectSkin inherits Rectangle {
         spacing: Theme.t.space.s;
         Text {
             text: root.text;
-            color: root.placeholder ? Theme.t.faint : Theme.t.text;
+            color: root.placeholder ? Theme.t.label-tertiary : Theme.t.label;
             font-size: Theme.t.font.body;
             vertical-alignment: center;
             overflow: elide;
@@ -71,7 +71,7 @@ export component SelectSkin inherits Rectangle {
                 width: Theme.t.size.icon;
                 height: Theme.t.size.icon;
                 y: (parent.height - self.height) / 2;
-                colorize: Theme.t.dim;
+                colorize: Theme.t.label-secondary;
                 image-rendering: smooth;
                 transform-rotation: root.open ? 180deg : 0deg;
                 animate transform-rotation { duration: Theme.t.motion.fast; }
@@ -146,7 +146,7 @@ component OptionRow inherits Rectangle {
             }
             Text {
                 text: root.option.label;
-                color: Theme.t.text-on-glass;
+                color: Theme.t.label-on-glass;
                 font-size: Theme.t.font.body;
                 font-weight: root.selected ? Theme.t.font.weight-semibold : Theme.t.font.weight-regular;
                 vertical-alignment: center;
@@ -305,7 +305,7 @@ component SelectList inherits Focusable {
         }
         if root.options.length == 0: Text {
             text: @tr("Nothing to choose from.");
-            color: Theme.t.dim-on-glass;
+            color: Theme.t.label-secondary-on-glass;
             font-size: Theme.t.font.body;
             height: Theme.t.size.row;
             vertical-alignment: center;
