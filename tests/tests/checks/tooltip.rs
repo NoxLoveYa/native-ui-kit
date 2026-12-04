@@ -19,7 +19,35 @@ pub fn checks() -> Vec<Entry> {
         ("TT9", "the bubble goes within 300 ms when its control is destroyed, and stays while the control is there", tt9_anchor_destroyed),
         ("TT10", "the bubble text is Footnote (10 px on a 0.6 em grid) in a 8 x 4 px padding", tt10_footnote),
         ("TT11", "a bubble shown by the keyboard focus of a Drawer's close button goes within 300 ms when a page change destroys the Drawer", tt11_drawer_destroyed),
+        ("TT12", "a page destroyed with a Popover, Dialog or Sheet open does not leave the popup count up: tooltips show again within 300 ms", tt12_popup_destroyed),
     ]
+}
+
+/// TT12 (WP3's finding): `KitTooltip.popups` is raised when a popup opens and lowered when it closes; a page destroyed while its
+/// popup is open never lowers it, and no tooltip showed afterwards. Each open popup pings and the layer resets the count when the
+/// pings stop. For each of the three popup kinds: the count is 1 while it is open (and stays 1, the ping keeps it), the page goes,
+/// the count is 0 within 300 ms, and the next control's tooltip shows.
+fn tt12_popup_destroyed() -> Check {
+    for (kind, name) in [(0, "Popover"), (1, "Dialog"), (2, "Sheet")] {
+        let ui = probe()?;
+        ui.set_holder_kind(kind);
+        ui.set_holder_present(true);
+        settle();
+        ui.set_holder_go(true);
+        settle();
+        steps(200);
+        ensure(ui.get_popups() == 1, || format!("{name}: expected 1 open popup, the count is {}", ui.get_popups()))?;
+        steps(5000);
+        ensure(ui.get_popups() == 1, || format!("{name}: the count went to {} while the popup was still open", ui.get_popups()))?;
+        ui.set_holder_present(false);
+        settle();
+        steps(350);
+        ensure(ui.get_popups() == 0, || format!("{name}: the count is {} after the page with the open popup was destroyed", ui.get_popups()))?;
+        move_to(&ui, centre_of(&ui, "Rescan")?);
+        advance(500);
+        ensure(ui.get_open() && ui.get_text() == "Rescan audio devices", || format!("{name}: no tooltip after the page went: open {} text {:?}", ui.get_open(), ui.get_text()))?;
+    }
+    Ok(())
 }
 
 /// TT11 (bug report of WP4): the Drawer's close button takes the focus when the drawer opens (the ring is drawn, so its tooltip shows

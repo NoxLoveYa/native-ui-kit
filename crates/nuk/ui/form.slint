@@ -30,6 +30,9 @@ export component FormSection inherits Rectangle {
     private property <length> edge: Theme.t.space.s - Theme.t.space.xxs;
 
     preferred-height: stack.preferred-height;
+    // A parent that is shorter than the form must not squeeze the rows below their content (stacked or wrapped rows are taller than
+    // `size.form-row`): the minimum is what the rows need at this width.
+    min-height: stack.min-height;
     accessible-role: groupbox;
     accessible-label: root.title;
 
@@ -54,7 +57,8 @@ export component FormSection inherits Rectangle {
             border-radius: Theme.t.radius.group;
             // Children clip to the rounded corners (a row's hover fill must not square them).
             clip: true;
-            VerticalLayout {
+            min-height: rows.min-height;
+            rows := VerticalLayout {
                 alignment: start;
                 @children
             }
@@ -99,8 +103,11 @@ export component FormRow inherits Rectangle {
     private property <length> text-h: texts.preferred-height;
     private property <length> content-h: root.stacked ? root.text-h + Theme.t.space.s + controls.preferred-height : max(root.text-h, controls.preferred-height);
 
-    min-height: Theme.t.size.form-row;
-    preferred-height: max(Theme.t.size.form-row, root.content-h + 2 * root.pad-y);
+    // The row needs what its content needs at this width (a wrapped label or description, a stacked control), not just the bare row
+    // height: a layout that squeezes it (a parent that shrinks) would cut the content otherwise.
+    private property <length> needed: max(Theme.t.size.form-row, root.content-h + 2 * root.pad-y);
+    min-height: root.needed;
+    preferred-height: root.needed;
 
     // The hairline above the row, inset from the leading edge (HIG: separators inset in a grouped list).
     if !root.first: Rectangle {

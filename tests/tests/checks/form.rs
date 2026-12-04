@@ -2,7 +2,7 @@
 
 use super::{Check, Entry, ensure, find, key, settle};
 use i_slint_backend_testing as testing;
-use nuk_tests::ui::FormProbe;
+use nuk_tests::ui::{FormProbe, FormShrinkProbe};
 use slint::ComponentHandle;
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 
@@ -11,7 +11,25 @@ pub fn checks() -> Vec<Entry> {
         ("FS1", "FormRow: a hairline above every row but the first; rows keep the form-row height and grow with their text", fs1_separator),
         ("FS2", "FormRow: control trailing, or under the label when stacked", fs2_stacked),
         ("FS3", "FormSection is a groupbox named by its title; LinkRow is a button, Enter and Space activate it", fs3_a11y),
+        ("FS4", "FormSection and FormRow keep their content height when a parent is shorter than the form (wrapped and stacked rows)", fs4_shrinking_parent),
     ]
+}
+
+/// FS4 (WP5's finding): a form in a parent that is too short for it. A row's minimum was the bare `form-row` height, so the layout
+/// squeezed a stacked or wrapped row to 40 px and cut its content. The window is 110 px high and the form needs about twice that: every
+/// row stays at the height it asks for, the rows do not overlap, and the section does not go below what its rows need.
+fn fs4_shrinking_parent() -> Check {
+    let ui = FormShrinkProbe::new().map_err(|e| e.to_string())?;
+    ui.show().map_err(|e| e.to_string())?;
+    settle();
+    ensure(ui.get_a_needs() > 55.0 && ui.get_b_needs() > 55.0, || format!("the probe's rows need {} / {} px: they should be taller than a bare row", ui.get_a_needs(), ui.get_b_needs()))?;
+    ensure(ui.get_section_needs() > 110.0, || format!("the form needs {} px, expected more than the 110 px window", ui.get_section_needs()))?;
+    ensure(ui.get_a_height() >= ui.get_a_needs() - 0.5, || format!("the wrapped row is {} px, it needs {}", ui.get_a_height(), ui.get_a_needs()))?;
+    ensure(ui.get_b_height() >= ui.get_b_needs() - 0.5, || format!("the stacked row is {} px, it needs {}", ui.get_b_height(), ui.get_b_needs()))?;
+    ensure(ui.get_b_y() >= ui.get_a_y() + ui.get_a_height() - 0.5, || format!("the rows overlap: a at {} + {}, b at {}", ui.get_a_y(), ui.get_a_height(), ui.get_b_y()))?;
+    ensure(ui.get_section_height() >= ui.get_section_min() - 0.5 && ui.get_section_min() >= ui.get_section_needs() - 0.5, || {
+        format!("section height {} min {} needs {}", ui.get_section_height(), ui.get_section_min(), ui.get_section_needs())
+    })
 }
 
 fn probe() -> Result<FormProbe, String> {

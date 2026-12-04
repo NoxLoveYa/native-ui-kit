@@ -42,7 +42,7 @@ foreach ($n in 1..5) {
 
 # ---- 2. the typical page ------------------------------------------------------------------------------------------------
 "==== typical page ===="
-$typicalStates = @("calm", "default", "select", "menu", "dialog", "drawer", "devices")   # the page starts in default: a change is needed for its events
+$typicalStates = @("calm", "default", "select", "menu", "dialog", "devices", "settings")   # the page starts in default: a change is needed for its events
 $log = Join-Path $Scratch "check-phase3.log"
 $p = Start-Gallery @("--compare", "--page", "typical", "--size", "880,700") $log @{ NUK_GALLERY_QUIT_MS = 240000 }
 function Events([string]$page) {
@@ -73,21 +73,22 @@ try {
         $file = "typical-$state.png"
         $r = Send-Control $p "shot $(Join-Path $Shots3 $file)" 30000
         Check "shot $file" ($r -and $r.ok -and @($r.result.files).Count -eq 2) (($r.result.files | ForEach-Object { "$($_.width)x$($_.height)" }) -join " ")
-        # the nav column, left of the page: the dark window is dark and the light window is light (a compare window
-        # shot before its backdrop was ready came out grey in a scratch run)
+        # the sidebar header, left of the page (a pixel 20 px inside the right edge of the gallery sidebar, in the bar's 48 px above it; the
+        # place comes from `geom gallery-sidebar`, not from a fixed position): the dark window is dark and the light window is light (a compare
+        # window shot before its backdrop was ready came out grey in a scratch run)
+        $sbg = (Send-Control $p "geom gallery-sidebar").result
         foreach ($f in @($r.result.files)) {
             try {
                 Add-Type -AssemblyName System.Drawing
                 $bmp = [System.Drawing.Bitmap]::FromFile($f.path)
-                # (HIG redesign: x = 162, the empty right margin of the page list; x = 80 now lands on the text of a page-list row)
-                $px = $bmp.GetPixel(162, [math]::Min(300, $bmp.Height - 1)).R
+                $px = $bmp.GetPixel([int]($sbg.x + $sbg.w - 20 * $two.scale), [int]($sbg.y - 24 * $two.scale)).R
                 $bmp.Dispose()
                 $light = $f.path -like "*-compare.png"
-                Check "$(Split-Path -Leaf $f.path): $(if ($light) { 'light' } else { 'dark' }) window painted as such (nav red channel $px)" $(if ($light) { $px -ge 230 } else { $px -le 60 })
+                Check "$(Split-Path -Leaf $f.path): $(if ($light) { 'light' } else { 'dark' }) window painted as such (sidebar header red channel $px)" $(if ($light) { $px -ge 230 } else { $px -le 60 })
             } catch { Check "$(Split-Path -Leaf $f.path): readable picture" $false "$_" }
         }
         $ev = Events "typical"
-        if ($state -eq "default") { Check "typical default opened the Settings popover" ($ev -contains "opened:settings") ($ev -join ",") }
+        if ($state -eq "default") { Check "typical default opened the Add Filter menu" ($ev -contains "opened:add-filter") ($ev -join ",") }
         if ($state -eq "dialog") { Check "typical dialog opened the remove confirm" ($ev -contains "opened:remove-dialog") ($ev -join ",") }
         $tev = @((Send-Control $p "events").result.events | Where-Object { $_.page -eq "toast" } | ForEach-Object { "$($_.name):$($_.value)" })
         if ($state -eq "default") { Check "typical default shows the toast with Undo" ($tev -contains "shown:Removed Compressor from the chain") ($tev -join ",") }
@@ -140,24 +141,25 @@ try {
     Check "typical expand opens every card" (@(@($r.result.rows) | Where-Object { -not $_.open }).Count -eq 0)
 
     $null = Send-Control $p "events clear"
-    $null = Send-Control $p "demo-cmd typical settings"
-    Start-Sleep -Milliseconds 500
-    $null = Send-Control $p "demo-cmd typical settings"
-    Start-Sleep -Milliseconds 300
+    $null = Send-Control $p "demo-cmd typical pane devices"
+    Start-Sleep -Milliseconds 400
+    $null = Send-Control $p "demo-cmd typical pane chain"
+    Start-Sleep -Milliseconds 400
     $names = Events "typical"
-    Check "typical settings popover opens and closes from code" (($names -contains "opened:settings") -and ($names -contains "closed:settings")) ($names -join ",")
+    Check "typical panes change from code (pane:devices, then pane:chain)" (($names -contains "pane:devices") -and ($names -contains "pane:chain")) ($names -join ",")
     $null = Send-Control $p "events clear"
-    $null = Send-Control $p "demo-cmd typical advanced"
+    $null = Send-Control $p "demo typical menu"
     Start-Sleep -Milliseconds 700
-    $null = Send-Control $p "demo-cmd typical advanced"
+    $null = Send-Control $p "demo typical calm"
     Start-Sleep -Milliseconds 700
-    Check "typical advanced drawer opens and closes from code" ((Events "typical") -contains "closed:drawer")
+    $names = Events "typical"
+    Check "typical Add Filter menu opens and closes (opened:add-filter, closed:add-filter)" (($names -contains "opened:add-filter") -and ($names -contains "closed:add-filter")) ($names -join ",")
 
     # ---- 3. the cost of glass on the typical page ----------------------------------------------------------------------
     # The debug gallery (run-watched's build) is timed first for information: a debug build inflates every frame, and its
     # p95 is noisy. The pass is decided on a release build with the test channel (NUK_PERF_EXE, or built here into
     # target\release); if that cannot be built the debug numbers decide.
-    "==== cost: glass full vs off on the typical page (default state: Settings popover and a toast) ===="
+    "==== cost: glass full vs off on the typical page (default state: the Add Filter menu and a toast) ===="
     $toastKept = $true
     function Measure-Once([string]$mode) {
         $null = Send-Control $p "glass $mode"
@@ -211,7 +213,7 @@ try {
     }
     Check "perf: p95(full) - p95(off) <= 1.0 ms on the typical page ($gateLabel)" ($gateDelta -le 1.0) "$(F $gateDelta) ms"
     Check "perf: the toast stayed on screen during the timed frames" $toastKept
-    "blurred surfaces on the typical page (default): 2 (the Settings popover and the toast); the cards, the segmented track and the title bar are lite (no backdrop blur: blur 0)"
+    "blurred surfaces on the typical page (default): 2 (the Add Filter menu and the toast); the sidebar, the toolbar groups, the cards and the buttons are lite (no backdrop blur: blur 0)"
 } finally {
     Stop-Gallery $p
 }

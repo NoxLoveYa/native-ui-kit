@@ -40,7 +40,7 @@ component StateRow inherits Rectangle {
             vertical-alignment: center;
         }
         for s[i] in ["rest", "hover", "pressed", "focus", "checked", "disabled"]: Rectangle {
-            width: root.text == "" ? 40px : root.size == ButtonSize.xl ? 112px : 88px;
+            width: root.text == "" ? 40px : root.size == ButtonSize.xl ? 84px : 88px;
             ButtonSkin {
                 y: (parent.height - self.height) / 2;
                 kind: root.kind;
@@ -116,7 +116,7 @@ export component ButtonPage inherits Rectangle {
             StateRow { name: "mini"; kind: ButtonKind.standard; size: ButtonSize.mini; }
             StateRow { name: "small"; kind: ButtonKind.standard; size: ButtonSize.small; }
             StateRow { name: "large"; kind: ButtonKind.standard; size: ButtonSize.large; }
-            StateRow { name: "xl"; kind: ButtonKind.primary; size: ButtonSize.xl; }
+            StateRow { name: "xl"; kind: ButtonKind.primary; size: ButtonSize.xl; text: "Save"; }
             StateRow { name: "with icon"; kind: ButtonKind.standard; icon: Icons.plus; text: "Add"; }
             StateRow { name: "icon only"; kind: ButtonKind.ghost; icon: Icons.close; text: ""; }
 

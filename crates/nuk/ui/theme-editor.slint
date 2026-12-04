@@ -1733,12 +1733,11 @@ export component ThemeEditor inherits Rectangle {
                 horizontal-stretch: 1;
                 min-width: 0px;
 
-                // The header: toolbar row, the Theme section, the banner, the pane picker, the filter. It keeps its height
-                // (its minimum is its preferred height: the rows below are taller than any window, and Slint would shrink the
-                // header towards its minimum to make room for them); the rows below scroll.
+                // The header: toolbar row, the Theme section, the banner, the pane picker, the filter. It keeps its height (the
+                // rows below are taller than any window and Slint shrinks the header towards its minimum to make room for them:
+                // FormSection and FormRow now report the height their stacked or wrapped content needs as their minimum); the
+                // rows below scroll.
                 Rectangle {
-                    min-height: header.preferred-height;
-                    preferred-height: header.preferred-height;
                     header := VerticalLayout {
                         padding-left: Theme.t.space.xl;
                         padding-right: Theme.t.space.xl;

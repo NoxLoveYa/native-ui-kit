@@ -16,8 +16,9 @@ test-control = ["nuk-shell/control"]
 
 [dependencies]
 nuk = { workspace = true, features = ["theme-files", "theme-watch", "theme-edit"] }
-# `quiet`: `--quiet` (nuk_shell::quiet). The channel (`control`, nuk_shell::control) is behind `test-control`.
-nuk-shell = { workspace = true, features = ["chrome", "tray", "autostart", "single-instance", "dialogs", "quiet"] }
+# `quiet`: `--quiet` (nuk_shell::quiet). The channel (`control`, nuk_shell::control) is behind `test-control`. `system-appearance`: the
+# Windows text size (Settings > Accessibility > Text size), which scales the content text of every page (the Type page shows it).
+nuk-shell = { workspace = true, features = ["chrome", "tray", "autostart", "single-instance", "dialogs", "quiet", "system-appearance"] }
 slint = { workspace = true, features = ["backend-winit", "accessibility"] }
 serde_json = { workspace = true }
 

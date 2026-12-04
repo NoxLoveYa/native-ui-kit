@@ -148,6 +148,14 @@ export component Popover inherits Rectangle {
             root.closed();
         }
     }
+    // Heartbeat: a page destroyed with this popup open cannot say it closed; the pings stop and the tooltip layer resets its count.
+    Timer {
+        interval: 50ms;
+        running: root.open;
+        triggered => {
+            KitTooltip.popup-ping();
+        }
+    }
     // A window resize does not close a PopupWindow; the layout moving under the popup would leave it adrift.
     changed win-w => {
         popup.close();

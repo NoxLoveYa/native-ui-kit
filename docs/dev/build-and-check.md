@@ -40,7 +40,9 @@ in the middle of a run), points `NUK_GALLERY_EXE` at the copy and runs the watch
 quiet: no focus API, no UI Automation, no input injection. On watcher exit code 2, look at the `quiet-shown` line: if the
 gallery did not take the focus, note it and continue.
 
-The perf A/B (`check-phase3.ps1`, and `check-phase4.ps1` through it) needs a release gallery with the test channel. It is
+`check-hig.ps1` is the HIG acceptance (every `shots-hig-wp*.ps1`, the objective picture checks, the perf A/B on the Typical screen, a picture of every page of the gallery); `check-phase4.ps1` is the Phase 3 and 4 regression and writes its pictures where `NUK_SHOTS_DIR` points (default `docs\design\phase-4-shots`; the HIG acceptance used `docs\design\phase-hig-shots\p4`, so the Phase 4 pictures stay as the "before"). Both exit non-zero when any script prints a FAIL line.
+
+The perf A/B (`check-hig.ps1`, `check-phase3.ps1`, and `check-phase4.ps1` through it) needs a release gallery with the test channel. It is
 built by `Build-TestGallery -Release` (`gallery\scripts\build-test-gallery.ps1`) into the normal `target\release`, and the
 exe is copied to `target\gui-test\nuk-gallery-release.exe`. Nothing else builds release.
 

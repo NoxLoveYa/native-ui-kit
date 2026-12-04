@@ -1,10 +1,11 @@
-// Probe of the type checks (TY1, TY2): one KitText whose style, emphasis, leading and chrome flag the check sets, and whose
-// resolved size, weight and line-height factor it reads back.
+// Probe of the type checks (TY1 to TY3): one KitText whose style, emphasis, leading and chrome flag the check sets, and whose
+// resolved size, weight and line-height factor it reads back; and three KitTexts for the accessible label rule (TY3): a plain
+// one (a text node), a decorative one (`accessible-role: none`) and a decorative one that is asked for a label.
 import { KitText, TextStyle } from "@nuk/type.slint";
 
 export component TypeProbe inherits Window {
     width: 300px;
-    height: 100px;
+    height: 160px;
     in property <TextStyle> style: TextStyle.body;
     in property <bool> emphasized;
     in property <bool> paragraph;
@@ -14,10 +15,27 @@ export component TypeProbe inherits Window {
     out property <float> leading: t.line-height-factor;
 
     t := KitText {
+        y: 0px;
         text: "The quick brown fox";
         style: root.style;
         emphasized: root.emphasized;
         paragraph: root.paragraph;
         chrome: root.chrome;
+        accessible-role: none;
+    }
+    KitText {
+        y: 40px;
+        text: "Visible words";
+    }
+    KitText {
+        y: 70px;
+        text: "Decorative words";
+        accessible-role: none;
+    }
+    KitText {
+        y: 100px;
+        text: "Asked words";
+        accessible-role: none;
+        accessible-label: "Spoken name";
     }
 }

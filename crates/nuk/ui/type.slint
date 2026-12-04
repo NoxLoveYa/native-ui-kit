@@ -62,6 +62,10 @@ export component KitText inherits Text {
     // Chrome text keeps its size when the user raises the system text size.
     in property <bool> chrome: false;
 
+    // A Text is its own accessible label, even with `accessible-role: none` (the testing backend lists such a node, and finds it
+    // before the control that carries the same name). A KitText exposes its text as a label only as a text node; with another
+    // role (none, for decorative text) the label is empty unless the instance sets `accessible-label`.
+    accessible-label: root.accessible-role == AccessibleRole.text ? root.text : "";
     font-size: TypeStyle.size(root.style) * (root.chrome ? 1.0 : Theme.t.font.scale);
     font-weight: TypeStyle.weight(root.style, root.emphasized);
     line-height-factor: root.paragraph ? Theme.t.font.leading-loose : Theme.t.font.leading;

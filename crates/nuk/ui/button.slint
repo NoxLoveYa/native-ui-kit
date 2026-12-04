@@ -108,6 +108,14 @@ export component ButtonSkin inherits Rectangle {
         raised: root.prominent;
         lit: root.prominent || root.hovered || root.focus-visible || root.checked;
     }
+    // The hairline (the spec's line hairline, the mockup's ill-edge): a standard button is lite glass, and in Light that is white on a
+    // white form section, so without an edge the button is just its label (A5, review of WP7). separator is 10 % black in Light and a
+    // faint line in Dark.
+    if root.kind == ButtonKind.standard || root.kind == ButtonKind.danger: Rectangle {
+        border-radius: root.r;
+        border-width: 1px;
+        border-color: Theme.t.separator;
+    }
     // Fills on top: checked, hover, pressed.
     Rectangle {
         border-radius: root.r;

@@ -1,0 +1,414 @@
+// The Settings page (HIG redesign WP7): the Settings panes of the mockup (Appearance and General) built from kit widgets, the way the
+// app template builds them (phase-hig-redesign.md 8.2): a sidebar (Home, and Settings under "App") with the app's name over it, a 48 px
+// bar whose title is the pane's name and whose toolbar holds the pane picker (a Segmented in a lite capsule, always showing the active
+// pane: the HIG Settings pattern), and under the bar a 600 px column of inset form sections: General has Startup (two mini switches
+// and a radio group) and Tray Menu (a checkbox with two dependents, one mixed state); Appearance has Theme (pop-up buttons and a link
+// row) and Theme Files (bordered and borderless buttons). Data is demo data. Below 640 px the in-page sidebar hides for good.
+//
+// Demo states (`demo settings <state>`): default (Appearance), general, select (the Theme pop-up open), scrolled (Appearance scrolled
+// by 40 px, so the scroll edge shows), home (the Home page). `demo-cmd settings pane <general|appearance>` and
+// `demo-cmd settings page <home|settings>`; events: pane, page, theme, material, toggled, chosen, checked, opened, closed.
+import { Theme } from "@nuk/tokens.slint";
+import { ToolbarSpacer } from "@nuk/title-bar.slint";
+import { Sidebar, SidebarItem } from "@nuk/sidebar.slint";
+import { Button, ButtonKind, ButtonSize } from "@nuk/button.slint";
+import { ToggleRow } from "@nuk/switch.slint";
+import { Select } from "@nuk/select.slint";
+import { Segmented, SegmentItem } from "@nuk/segmented.slint";
+import { RadioGroup, CheckState } from "@nuk/checkbox.slint";
+import { FormSection, FormRow, LinkRow } from "@nuk/form.slint";
+import { ScrollArea } from "@nuk/scroll.slint";
+import { KitText, TextStyle } from "@nuk/type.slint";
+import { Icons } from "@nuk/icon.slint";
+import { AppBar, AppSidebarHeader, CheckRow } from "../parts/app-frame.slint";
+import { RectReporter } from "../parts/reporter.slint";
+import { Gallery } from "../state.slint";
+
+export global DemoSettings {
+    // `demo-cmd settings ...`: Rust writes the command and bumps the counter, the page runs it.
+    in-out property <string> cmd;
+    in-out property <int> seq;
+}
+
+// The centred column of a pane: at most 600 px, at least the room it has. A centred layout gives an item its preferred width, and a
+// column of rows has none, so the column asks for 600 px (and gives way when the window is narrower).
+component Column inherits HorizontalLayout {
+    alignment: center;
+    VerticalLayout {
+        alignment: start;
+        preferred-width: 600px;
+        max-width: 600px;
+        spacing: 0px;
+        @children
+    }
+}
+
+// The Theme row: a FormRow with the pop-up button; `want-open` opens its list from code (the demo state `select`).
+component ThemeRow inherits FormRow {
+    in property <bool> want-open;
+    in-out property <string> value;
+    callback selected(string);
+
+    changed want-open => {
+        if (root.want-open) {
+            sel.show();
+        } else {
+            sel.close();
+        }
+    }
+
+    sel := Select {
+        width: 160px;
+        label: "Theme";
+        options: [
+            { value: "dark", label: "Liquid Dark" },
+            { value: "light", label: "Liquid Light" },
+            { value: "ocean", label: "Ocean" },
+        ];
+        value <=> root.value;
+        selected(v) => {
+            root.selected(v);
+        }
+    }
+}
+
+export component SettingsPage inherits Rectangle {
+    private property <string> want: Gallery.demo;
+    private property <string> applied: "-";
+    private property <int> seq: DemoSettings.seq;
+    private property <string> page: "settings";
+    private property <string> pane: "appearance";
+    private property <bool> narrow: root.width < 640px;
+    private property <bool> sidebar-open: true;
+    private property <bool> autostart: true;
+    private property <bool> tray;
+    private property <string> startup: "show";
+    private property <CheckState> shortcuts: CheckState.mixed;
+    private property <CheckState> theme-menu: CheckState.on;
+    private property <CheckState> recent: CheckState.off;
+    private property <string> theme: "dark";
+    private property <string> material: "mica";
+    private property <string> glass: "full";
+    // The Theme pop-up is open (the demo state `select`); it opens one timer tick after the pane is built, once the page has its size.
+    private property <bool> theme-open: false;
+    private property <bool> pending-open: false;
+    private property <string> page-title: root.page == "home" ? "Home" : root.pane == "general" ? "General" : "Appearance";
+    private property <[SidebarItem]> items: [
+        { id: "home", label: "Home", icon: Icons.house, badge: "", section: "" },
+        { id: "settings", label: "Settings", icon: Icons.settings, badge: "", section: "App" },
+    ];
+    private property <[SegmentItem]> panes: [
+        { value: "general", label: "General" },
+        { value: "appearance", label: "Appearance" },
+    ];
+
+    // The parent box of the Tray Menu list follows its two children (HIG: a mixed state), and sets both when it is pressed.
+    function children-changed() {
+        root.shortcuts = root.theme-menu == CheckState.on && root.recent == CheckState.on ? CheckState.on : root.theme-menu == CheckState.off && root.recent == CheckState.off ? CheckState.off : CheckState.mixed;
+    }
+    function apply() {
+        root.theme-open = false;
+        root.page = root.want == "home" ? "home" : "settings";
+        root.pane = root.want == "general" ? "general" : "appearance";
+        area.scroll-by(root.want == "scrolled" ? 40px : -100000px);
+        root.pending-open = root.want == "select";
+        root.applied = root.want;
+    }
+    // Applies the demo state once the page has its size (the popup places itself from it).
+    Timer {
+        interval: 80ms;
+        running: root.applied != root.want;
+        triggered => {
+            root.apply();
+        }
+    }
+    Timer {
+        interval: 120ms;
+        running: root.pending-open;
+        triggered => {
+            root.theme-open = true;
+            root.pending-open = false;
+        }
+    }
+    changed seq => {
+        if (DemoSettings.cmd == "general" || DemoSettings.cmd == "appearance") {
+            root.page = "settings";
+            root.pane = DemoSettings.cmd;
+            Gallery.demo-event("settings", "pane", root.pane);
+        } else {
+            root.page = DemoSettings.cmd;
+            Gallery.demo-event("settings", "page", root.page);
+        }
+    }
+
+    AppSidebarHeader {
+        x: 0px;
+        y: 0px;
+        width: sb.docked-width;
+        name: "Template App";
+        icon: @image-url("../assets/app.png");
+    }
+    sb := Sidebar {
+        y: Theme.t.size.titlebar;
+        height: parent.height - self.y;
+        items: root.items;
+        current <=> root.page;
+        open: root.sidebar-open && !root.narrow;
+        label: "Template App";
+        selected(id) => {
+            Gallery.demo-event("settings", "page", id);
+        }
+    }
+
+    Rectangle {
+        x: sb.docked-width;
+        width: parent.width - self.x;
+        clip: true;
+
+        RectReporter {
+            name: "settings-page";
+        }
+
+        VerticalLayout {
+            AppBar {
+                title: root.page-title;
+                show-toggle: !root.narrow;
+                sidebar-open: root.sidebar-open;
+                toggle-sidebar => {
+                    root.sidebar-open = !root.sidebar-open;
+                }
+
+                HorizontalLayout {
+                    padding-right: Theme.t.space.s;
+                    ToolbarSpacer { }
+                    // The pane picker: always visible, always showing the active pane (HIG Settings).
+                    if root.page == "settings": Rectangle {
+                        width: pane-picker.preferred-width;
+                        pane-picker := Segmented {
+                            y: (parent.height - self.height) / 2;
+                            toolbar: true;
+                            size: ButtonSize.small;
+                            label: "Settings panes";
+                            items: root.panes;
+                            value <=> root.pane;
+                            selected(v) => {
+                                Gallery.demo-event("settings", "pane", v);
+                            }
+                        }
+                    }
+                    ToolbarSpacer { }
+                }
+            }
+
+            Rectangle {
+                vertical-stretch: 1;
+                min-height: 0px;
+
+                area := ScrollArea {
+                    edge-top: true;
+                    content-padding: 0px;
+                    VerticalLayout {
+                        alignment: start;
+                        padding: Theme.t.space.xl;
+                        padding-top: Theme.t.space.m;
+                        spacing: Theme.t.space.xs;
+
+                        // ---- Home: the template's Home, in short --------------------------------------------------------------
+                        if root.page == "home": Column {
+                            KitText {
+                                text: "Welcome";
+                                style: TextStyle.large-title;
+                                accessible-role: none;
+                            }
+                            Rectangle {
+                                height: Theme.t.space.m;
+                            }
+                            FormSection {
+                                title: "Getting Started";
+                                footer: "Start here: ui/pages/home.slint";
+                                LinkRow {
+                                    first: true;
+                                    label: "Open Settings";
+                                    activated => {
+                                        root.page = "settings";
+                                        Gallery.demo-event("settings", "page", "settings");
+                                    }
+                                }
+                                FormRow {
+                                    label: "Show a toast";
+                                    Button {
+                                        text: "Show Toast";
+                                    }
+                                }
+                            }
+                        }
+
+                        // ---- General: Startup and Tray Menu --------------------------------------------------------------------
+                        if root.page == "settings" && root.pane == "general": Column {
+                            FormSection {
+                                title: "Startup";
+                                ToggleRow {
+                                    first: true;
+                                    label: "Start with Windows";
+                                    hint: "Starts in the tray.";
+                                    checked <=> root.autostart;
+                                    toggled(on) => {
+                                        Gallery.demo-event("settings", "toggled", "autostart:" + (on ? "on" : "off"));
+                                    }
+                                }
+                                ToggleRow {
+                                    label: "Keep running in the tray";
+                                    hint: "Closing the window keeps the app running. Quit from the tray menu.";
+                                    checked <=> root.tray;
+                                    toggled(on) => {
+                                        Gallery.demo-event("settings", "toggled", "tray:" + (on ? "on" : "off"));
+                                    }
+                                }
+                                FormRow {
+                                    label: "When the app starts";
+                                    RadioGroup {
+                                        label: "When the app starts";
+                                        items: [
+                                            { value: "show", label: "Show the window" },
+                                            { value: "tray", label: "Stay in the tray" },
+                                        ];
+                                        value <=> root.startup;
+                                        selected(v) => {
+                                            Gallery.demo-event("settings", "chosen", "startup:" + v);
+                                        }
+                                    }
+                                }
+                            }
+                            Rectangle {
+                                height: Theme.t.space.m;
+                            }
+                            FormSection {
+                                title: "Tray Menu";
+                                CheckRow {
+                                    first: true;
+                                    text: "Show shortcuts";
+                                    state <=> root.shortcuts;
+                                    toggled(s) => {
+                                        root.theme-menu = s == CheckState.on ? CheckState.on : CheckState.off;
+                                        root.recent = s == CheckState.on ? CheckState.on : CheckState.off;
+                                        Gallery.demo-event("settings", "checked", "shortcuts:" + (s == CheckState.on ? "on" : "off"));
+                                    }
+                                }
+                                CheckRow {
+                                    indent: true;
+                                    text: "Theme submenu";
+                                    state <=> root.theme-menu;
+                                    toggled(s) => {
+                                        root.children-changed();
+                                        Gallery.demo-event("settings", "checked", "theme-menu:" + (s == CheckState.on ? "on" : "off"));
+                                    }
+                                }
+                                CheckRow {
+                                    indent: true;
+                                    text: "Recent files";
+                                    state <=> root.recent;
+                                    toggled(s) => {
+                                        root.children-changed();
+                                        Gallery.demo-event("settings", "checked", "recent:" + (s == CheckState.on ? "on" : "off"));
+                                    }
+                                }
+                            }
+                        }
+
+                        // ---- Appearance: Theme and Theme Files -----------------------------------------------------------------
+                        if root.page == "settings" && root.pane == "appearance": Column {
+                            FormSection {
+                                title: "Theme";
+                                footer: "Theme files are read from C:\\Users\\…\\AppData\\Roaming\\dev.example.app\\themes.";
+                                ThemeRow {
+                                    first: true;
+                                    label: "Theme";
+                                    want-open: root.theme-open;
+                                    value <=> root.theme;
+                                    selected(v) => {
+                                        Gallery.demo-event("settings", "theme", v);
+                                    }
+                                }
+                                FormRow {
+                                    label: "Window material";
+                                    description: "Shows the desktop colour through the window.";
+                                    Select {
+                                        width: 160px;
+                                        label: "Window material";
+                                        options: [
+                                            { value: "none", label: "Off" },
+                                            { value: "acrylic", label: "Acrylic" },
+                                            { value: "mica", label: "Mica" },
+                                            { value: "mica-alt", label: "Mica Alt" },
+                                        ];
+                                        value <=> root.material;
+                                        selected(v) => {
+                                            Gallery.demo-event("settings", "material", v);
+                                        }
+                                    }
+                                }
+                                FormRow {
+                                    label: "Glass effects";
+                                    description: "Reduced turns blur off. Windows' transparency setting also applies.";
+                                    Select {
+                                        width: 160px;
+                                        label: "Glass effects";
+                                        options: [
+                                            { value: "full", label: "Full" },
+                                            { value: "reduced", label: "Reduced" },
+                                            { value: "off", label: "Off" },
+                                        ];
+                                        value <=> root.glass;
+                                        selected(v) => {
+                                            Gallery.demo-event("settings", "glass", v);
+                                        }
+                                    }
+                                }
+                                LinkRow {
+                                    label: "Edit Themes…";
+                                    value: "3 user themes";
+                                    activated => {
+                                        Gallery.demo-event("settings", "link", "edit-themes");
+                                    }
+                                }
+                            }
+                            Rectangle {
+                                height: Theme.t.space.m;
+                            }
+                            FormSection {
+                                title: "Theme Files";
+                                FormRow {
+                                    first: true;
+                                    label: "Add or change theme files";
+                                    description: "Files dropped in the folder appear in the list at once.";
+                                    // The box reports its rectangle (`geom settings-open-folder`) for the hairline check of check-hig.ps1.
+                                    Rectangle {
+                                        width: open-folder.preferred-width;
+                                        open-folder := Button {
+                                            text: "Open Folder";
+                                            icon: Icons.folder;
+                                        }
+                                        RectReporter {
+                                            name: "settings-open-folder";
+                                        }
+                                    }
+                                    Button {
+                                        text: "Import…";
+                                    }
+                                }
+                                FormRow {
+                                    label: "Ocean has 2 problems";
+                                    description: "Unknown keys are ignored; values are clamped.";
+                                    Button {
+                                        text: "Show Problems";
+                                        kind: ButtonKind.ghost;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

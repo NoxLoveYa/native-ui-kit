@@ -5,13 +5,56 @@ import { Button } from "@nuk/button.slint";
 import { Switch } from "@nuk/switch.slint";
 import { Slider } from "@nuk/slider.slint";
 import { Drawer, DrawerMode } from "@nuk/drawer.slint";
+import { Popover } from "@nuk/popup.slint";
+import { Dialog } from "@nuk/dialog.slint";
+import { Sheet } from "@nuk/sheet.slint";
 import { KitRoot } from "@nuk/root.slint";
 import { KitTooltip } from "@nuk/tooltip.slint";
+
+// TT12: a popup (kind 0 Popover, 1 Dialog, 2 Sheet) that opens when `go` turns true and is then destroyed with its page.
+component PopupHolder inherits Rectangle {
+    in property <int> kind;
+    in property <bool> go;
+    changed go => {
+        if (root.go) {
+            if (root.kind == 0) {
+                pop.show();
+            } else if (root.kind == 1) {
+                dlg.show();
+            } else {
+                sheet.show();
+            }
+        }
+    }
+    width: 40px;
+    height: 20px;
+    pop := Popover {
+        label: "Holder";
+        Text { text: "inside"; }
+    }
+    dlg := Dialog {
+        width: 480px;
+        height: 240px;
+        title: "Holder dialog";
+        primary-text: "OK";
+    }
+    sheet := Sheet {
+        width: 480px;
+        height: 240px;
+        title: "Holder sheet";
+        Text { text: "inside"; }
+    }
+}
 
 export component TooltipProbe inherits Window {
     preferred-width: 480px;
     preferred-height: 240px;
     out property <bool> open: KitTooltip.open && KitTooltip.popups == 0;
+    // TT12: the tooltip layer's count of open popups.
+    out property <int> popups: KitTooltip.popups;
+    in-out property <bool> holder-present: false;
+    in-out property <bool> holder-go: false;
+    in-out property <int> holder-kind: 0;
     out property <string> text: KitTooltip.text;
     out property <bool> button-shown: btn.tooltip-shown;
     out property <bool> switch-shown: sw.tooltip-shown;
@@ -48,6 +91,12 @@ export component TooltipProbe inherits Window {
             width: 80px;
             text: "Corner";
             tooltip: "A tooltip near the bottom right corner of the window, long enough to wrap onto a second line";
+        }
+        if root.holder-present: PopupHolder {
+            x: 400px;
+            y: 100px;
+            kind: root.holder-kind;
+            go: root.holder-go;
         }
         if root.drawer-present: Drawer {
             width: 100%;

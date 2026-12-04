@@ -103,7 +103,9 @@ function Start-Editor([string]$galleryExe, [string]$logName) {
 $p = Start-Editor $null "shots-p4-editor.log"
 # A page pixel with nothing drawn on it: the right margin of the editor, 100 px below the top of the 1100 px wide window. (The
 # HIG v2 gallery has a 220 px sidebar where the old nav column's padding was, so the old pixel (164, 300) is the sidebar's glass.)
-$px = [int][math]::Round(1094 * $scale); $py = [int][math]::Round(100 * $scale)
+# A pixel of the page itself, 6 px inside the right edge of the gallery page and 52 px under its top (the editor's right margin at the Name row): its place comes from `geom gallery-page`, not from a fixed position.
+$gp = (Send-Control $p "geom gallery-page").result
+$px = [int][math]::Round($gp.x + $gp.w - 6 * $scale); $py = [int][math]::Round($gp.y + 52 * $scale)
 try {
     # ---- 1. the states of 6.12 ----------------------------------------------------------------------------------------------
     "==== states ===="

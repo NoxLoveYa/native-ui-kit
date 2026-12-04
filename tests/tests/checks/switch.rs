@@ -26,11 +26,6 @@ pub fn checks() -> Vec<Entry> {
     ]
 }
 
-/// The switch with this name: a ToggleRow's own label text is listed by the testing backend under the same name (role none).
-fn find_switch(ui: &impl testing::ElementRoot, label: &str) -> Option<testing::ElementHandle> {
-    testing::ElementQuery::from_root(ui).match_accessible_label(label).match_accessible_role(testing::AccessibleRole::Switch).find_first()
-}
-
 fn probe() -> Result<SwitchProbe, String> {
     let ui = SwitchProbe::new().map_err(|e| e.to_string())?;
     ui.show().map_err(|e| e.to_string())?;
@@ -88,7 +83,7 @@ fn sw2_a11y() -> Check {
 /// TR1: a click on the label side of the row flips the switch, once, and the switch has the focus (no ring).
 fn tr1_row_click() -> Check {
     let ui = probe()?;
-    let sw = find_switch(&ui, "Launch on Windows startup").ok_or("no row switch")?;
+    let sw = find(&ui, "Launch on Windows startup").ok_or("no row switch")?;
     let (p, s) = (sw.absolute_position(), sw.size());
     // a point on the text side of the row: well left of the switch
     super::click_at(&ui, p.x - 120.0, p.y + s.height / 2.0);
@@ -119,12 +114,12 @@ fn tr3_no_squeeze() -> Check {
 /// TR2: the Switch carries the label and the hint; the texts are not nodes; the Switch is the only Tab stop.
 fn tr2_a11y() -> Check {
     let ui = probe()?;
-    let sw = find_switch(&ui, "Launch on Windows startup").ok_or("no row switch")?;
+    let sw = find(&ui, "Launch on Windows startup").ok_or("no row switch")?;
     ensure(sw.accessible_role() == Some(testing::AccessibleRole::Switch), || format!("role {:?}", sw.accessible_role()))?;
     ensure(sw.accessible_description().as_deref() == Some("Starts in the tray"), || format!("description {:?}", sw.accessible_description()))?;
-    // The row's texts are KitTexts: the testing backend lists them by label, with no role (the accessibility tree skips them).
-    let hints = testing::ElementQuery::from_root(&ui).match_accessible_label("Starts in the tray").find_all();
-    ensure(hints.iter().all(|e| e.accessible_role() == Some(testing::AccessibleRole::None) || e.accessible_role() == Some(testing::AccessibleRole::Switch)), || "the hint is a node of its own".into())?;
+    // The row's texts are decorative KitTexts: they expose no label, so neither the label nor the hint is a node of its own.
+    ensure(find(&ui, "Starts in the tray").is_none(), || "the hint is a node of its own".into())?;
+    ensure(testing::ElementQuery::from_root(&ui).match_accessible_label("Launch on Windows startup").find_all().len() == 1, || "the row label is listed besides the switch".into())?;
     ensure(find_role(&ui, testing::AccessibleRole::Text).is_none(), || "a text of the row is a node".into())?;
 
     ui.invoke_focus_switch();
@@ -169,7 +164,7 @@ fn tr4_form_row() -> Check {
     settle();
     ensure(ui.get_a_height() >= 40.0 && ui.get_b_height() >= 40.0, || format!("row heights {} / {}", ui.get_a_height(), ui.get_b_height()))?;
     let ui = probe()?;
-    let sw = find_switch(&ui, "Launch on Windows startup").ok_or("no row switch")?;
+    let sw = find(&ui, "Launch on Windows startup").ok_or("no row switch")?;
     ensure(sw.size().width == 32.0 && sw.size().height == 18.0, || format!("the row's switch is {:?}", sw.size()))
 }
 

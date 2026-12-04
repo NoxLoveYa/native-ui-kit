@@ -19,7 +19,7 @@ $steps = @(
     @("button", "default", 600, "button-default"),
     @("form", "default", 600, "form-default"),
     @("form", "scrolled", 800, "form-scrolled"),
-    @("checkbox", "default", 400, "stub-checkbox"),
+    @("checkbox", "default", 400, "checkbox-default"),
     @("themes", "default", 600, "themes-default")
 )
 
@@ -75,9 +75,9 @@ try {
     $names = @($ev.result.events | ForEach-Object { "$($_.name):$($_.value)" })
     Check "form demo-cmd click reports activated:link" ($names -contains "activated:link") ($names -join ",")
 
-    # A stub page has no commands yet, and says so.
+    # A page refuses a command it does not have, and says so (the Checkbox page has no `click`).
     $r = Send-Control $p "demo-cmd checkbox click"
-    Check "a stub page refuses commands" ($r -and -not $r.ok) "$($r.error)"
+    Check "a page refuses a command it does not have" ($r -and -not $r.ok) "$($r.error)"
 } finally {
     Stop-Gallery $p
 }

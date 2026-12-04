@@ -55,6 +55,12 @@ export component SelectSkin inherits Rectangle {
         tone: GlassTone.neutral;
         lit: root.hovered || root.focus-visible || root.open;
     }
+    // The hairline of a standard button (see button.slint): without it the trigger of a pop-up button is bare text on a white Light section.
+    Rectangle {
+        border-radius: root.r;
+        border-width: 1px;
+        border-color: Theme.t.separator;
+    }
     // Open: a soft accent fill (the state, not colour alone: the chevron and the list say it too); hover: the fill.
     Rectangle {
         border-radius: root.r;

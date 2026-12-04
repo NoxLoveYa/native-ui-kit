@@ -31,8 +31,15 @@ export global KitTooltip {
     // Which source showed it (a source hides only its own).
     in-out property <int> owner: 0;
     in-out property <int> last-owner: 0;
-    // Open popups (Popover, Select, Menu, Dialog): they draw above the layer, so it stays hidden.
+    // Open popups (Popover, Select, Menu, Dialog, Sheet): they draw above the layer, so it stays hidden.
     in-out property <int> popups: 0;
+    // Heartbeat of the popups. A page that is destroyed while its popup is open never says it closed (Slint has no destructor
+    // hook), so the count would stay above 0 and no tooltip would show again. Every open popup pings (`popup-ping`, 50 ms,
+    // its own Timer, which dies with it); the layer checks every 100 ms while `popups > 0` and, when two checks in a row saw
+    // no ping, sets the count back to 0: 200 to 300 ms after the last popup went.
+    in-out property <int> popup-beat;
+    in-out property <int> popup-seen;
+    in-out property <int> popup-missed;
     // Heartbeat. A control that goes away (a page change destroys it) cannot say so: Slint has no destructor hook and
     // `changed` does not run. So the source that shows the bubble pings while it exists (`beat`), and the layer hides a
     // bubble that has gone silent for two of its checks (`seen`, `missed`): 200 to 300 ms.
@@ -74,10 +81,16 @@ export global KitTooltip {
     public function popup-changed(open: bool) {
         if (open) {
             root.popups += 1;
+            root.popup-beat += 1;
+            root.popup-missed = 0;
             root.open = false;
         } else if (root.popups > 0) {
             root.popups -= 1;
         }
+    }
+    // An open popup is still here (its own Timer calls this every 50 ms while it is open).
+    public function popup-ping() {
+        root.popup-beat += 1;
     }
 }
 
@@ -149,6 +162,25 @@ export component TooltipLayer inherits Rectangle {
         text: KitTooltip.text;
         x: TooltipMath.place-x(KitTooltip.anchor-x, KitTooltip.anchor-w, self.width, root.window-width);
         y: TooltipMath.place-y(KitTooltip.anchor-y, KitTooltip.anchor-h, self.height, root.window-height);
+    }
+
+    // The popups' heartbeat (see `KitTooltip.popup-beat`): while the count says a popup is open, a check every 100 ms; two checks
+    // without a ping mean every popup that was counted is gone, so the count goes back to 0. Runs only while a popup is open.
+    Timer {
+        interval: 100ms;
+        running: KitTooltip.popups > 0;
+        triggered => {
+            if (KitTooltip.popup-beat != KitTooltip.popup-seen) {
+                KitTooltip.popup-seen = KitTooltip.popup-beat;
+                KitTooltip.popup-missed = 0;
+            } else {
+                KitTooltip.popup-missed += 1;
+                if (KitTooltip.popup-missed >= 2) {
+                    KitTooltip.popup-missed = 0;
+                    KitTooltip.popups = 0;
+                }
+            }
+        }
     }
 
     // The source of the bubble pings every 50 ms while it exists; no ping in two checks of 100 ms (200 to 300 ms after the control

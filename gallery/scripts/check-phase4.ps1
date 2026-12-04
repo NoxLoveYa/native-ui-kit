@@ -52,7 +52,7 @@ Run-Script "check-phase3.ps1"
 
 # ---- 3. the pictures ----------------------------------------------------------------------------------------------------------
 "==== Phase 4 pictures ===="
-$Shots4 = Join-Path $Root "docs\design\phase-4-shots"
+$Shots4 = if ($env:NUK_SHOTS_DIR) { $env:NUK_SHOTS_DIR } else { Join-Path $Root "docs\design\phase-4-shots" }   # the same folder the shots-p4-*.ps1 scripts write to
 # shots-p4-themes.ps1: the steps of its list (check-phase3 rows, section 8.3 of phase-3-widgets.md, and the two Phase 4 pages)
 $themes = [ordered]@{
     "themes" = @("default"); "tokens" = @("default"); "shell" = @("default")
@@ -72,7 +72,7 @@ $themes = [ordered]@{
     "reorder-list" = @("default", "lifted", "dragging")
     "color-field" = @("default")
     "theme-editor" = @("default")
-    "typical" = @("calm", "default", "select", "menu", "dialog", "drawer", "devices")
+    "typical" = @("calm", "default", "select", "menu", "dialog", "devices", "settings")
 }
 # shots-p4-color.ps1
 $color = @("default", "open", "open-alpha", "bad-hex")

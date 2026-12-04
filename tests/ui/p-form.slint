@@ -38,3 +38,37 @@ export component FormProbe inherits Window {
         }
     }
 }
+
+// FS4: a parent shorter than the form (a layout that squeezes): the section and its rows keep the height their content needs (a
+// wrapped description, a stacked control). The window is 260 x 110, the form needs about 190.
+export component FormShrinkProbe inherits Window {
+    width: 260px;
+    height: 110px;
+    out property <length> a-height: ra.height;
+    out property <length> a-needs: ra.preferred-height;
+    out property <length> b-height: rb.height;
+    out property <length> b-needs: rb.preferred-height;
+    out property <length> b-y: rb.y;
+    out property <length> a-y: ra.y;
+    out property <length> section-height: sec.height;
+    out property <length> section-needs: sec.preferred-height;
+    out property <length> section-min: sec.min-height;
+
+    VerticalLayout {
+        padding: 10px;
+        sec := FormSection {
+            title: "Startup";
+            ra := FormRow {
+                first: true;
+                label: "Start with Windows";
+                description: "Launch in the tray when you sign in, a long description that has to wrap onto a second and third line.";
+                Rectangle { width: 40px; height: 24px; }
+            }
+            rb := FormRow {
+                label: "Open the folder";
+                stacked: true;
+                Rectangle { width: 120px; height: 28px; }
+            }
+        }
+    }
+}

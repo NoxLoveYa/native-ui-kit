@@ -189,6 +189,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     chrome.follow_theme(&store);
     app.chrome_installed(&chrome);
     app.start_watch();
+    // The Windows text size (Settings > Accessibility > Text size) scales the content text of every page, not the chrome; the guard lives until
+    // the app ends.
+    let _text_scale = nuk_shell::appearance::follow_text_scale(&store);
 
     nuk_shell::tray::close_to_tray(ui.window(), app.close_to_tray.clone());
 

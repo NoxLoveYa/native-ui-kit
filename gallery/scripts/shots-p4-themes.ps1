@@ -38,7 +38,7 @@ Add-Step "tabs" @("default", "second")
 Add-Step "drawer" @("default", "docked", "overlay")
 Add-Step "reorder-list" @("default", "lifted", "dragging")
 Add-Step "color-field" @("default"); Add-Step "theme-editor" @("default")      # the Phase 4 stubs open
-Add-Step "typical" @("calm", "default", "select", "menu", "dialog", "drawer", "devices")
+Add-Step "typical" @("calm", "default", "select", "menu", "dialog", "devices", "settings")
 Add-Step "button" @("tooltip")      # last: the bubble stays up after a page change, so it must not sit over the other pictures
 
 if ($env:NUK_SHOTS_ONLY) { $steps = @($steps | Where-Object { $_[0] -match $env:NUK_SHOTS_ONLY }) }   # a quick run: only the pages matching this regex
@@ -89,11 +89,13 @@ try {
 
     # ---- 2. the page background (F20) ----------------------------------------------------------------------------------
     "==== page pixel: bg over the Mica fallback (+-3 LSB) ===="
-    # The nav column's right padding, left of its 1 px divider: nothing is drawn there, so the pixel is the page.
-    $px = [int][math]::Round(164 * $scale); $py = [int][math]::Round(300 * $scale)
+    # The bottom-left margin of the gallery page (`geom gallery-page`: the page's own box, wherever the layout puts it): every page keeps
+    # a margin there, so nothing is drawn and the pixel is the page.
     $null = Send-Control $p "demo tokens default"
     $null = Send-Control $p "theme liquid-dark"
     Start-Sleep -Milliseconds 700
+    $gp = (Send-Control $p "geom gallery-page").result
+    $px = [int][math]::Round($gp.x + 6 * $scale); $py = [int][math]::Round($gp.y + $gp.h - 6 * $scale)
     $r = Send-Control $p "pixel $px $py"
     $dark = @($r.result.r, $r.result.g, $r.result.b)
     $want = Expected-Page "liquid-dark.json" 0x20

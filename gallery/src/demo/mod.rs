@@ -26,10 +26,10 @@ pub(crate) mod reorder_list;
 pub(crate) mod search_field;
 pub(crate) mod segmented;
 pub(crate) mod select;
+pub(crate) mod settings;
 pub(crate) mod sheet;
 pub(crate) mod sidebar;
 pub(crate) mod slider;
-pub(crate) mod stubs;
 pub(crate) mod switch;
 pub(crate) mod tabs;
 pub(crate) mod text_field;
@@ -46,7 +46,6 @@ pub(crate) fn wire(app: &Rc<App>, ui: &GalleryWindow) {
     glass::wire(app, ui);
     typography::wire(app, ui);
     form::wire(app, ui);
-    stubs::wire(app, ui);
     icon::wire(app, ui);
     button::wire(app, ui);
     switch::wire(app, ui);
@@ -75,6 +74,7 @@ pub(crate) fn wire(app: &Rc<App>, ui: &GalleryWindow) {
     color_field::wire(app, ui);
     theme_editor::wire(app, ui);
     typical::wire(app, ui);
+    settings::wire(app, ui);
 }
 
 /// `demo-cmd <page> <args>`: the page's own commands. `page` is a registered page id.
@@ -111,7 +111,7 @@ pub(crate) fn command(app: &Rc<App>, page: &str, args: &[&str]) -> Result<Value,
         "sheet" => sheet::command(app, args),
         "sidebar" => sidebar::command(app, args),
         "tooltip" => tooltip::command(app, args),
-        "settings" => stubs::command("settings", args),
+        "settings" => settings::command(app, args),
         other => Err(format!("page '{other}' has no demo commands")),
     }
 }

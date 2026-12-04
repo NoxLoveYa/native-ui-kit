@@ -87,6 +87,15 @@ export component Sheet inherits Rectangle {
         }
     }
 
+    // Heartbeat for the tooltip layer (see popup.slint): a page destroyed with this sheet open cannot say it closed.
+    Timer {
+        interval: 50ms;
+        running: root.open;
+        triggered => {
+            KitTooltip.popup-ping();
+        }
+    }
+
     popup := PopupWindow {
         close-policy: PopupClosePolicy.no-auto-close;
         x: 0px;

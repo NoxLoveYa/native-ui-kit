@@ -6,7 +6,7 @@
 //! `demo-cmd`, the "Removed ..." toast through `toast::show_with_undo`, whose closure puts the filter back.
 //! Events: `moved:<from>><to>`, `added:<kind>`, `removed:<kind>`, `undone:<kind>`.
 //! Commands: `demo-cmd typical rows | move <from> <to> | remove <index> | add <gate|limiter|gain> | collapse | expand |
-//! toast | undo | settings | advanced`.
+//! toast | undo | pane <chain|devices|log|settings>`.
 
 use crate::app::App;
 use crate::ui::{ChainRow, DemoTypical, Gallery, GalleryWindow};
@@ -132,7 +132,7 @@ fn rows(ui: &GalleryWindow) -> Value {
 pub(crate) fn command(app: &Rc<App>, args: &[&str]) -> Result<Value, String> {
     let ui = app.main_window().ok_or("no main window")?;
     let d = ui.global::<DemoTypical>();
-    let usage = || "typical: demo-cmd typical rows | move <from> <to> | remove <index> | add <gate|limiter|gain> | collapse | expand | toast | undo | settings | advanced".to_string();
+    let usage = || "typical: demo-cmd typical rows | move <from> <to> | remove <index> | add <gate|limiter|gain> | collapse | expand | toast | undo | pane <chain|devices|log|settings>".to_string();
     let page = |cmd: &str| {
         d.set_cmd(cmd.into());
         d.set_seq(d.get_seq() + 1);
@@ -161,9 +161,9 @@ pub(crate) fn command(app: &Rc<App>, args: &[&str]) -> Result<Value, String> {
             Ok(json!({ "ran": "toast" }))
         }
         ["undo"] => super::toast::command(app, &["undo"]),
-        ["settings"] | ["advanced"] => {
-            page(args[0]);
-            Ok(json!({ "ran": args[0] }))
+        ["pane", id @ ("chain" | "devices" | "log" | "settings")] => {
+            page(id);
+            Ok(json!({ "pane": id }))
         }
         _ => Err(usage()),
     }

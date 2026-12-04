@@ -9,7 +9,8 @@ use crate::ui::SidebarItem as PageRow;
 pub(crate) enum Status {
     /// Done.
     Ready,
-    /// Filled by a later phase (the badge text).
+    /// Filled by a later phase (the badge text). No page is planned now: WP7 built the last one.
+    #[allow(dead_code)]
     Planned(&'static str),
 }
 
@@ -49,7 +50,7 @@ pub(crate) const PAGES: &[(&str, &str, &str, Status)] = &[
     ("banner", "Banner", "Structure", Status::Ready),
     ("reorder-list", "ReorderList", "Structure", Status::Ready),
     ("typical", "Typical screen", "Patterns", Status::Ready),
-    ("settings", "Settings", "Patterns", Status::Planned("WP7")),
+    ("settings", "Settings", "Patterns", Status::Ready),
     ("theme-editor", "Theme editor", "Patterns", Status::Ready),
 ];
 

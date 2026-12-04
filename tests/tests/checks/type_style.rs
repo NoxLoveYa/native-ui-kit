@@ -1,6 +1,7 @@
 //! TY1 and TY2: `KitText` (type.slint): the styles of the HIG ramp, and the system text size scaling content text, not chrome.
 
-use super::{Check, Entry, ensure, settle};
+use super::{Check, Entry, ensure, find, settle};
+use i_slint_backend_testing as testing;
 use nuk::theme::SystemOverrides;
 use nuk_tests::ui::{TextStyle, TypeProbe};
 use slint::ComponentHandle;
@@ -9,7 +10,22 @@ pub fn checks() -> Vec<Entry> {
     vec![
         ("TY1", "KitText sets size, weight and line-height factor from the style", ty1_styles),
         ("TY2", "text_scale 1.5 scales content styles, not chrome; capped at 2.0", ty2_scale),
+        ("TY3", "a KitText is a labelled text node only as one; with role none it exposes no label unless asked", ty3_label),
     ]
+}
+
+/// TY3 (WP2's finding): a component that inherits `Text` kept its text as its accessible label even with `accessible-role: none`, so
+/// the testing backend found the decorative text before the control that carries the same name. A role-none KitText has no label now;
+/// a KitText left as a text node is named by its text; a decorative one still gets a label when the instance sets one.
+fn ty3_label() -> Check {
+    let ui = probe()?;
+    ensure(find(&ui, "The quick brown fox").is_none(), || "a role-none KitText (the probe's first) is listed by its text".into())?;
+    ensure(find(&ui, "Decorative words").is_none(), || "a decorative KitText is listed by its text".into())?;
+    let visible = find(&ui, "Visible words").ok_or("a plain KitText is not found by its text")?;
+    ensure(visible.accessible_role() == Some(testing::AccessibleRole::Text), || format!("role {:?}", visible.accessible_role()))?;
+    let named = find(&ui, "Spoken name").ok_or("a decorative KitText with an accessible-label is not found by it")?;
+    ensure(named.accessible_role() == Some(testing::AccessibleRole::None), || format!("role {:?}", named.accessible_role()))?;
+    ensure(find(&ui, "Asked words").is_none(), || "the text of a KitText that has its own label is listed too".into())
 }
 
 fn probe() -> Result<TypeProbe, String> {

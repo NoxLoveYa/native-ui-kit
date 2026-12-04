@@ -18,11 +18,12 @@ import { Button, ButtonKind, ButtonSize } from "@nuk/button.slint";
 import { Icons } from "@nuk/icon.slint";
 import { Gallery } from "state.slint";
 import { ThemeChip } from "parts/theme-chip.slint";
+import { RectReporter } from "parts/reporter.slint";
 import { ThemesPage } from "pages/themes.slint";
 import { TokensPage } from "pages/tokens.slint";
 import { TypePage } from "pages/w-type.slint";
 import { FormPage, DemoForm } from "pages/w-form.slint";
-import { StubPage } from "pages/stubs.slint";
+import { SettingsPage, DemoSettings } from "pages/settings.slint";
 import { GlassPage } from "pages/glass.slint";
 import { ShellPage } from "pages/shell.slint";
 import { IconPage, DemoIcon } from "pages/w-icon.slint";
@@ -97,6 +98,7 @@ export { DemoReorderList } from "pages/w-reorder-list.slint";
 export { DemoColorField } from "pages/w-color-field.slint";
 export { DemoThemeEditor } from "pages/w-theme-editor.slint";
 export { DemoTypical } from "pages/typical.slint";
+export { DemoSettings } from "pages/settings.slint";
 
 export component GalleryWindow inherits Window {
     title: Gallery.fixed-theme ? "nuk gallery (compare)" : "nuk gallery";
@@ -170,36 +172,55 @@ export component GalleryWindow inherits Window {
                     padding-right: Theme.t.space.s;
 
                     ToolbarSpacer { }
-                    if !Gallery.fixed-theme: Segmented {
-                        label: "Theme";
-                        y: (parent.height - self.height) / 2;
-                        items: [
-                            { value: "dark", label: "Dark", tooltip: "Liquid Dark" },
-                            { value: "light", label: "Light", tooltip: "Liquid Light" },
-                        ];
-                        value: root.switch-value;
-                        selected(v) => {
-                            if (v == "dark") {
-                                Gallery.select-theme("builtin:liquid-dark");
-                            } else {
-                                Gallery.select-theme("builtin:liquid-light");
+                    // Each of the two controls sits in a box of its own width that reports its rectangle (`geom bar-theme-switch`,
+                    // `geom bar-compare`): check-hig.ps1 measures that they fit the bar at the window's minimum width.
+                    if !Gallery.fixed-theme: Rectangle {
+                        width: theme-switch.preferred-width;
+                        theme-switch := Segmented {
+                            label: "Theme";
+                            y: (parent.height - self.height) / 2;
+                            items: [
+                                { value: "dark", label: "Dark", tooltip: "Liquid Dark" },
+                                { value: "light", label: "Light", tooltip: "Liquid Light" },
+                            ];
+                            value: root.switch-value;
+                            selected(v) => {
+                                if (v == "dark") {
+                                    Gallery.select-theme("builtin:liquid-dark");
+                                } else {
+                                    Gallery.select-theme("builtin:liquid-light");
+                                }
                             }
+                        }
+                        RectReporter {
+                            name: "bar-theme-switch";
                         }
                     }
                     // Compare is a mode, not a third theme: a toggle next to the switch (a Segmented chooses one of its values).
-                    if !Gallery.fixed-theme: Button {
-                        y: (parent.height - self.height) / 2;
-                        text: "Compare";
-                        icon: Icons.compare;
-                        kind: ButtonKind.ghost;
-                        size: ButtonSize.small;
-                        checked: Gallery.compare-open;
-                        tooltip: "Show the other theme in a second window";
-                        clicked => {
-                            Gallery.toggle-compare();
+                    // In a narrow window (the sidebar is hidden) the button keeps its icon only, so the bar's toolbar fits the 560 px
+                    // window with the page title, the theme switch and the caption buttons (it cropped them before).
+                    if !Gallery.fixed-theme: Rectangle {
+                        // Its own width: a button in this layout would take a share of the free toolbar width.
+                        width: compare-btn.preferred-width;
+                        compare-btn := Button {
+                            y: (parent.height - self.height) / 2;
+                            text: root.narrow ? "" : "Compare";
+                            label: "Compare";
+                            icon: Icons.compare;
+                            kind: ButtonKind.ghost;
+                            size: ButtonSize.small;
+                            checked: Gallery.compare-open;
+                            tooltip: "Show the other theme in a second window";
+                            clicked => {
+                                Gallery.toggle-compare();
+                            }
+                        }
+                        RectReporter {
+                            name: "bar-compare";
                         }
                     }
                     if Gallery.fixed-theme: ThemeChip {
+                        horizontal-stretch: 0;
                         text: "fixed: " + Gallery.theme-name;
                         interactive: false;
                         active: true;
@@ -209,6 +230,17 @@ export component GalleryWindow inherits Window {
 
             // The stage: a plain Rectangle (not a layout), so the overlay Sidebar can be its last child and draw over the page.
             stage := Rectangle {
+                // The sidebar's box, reported for the scripts (geom gallery-sidebar): a pixel of its header or margin tells a dark window
+                // from a light one wherever a page has a dialog or a menu open.
+                Rectangle {
+                    x: 0px;
+                    y: 0px;
+                    width: sb.docked-width;
+                    height: parent.height;
+                    RectReporter {
+                        name: "gallery-sidebar";
+                    }
+                }
                 // The page list. 35 pages do not fit 700 px: the list scrolls.
                 sb := Sidebar {
                     items: Gallery.pages;
@@ -225,6 +257,11 @@ export component GalleryWindow inherits Window {
                     width: parent.width - self.x;
                     clip: true;
 
+                    // The page's box (geom gallery-page): the scripts read the page colour in its margin, wherever the layout puts it.
+                    RectReporter {
+                        name: "gallery-page";
+                    }
+
                     if Gallery.page == "themes": ThemesPage { }
                     if Gallery.page == "tokens": TokensPage { }
                     if Gallery.page == "type": TypePage { }
@@ -235,7 +272,7 @@ export component GalleryWindow inherits Window {
                     if Gallery.page == "tooltip": TooltipPage { }
                     if Gallery.page == "sheet": SheetPage { }
                     if Gallery.page == "sidebar": SidebarPage { }
-                    if Gallery.page == "settings": StubPage { title: "Settings"; package: "WP7 (integration)"; plan: "The template's Settings panes with demo data, as the mockup draws them."; }
+                    if Gallery.page == "settings": SettingsPage { }
                     if Gallery.page == "glass": GlassPage { }
                     if Gallery.page == "shell": ShellPage { }
                     if Gallery.page == "icon": IconPage { }
