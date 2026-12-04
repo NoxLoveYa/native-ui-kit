@@ -19,8 +19,8 @@
 # Run with  powershell -NoProfile -ExecutionPolicy Bypass -File gallery\scripts\run-watched.ps1 -Script shots-p4-editor.ps1
 # Pass = every command answers ok, every picture is larger than 10 KB and written by this run, the objective checks hold,
 # "0 check(s) failed", and run-watched.ps1 exits 0 (no foreground, window or cursor-clip change).
-# NUK_PERF_EXE (optional): a release gallery exe with the test channel for the release bench, instead of building one into
-# target\gui-test\release.
+# NUK_PERF_EXE (optional): a release gallery exe with the test channel for the release bench, instead of building one with
+# Build-TestGallery -Release (into the normal target\release; the exe is copied to target\gui-test\nuk-gallery-release.exe).
 . (Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) "common.ps1")
 $ErrorActionPreference = "Continue"
 $fail = 0
@@ -101,7 +101,9 @@ function Start-Editor([string]$galleryExe, [string]$logName) {
 }
 
 $p = Start-Editor $null "shots-p4-editor.log"
-$px = [int][math]::Round(164 * $scale); $py = [int][math]::Round(300 * $scale)     # the page behind the nav column's padding
+# A page pixel with nothing drawn on it: the right margin of the editor, 100 px below the top of the 1100 px wide window. (The
+# HIG v2 gallery has a 220 px sidebar where the old nav column's padding was, so the old pixel (164, 300) is the sidebar's glass.)
+$px = [int][math]::Round(1094 * $scale); $py = [int][math]::Round(100 * $scale)
 try {
     # ---- 1. the states of 6.12 ----------------------------------------------------------------------------------------------
     "==== states ===="
@@ -389,12 +391,9 @@ try {
 "==== bench on the release build ===="
 $perfExe = $env:NUK_PERF_EXE
 if (-not $perfExe) {
-    $rel = Join-Path $Root "target\gui-test\release\nuk-gallery.exe"
-    Push-Location $Root
-    & cargo build -q --release -p nuk-gallery --features test-control --target-dir (Join-Path $Root "target\gui-test") 2>&1 | Out-Null
-    $built = ($LASTEXITCODE -eq 0)
-    Pop-Location
-    if ($built -and (Test-Path $rel)) { $perfExe = $rel } else { "(the release build failed: no release number)" }
+    # the release gallery with the test channel: built into the normal target\release, exe copied to target\gui-test
+    try { $rel = Build-TestGallery $Root -Release; if (Test-Path $rel) { $perfExe = $rel } }
+    catch { "(the release build failed: no release number)" }
 }
 if ($perfExe -and (Test-Path $perfExe)) {
     # a fresh scratch folder: the debug run left its own files

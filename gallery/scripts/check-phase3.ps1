@@ -33,6 +33,8 @@ foreach ($n in 1..5) {
     }
     $failed = @($lines | Where-Object { $_ -match "^FAIL " }).Count
     $closing = @($lines | Where-Object { $_ -match "^\d+ check\(s\) failed" }) | Select-Object -Last 1
+    # the script's own count ("N check(s) failed") may be larger than the FAIL lines it printed: take the larger of the two
+    if ($closing -match "^(\d+) check\(s\) failed") { $failed = [math]::Max($failed, [int]$Matches[1]) }
     # a script that died before its closing line, or threw with no FAIL line, counts as one failure
     if (-not $closing -or ($threw -and $failed -eq 0)) { $failed = [math]::Max($failed, 1) }
     if ($failed -eq 0) { "PASS $name passes" } else { $fail += $failed; "FAIL $name  $failed failed check(s)" }

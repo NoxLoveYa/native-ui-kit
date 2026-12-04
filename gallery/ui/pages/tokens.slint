@@ -169,6 +169,7 @@ export component TokensPage inherits Rectangle {
                     width: root.cell-w - Theme.t.space.s;
                     name: s.name;
                     value: s.c;
+                    report-as: s.name == "accent" ? "token-accent" : "";
                 }
             }
 

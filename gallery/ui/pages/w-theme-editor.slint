@@ -1,11 +1,13 @@
-// Theme editor: the kit's ThemeEditor on a page, working on the gallery's theme folder (`--themes-dir`). At 880 px the page is
-// 711 px wide, which is the narrow layout (below 760 px); a window of 930 px or more shows the wide one.
+// Theme editor: the kit's ThemeEditor on a page (HIG v2 layout: a sidebar-style theme list, a toolbar row, Segmented panes, inset
+// sections, the Type specimen), working on the gallery's theme folder (`--themes-dir`). The gallery's sidebar takes 220 px, so the
+// editor is a page of (window width - 220): at the default 940 px window it is 720 px wide, which is the narrow layout (below
+// 760 px: a Select for the themes, stacked rows); a window of 980 px or more shows the wide layout.
 //
 // Demo states (phase-4-themes-editor.md 6.12): `default` (the editor as the commands left it; closes a colour panel),
-// `colours` (the Colours tab), a tab of its own (`glass`,
+// `colours` (the Colours pane), a pane of its own (`glass`,
 // `glass-regular`, `layout`, `type`, `motion`, `app`, `check`, `issues`), `colour-open` (the accent's ColorField panel is
 // open) and `narrow` (the editor is 600 px wide). The states that need data (a user theme, unsaved changes, the Unsaved and
-// Delete dialogs, a change on disk) are made with `demo-cmd theme-editor ...`:
+// Delete dialogs, a change on disk, an edited Type specimen) are made with `demo-cmd theme-editor ...`:
 //   open <id> | dup <id> | set <path> <value> | live <path> <value> | reset <path> | undo | redo | save | revert |
 //   rename <name...> | delete <id> | ui-reveal | use | preview on|off | tab <tab> | level <level> | state | contrast | file | bench <n>
 // Events (`events`): applied, previewed, list-changed, fallback (the store), opened, duplicated, saved, renamed, deleted,

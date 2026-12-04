@@ -62,10 +62,18 @@ try {
     $oc = $r.result.themes | Where-Object { $_.id -eq "user:ocean" }
     Check "list: ocean is selected" ($oc.selected -eq $true -and $r.result.selected -eq "user:ocean") "status=$($oc.status) origin=$($oc.origin)"
     Start-Sleep -Milliseconds 700
-    # The accent bar of the selected nav item is the accent colour: read it from the window picture.
-    [void](Send-Control $p "page tokens"); Start-Sleep -Milliseconds 600
-    $r = Send-Control $p "pixel 9 102"
-    Check "accent is Ocean blue #3aa0ff" ($r.ok -and (Near $r.result 0x3a 0xa0 0xff)) "pixel $($r.result.hex)"
+    # The accent chip of the tokens page is the accent colour: read its centre from the window. The page reports the chip's rectangle
+    # (`geom token-accent`, physical pixels), so the pixel follows the layout (a sidebar, a window of any width) instead of a
+    # hard-coded position.
+    function Accent-Pixel {
+        [void](Send-Control $p "page tokens"); Start-Sleep -Milliseconds 600
+        $g = Send-Control $p "geom token-accent"
+        if (-not ($g -and $g.ok)) { return $null }
+        $cx = [int][math]::Round($g.result.x + $g.result.w / 2); $cy = [int][math]::Round($g.result.y + $g.result.h / 2)
+        return (Send-Control $p "pixel $cx $cy")
+    }
+    $r = Accent-Pixel
+    Check "accent is Ocean blue #3aa0ff" ($r -and $r.ok -and (Near $r.result 0x3a 0xa0 0xff)) "pixel $($r.result.hex)"
     foreach ($page in "themes", "glass") { [void](Send-Control $p "page $page"); Start-Sleep -Milliseconds 700; [void](Save-Shot $p "gallery-ocean-$page.png") }
 
     $t0 = Now-Ms
@@ -75,9 +83,8 @@ try {
     $ms2 = if ($ev) { $ev.t - $t0 } else { -1 }
     Check "an edit of the accent applies live within 1 s" ($null -ne $ev -and $ms2 -le 1000) "$ms2 ms from the save to the apply ($('{0:N2}' -f $ev.ms) ms in the store)"
     Start-Sleep -Milliseconds 700
-    [void](Send-Control $p "page tokens"); Start-Sleep -Milliseconds 600
-    $r = Send-Control $p "pixel 9 102"
-    Check "accent is now #ff8a3a" ($r.ok -and (Near $r.result 0xff 0x8a 0x3a)) "pixel $($r.result.hex)"
+    $r = Accent-Pixel
+    Check "accent is now #ff8a3a" ($r -and $r.ok -and (Near $r.result 0xff 0x8a 0x3a)) "pixel $($r.result.hex)"
 
     # --- step 3: broken.json
     $t0 = Now-Ms

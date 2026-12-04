@@ -1,9 +1,13 @@
 // One colour token: a chip (over a white and black split, so alpha is visible) and its name.
 import { Theme } from "@nuk/tokens.slint";
+import { RectReporter } from "reporter.slint";
 
 export component Swatch inherits Rectangle {
     in property <string> name;
     in property <color> value;
+    // Not empty: the chip's rectangle is reported to Rust under this name (control channel `geom <name>`), so a script reads the
+    // chip's pixel where the page really drew it (check-themes.ps1 reads the accent chip of the tokens page).
+    in property <string> report-as;
 
     height: 48px;
     accessible-role: text;
@@ -28,6 +32,9 @@ export component Swatch inherits Rectangle {
         }
         Rectangle {
             background: root.value;
+        }
+        if root.report-as != "": RectReporter {
+            name: root.report-as;
         }
         Rectangle {
             border-radius: Theme.t.radius.inner;

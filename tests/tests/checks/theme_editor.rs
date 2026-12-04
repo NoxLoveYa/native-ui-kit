@@ -1,4 +1,5 @@
-//! TE1 to TE11: the theme editor (phase-4-themes-editor.md section 10.2), and AX1 to AX4 (the Phase 4 audit: Ctrl+S with
+//! TE1 to TE12: the theme editor (phase-4-themes-editor.md section 10.2; TE12, the Type specimen, is the HIG redesign's, WP5),
+//! and AX1 to AX4 (the Phase 4 audit: Ctrl+S with
 //! text still being typed, the focus after a Duplicate), on the testing backend. A real `ThemeStore` on a
 //! scratch folder (`UserDir::Custom`, `Persist::None`: nothing of the user's is touched), the real edit model
 //! (`nuk::theme::edit::ThemeEditor`, attached with `theme_editor_glue!`) and the `ThemeEditorProbe` window of
@@ -28,13 +29,14 @@ pub fn checks() -> Vec<Entry> {
         ("TE2", "rows by kind: ColorField, Slider and number field, Switch, Segmented, TextField; the choices arrive", te2_kinds),
         ("TE3", "reset only on overridden rows with its label; the control's description says inherited or overridden", te3_reset),
         ("TE4", "Ctrl+S saves, Ctrl+Z / Ctrl+Y undo and redo; in the name field Ctrl+Z is the field's and Ctrl+S still saves", te4_keys),
-        ("TE5", "Check tab: rows are text with pass or fail, the tab label counts the failures, a token link jumps to the row", te5_check),
-        ("TE6", "tab order: list, Duplicate, Delete, name, mode, extends, preview, actions, tabs, filter, first row control", te6_order),
+        ("TE5", "Check pane: rows are text with pass or fail, the pane label counts the failures, a token link jumps to the row", te5_check),
+        ("TE6", "tab order: list, Duplicate, Delete, toolbar (Undo, Revert, Save, preview), name, mode, extends, panes, filter, first row control", te6_order),
         ("TE7", "a focused Slider row keeps the focus after its own row and a sibling row change in place", te7_focus),
         ("TE8", "Unsaved dialog: opening another theme while dirty asks; Cancel, Discard and Save answer it", te8_unsaved),
         ("TE9", "narrow layout (below 760 px): the list is a Select labelled Theme, a More menu has Duplicate, Rename, Delete", te9_narrow),
         ("TE10", "end to end on a scratch folder: duplicate, set accent through the ColorField hex, save; the file is the minimal JSON", te10_end_to_end),
         ("TE11", "Open the file in its folder: fires reveal for a user theme (absolute path), disabled for a built-in; the More menu and the problem banner offer it", te11_reveal),
+        ("TE12", "Type specimen: ten styles on the Type pane, in the open theme's sizes; an edit of font.body (and font.large-title) changes them live; the Live preview toggle button turns that off and on", te12_specimen),
         ("AX1", "audit: Ctrl+S applies a name that is still being typed, then saves", ax1_name_ctrl_s),
         ("AX2", "audit: Ctrl+S applies an exact value (slider's number field, free number) and a text row that is still being typed", ax2_number_ctrl_s),
         ("AX3", "audit: Ctrl+S applies a typed hex in the colour panel; the next Ctrl+S saves", ax3_hex_ctrl_s),
@@ -161,7 +163,7 @@ fn focused(ui: &ThemeEditorProbe) -> String {
     }
 }
 
-/// The Reset buttons of rows ("Reset accent to the inherited value"), not the group's "Reset group".
+/// The Reset buttons of rows ("Reset accent to the inherited value"), not the group's "Reset Group".
 fn resets(ui: &ThemeEditorProbe) -> Vec<String> {
     labels(ui, AccessibleRole::Button).into_iter().filter(|l| l.starts_with("Reset ") && l.ends_with(" to the inherited value")).collect()
 }
@@ -367,15 +369,18 @@ fn te4_keys() -> Check {
 /// failures, and a failing row's token link jumps to the row (the view moves, and its control takes the focus).
 fn te5_check() -> Check {
     let r = rig_with_copy()?;
+    // The panes are the segments of a radio group "Token groups" (WP5: a Segmented, not Tabs).
+    let panes = need(&r.ui, "Token groups", AccessibleRole::RadioGroup)?;
+    ensure(panes.accessible_label().as_deref() == Some("Token groups"), || "the pane picker has no name".to_string())?;
     ensure(
-        labels(&r.ui, AccessibleRole::Tab).iter().any(|l| l == "Check"),
-        || format!("tabs {:?}", labels(&r.ui, AccessibleRole::Tab)),
+        labels(&r.ui, AccessibleRole::RadioButton).iter().any(|l| l == "Check"),
+        || format!("panes {:?}", labels(&r.ui, AccessibleRole::RadioButton)),
     )?;
     r.set_colour("kit.label-tertiary", 0x202225ff)?;
     let fails = r.global().get_state().fails;
     ensure(fails >= 1, || format!("no failing pair after a label-tertiary of #202225 (fails {fails})"))?;
-    let tab = labels(&r.ui, AccessibleRole::Tab).into_iter().find(|l| l.starts_with("Check")).ok_or("no Check tab")?;
-    ensure(tab == format!("Check ({fails})"), || format!("tab label {tab:?}, fails {fails}"))?;
+    let tab = labels(&r.ui, AccessibleRole::RadioButton).into_iter().find(|l| l.starts_with("Check")).ok_or("no Check pane")?;
+    ensure(tab == format!("Check ({fails})"), || format!("pane label {tab:?}, fails {fails}"))?;
 
     r.ui.invoke_show_tab("check".into(), "shared".into());
     settle();
@@ -409,7 +414,6 @@ fn te6_order() -> Check {
         AccessibleRole::RadioGroup,
         AccessibleRole::Combobox,
         AccessibleRole::Switch,
-        AccessibleRole::Tab,
     ];
     let tree: Vec<(AccessibleRole, String)> = ElementQuery::from_root(&r.ui)
         .match_predicate(move |e| e.accessible_role().is_some_and(|x| roles.contains(&x)))
@@ -417,20 +421,22 @@ fn te6_order() -> Check {
         .into_iter()
         .filter_map(|e| Some((e.accessible_role()?, e.accessible_label()?.to_string())))
         .collect();
+    // The toolbar row comes first on the right (Undo, Redo, Revert, Save, Live Preview toggle button, Use This Theme), then the Theme section (name,
+    // mode, extends), then the pane picker, the filter and the rows.
     let expected: [(AccessibleRole, &str); 15] = [
         (AccessibleRole::ListItem, "Liquid Dark, built-in theme, selected"),
         (AccessibleRole::Button, "Duplicate"),
         (AccessibleRole::Button, "Delete"),
-        (AccessibleRole::TextInput, "Theme name"),
-        (AccessibleRole::RadioGroup, "Mode"),
-        (AccessibleRole::Combobox, "Extends"),
-        (AccessibleRole::Switch, "Live preview"),
         (AccessibleRole::Button, "Undo"),
         (AccessibleRole::Button, "Redo"),
         (AccessibleRole::Button, "Revert"),
         (AccessibleRole::Button, "Save"),
-        (AccessibleRole::Button, "Use this theme"),
-        (AccessibleRole::Tab, "Colours"),
+        (AccessibleRole::Button, "Live preview"),
+        (AccessibleRole::Button, "Use This Theme"),
+        (AccessibleRole::TextInput, "Theme name"),
+        (AccessibleRole::RadioGroup, "Mode"),
+        (AccessibleRole::Combobox, "Extends"),
+        (AccessibleRole::RadioGroup, "Token groups"),
         (AccessibleRole::TextInput, "Filter tokens"),
         (AccessibleRole::Button, "window-background: #090b0e80, alpha 50 %"),
     ];
@@ -442,24 +448,24 @@ fn te6_order() -> Check {
         };
         at += p + 1;
     }
-    // The real Tab key. With unsaved changes Undo, Revert and Save are enabled, Redo and Use this theme are not (a disabled
-    // control is not a Tab stop); the list is one stop (its open row), and a Segmented or the tab bar is one stop each.
+    // The real Tab key. With unsaved changes Undo, Revert and Save are enabled, Redo and Use This Theme are not (a disabled
+    // control is not a Tab stop); the list is one stop (its open row), and a Segmented (the Mode, the panes) is one stop each.
     r.set_colour("kit.accent", 0x3aa0ffff)?;
     let stops = [
-        "Button: Open the file in its folder",
+        "Button: Open the File in Its Folder",
         "ListItem: Liquid Dark copy, user theme, unsaved changes",
         "Button: Duplicate",
         "Button: Delete",
-        "TextInput: Theme name",
-        "RadioGroup: Mode",
-        "Combobox: Extends",
-        "Switch: Live preview",
         "Button: Undo",
         "Button: Revert",
         "Button: Save",
-        "Tab: Colours",
+        "Button: Live preview",
+        "TextInput: Theme name",
+        "RadioGroup: Mode",
+        "Combobox: Extends",
+        "RadioGroup: Token groups",
         "TextInput: Filter tokens",
-        "Button: Reset group",
+        "Button: Reset Group",
         "Button: window-background:",
     ];
     let mut seen = Vec::new();
@@ -475,7 +481,7 @@ fn te6_order() -> Check {
     r.ui.window().dispatch_event(slint::platform::WindowEvent::KeyReleased { text: Key::Shift.into() });
     settle();
     let back = focused(&r.ui);
-    ensure(back == "Button: Reset group", || format!("Shift+Tab from the first row landed on {back:?}"))
+    ensure(back == "Button: Reset Group", || format!("Shift+Tab from the first row landed on {back:?}"))
 }
 
 /// TE7: a focused slider keeps the focus when its own row changes in place (an edit made by the editor, not by the
@@ -522,7 +528,12 @@ fn te8_unsaved() -> Check {
     settle();
     advance(50);
     ensure(r.global().get_state().dialog == "unsaved", || format!("dialog {:?}", r.global().get_state().dialog))?;
-    let group = ElementQuery::from_root(&r.ui).match_accessible_role(AccessibleRole::Groupbox).find_first().ok_or("the dialog is not on screen")?;
+    // By title as well: the Theme section and the Edit group of the toolbar are group boxes too, and come first in the tree.
+    let group = ElementQuery::from_root(&r.ui)
+        .match_accessible_label("Unsaved changes")
+        .match_accessible_role(AccessibleRole::Groupbox)
+        .find_first()
+        .ok_or("the dialog is not on screen")?;
     ensure(group.accessible_label().as_deref() == Some("Unsaved changes"), || format!("dialog title {:?}", group.accessible_label()))?;
     ensure(group.accessible_description().is_some_and(|d| d.starts_with("Save changes to")), || format!("dialog text {:?}", group.accessible_description()))?;
     need(&r.ui, "Cancel", AccessibleRole::Button)?.invoke_accessible_default_action();
@@ -535,7 +546,7 @@ fn te8_unsaved() -> Check {
     r.global().invoke_open("builtin:liquid-light".into());
     settle();
     advance(50);
-    need(&r.ui, "Discard changes", AccessibleRole::Button)?.invoke_accessible_default_action();
+    need(&r.ui, "Discard Changes", AccessibleRole::Button)?.invoke_accessible_default_action();
     settle();
     advance(50);
     ensure(r.global().get_state().open == "builtin:liquid-light", || format!("after Discard: open {:?}", r.global().get_state().open))?;
@@ -598,7 +609,7 @@ fn te8_focus_returns() -> Check {
     ensure(got == DARK, || format!("after Escape the focus is on {got:?}, wanted {DARK:?}"))?;
 
     ask(&r)?;
-    answer(&r, "Discard changes")?;
+    answer(&r, "Discard Changes")?;
     let got = focused(&r.ui);
     ensure(r.global().get_state().open == "builtin:liquid-dark", || "Discard did not open the theme".to_string())?;
     ensure(got == DARK, || format!("after Discard the focus is on {got:?}, wanted {DARK:?}"))?;
@@ -690,7 +701,7 @@ fn te9_narrow() -> Check {
 fn te11_reveal() -> Check {
     use std::cell::RefCell;
     use std::rc::Rc;
-    const LABEL: &str = "Open the file in its folder";
+    const LABEL: &str = "Open the File in Its Folder";
     let r = rig()?;
     let seen: Rc<RefCell<Vec<PathBuf>>> = Rc::new(RefCell::new(Vec::new()));
     let sink = seen.clone();
@@ -793,6 +804,85 @@ fn te10_end_to_end() -> Check {
     let text = std::fs::read_to_string(r.theme_file("liquid-dark-copy")).map_err(|e| format!("no file: {e}"))?;
     ensure(text == expected, || format!("the saved file is not the minimal JSON:\n{text}"))?;
     ensure(!r.global().get_state().dirty, || "still dirty after Ctrl+S".to_string())
+}
+
+/// TE12: the Type pane starts with a specimen of the ten text styles (`text` elements "<Style> specimen"). They are drawn with the
+/// open theme (Live preview is on): an edit of `font.body` makes Body and Headline (which share the size) taller and leaves
+/// the others as they were, one of `font.large-title` only Large Title; an undo gives the heights back; with Live preview off the
+/// specimen shows the app's theme again, not the draft. The toolbar's Live preview toggle button shows on and off (`checked`) and
+/// turns the preview off when it is clicked. Other panes have no specimen.
+fn te12_specimen() -> Check {
+    const STYLES: [&str; 10] =
+        ["Large Title", "Title 1", "Title 2", "Title 3", "Headline", "Body", "Callout", "Subheadline", "Footnote", "Caption"];
+    let r = rig_with_copy()?;
+    let specimens = |r: &Rig| -> Vec<String> {
+        labels(&r.ui, AccessibleRole::Text).into_iter().filter(|l| l.ends_with(" specimen")).collect()
+    };
+    ensure(specimens(&r).is_empty(), || format!("the Colours pane has a specimen: {:?}", specimens(&r)))?;
+    r.ui.invoke_show_tab("type".into(), "shared".into());
+    settle();
+    let want: Vec<String> = STYLES.iter().map(|s| format!("{s} specimen")).collect();
+    ensure(specimens(&r) == want, || format!("specimens {:?}, wanted {want:?}", specimens(&r)))?;
+    ensure(r.global().get_state().preview && r.global().get_state().editable, || "no live draft".to_string())?;
+
+    let heights = |r: &Rig| -> Result<Vec<f32>, String> {
+        STYLES.iter().map(|s| Ok(need(&r.ui, &format!("{s} specimen"), AccessibleRole::Text)?.size().height)).collect()
+    };
+    let before = heights(&r)?;
+    // The ramp reads in order: larger styles are taller (Body and Headline share a size).
+    ensure(before[0] > before[1] && before[1] > before[2] && before[2] > before[3] && before[3] > before[5], || format!("heights {before:?}"))?;
+
+    // font.body 13 -> 24: Body and Headline grow; the specimen follows a Live edit as well as a finished one.
+    r.editor.set("kit.font.body", EditValue::Number(24.0), EditPhase::Live).map_err(|e| e.to_string())?;
+    settle();
+    let live = heights(&r)?;
+    ensure(live[5] > before[5] + 3.0 && live[4] > before[4] + 3.0, || format!("body {} -> {}, headline {} -> {}", before[5], live[5], before[4], live[4]))?;
+    for i in [0, 1, 2, 3, 6, 7, 8, 9] {
+        ensure((live[i] - before[i]).abs() < 0.5, || format!("{} changed with font.body: {} -> {}", STYLES[i], before[i], live[i]))?;
+    }
+    r.editor.set("kit.font.body", EditValue::Number(24.0), EditPhase::Commit).map_err(|e| e.to_string())?;
+    settle();
+    ensure((heights(&r)?[5] - live[5]).abs() < 0.5, || "finishing the edit changed the specimen".to_string())?;
+
+    // font.large-title 26 -> 44: only Large Title.
+    let mid = heights(&r)?;
+    r.editor.set("kit.font.large-title", EditValue::Number(44.0), EditPhase::Commit).map_err(|e| e.to_string())?;
+    settle();
+    let big = heights(&r)?;
+    ensure(big[0] > mid[0] + 5.0, || format!("large title {} -> {}", mid[0], big[0]))?;
+    for i in 1..STYLES.len() {
+        ensure((big[i] - mid[i]).abs() < 0.5, || format!("{} changed with font.large-title: {} -> {}", STYLES[i], mid[i], big[i]))?;
+    }
+
+    // Undo twice: back to the first heights.
+    ensure(r.editor.undo() && r.editor.undo(), || "nothing to undo".to_string())?;
+    settle();
+    let back = heights(&r)?;
+    ensure(back.iter().zip(&before).all(|(a, b)| (a - b).abs() < 0.5), || format!("after undo {back:?}, before {before:?}"))?;
+
+    // Live preview off: the window shows the app's theme, so the specimen does not carry the draft's edit.
+    r.editor.set("kit.font.body", EditValue::Number(24.0), EditPhase::Commit).map_err(|e| e.to_string())?;
+    settle();
+    ensure(heights(&r)?[5] > before[5] + 3.0, || "the edit did not reach the specimen".to_string())?;
+    // The toolbar's toggle Button "Live preview" shows the state (checked) and flips it when it is clicked.
+    let toggle = || need(&r.ui, "Live preview", AccessibleRole::Button);
+    ensure(toggle()?.accessible_checkable() == Some(true) && toggle()?.accessible_checked() == Some(true), || "the Live preview button is not a checked toggle".to_string())?;
+    toggle()?.invoke_accessible_default_action();
+    settle();
+    ensure(!r.global().get_state().preview, || "clicking the Live preview button did not turn the preview off".to_string())?;
+    ensure(toggle()?.accessible_checked() == Some(false), || "the Live preview button still shows on".to_string())?;
+    let off = heights(&r)?;
+    ensure(off.iter().zip(&before).all(|(a, b)| (a - b).abs() < 0.5), || format!("preview off: {off:?}, the app's theme {before:?}"))?;
+    // Turned on from code (the model's state): the button follows although it flipped its own `checked` before.
+    r.editor.set_preview(true);
+    settle();
+    ensure(toggle()?.accessible_checked() == Some(true), || "the Live preview button did not follow the model back to on".to_string())?;
+    ensure(heights(&r)?[5] > before[5] + 3.0, || "preview on again did not bring the draft back".to_string())?;
+
+    // Another pane has none.
+    r.ui.invoke_show_tab("layout".into(), "shared".into());
+    settle();
+    ensure(specimens(&r).is_empty(), || format!("the Layout pane has a specimen: {:?}", specimens(&r)))
 }
 
 // ---- the Phase 4 audit: Ctrl+S with text still being typed, and the focus after a Duplicate ----------------------------
