@@ -168,3 +168,49 @@ templates\scripts\check-template.ps1 -Gui                            exit 0, 0 c
 ```
 
 `run-watched.ps1` exited 2 for `check-hig.ps1`: the watcher saw six foreground changes in the first seconds between the owner's own windows (another app, another app and a "another app" window, none of them a gallery process). Of the 32 `quiet-shown` lines of the run, every one has `fg_pid_before == fg_pid_after`: the gallery did not take the focus. Noted, continued. The `-Gui` template run did not need `-OwnerSwitchOk`.
+
+## 9. System appearance: transparency and animation effects follow Windows (before v0.1)
+
+The owner decided that Settings > Personalization > Colors > **Transparency effects** and Settings > Accessibility > Visual effects > **Animation effects** must change a running nuk app without any code in the app. Until now the app had to read them itself and call `ThemeStore::set_system_overrides`; only the text size was followed.
+
+**API** (`nuk-shell`, feature `system-appearance`, `src/appearance.rs`):
+
+- `follow_system_appearance(&ThemeStore) -> Option<AppearanceWatch>`: text size, transparency and animations, now and on every change. The gallery (`gallery/src/main.rs`) and the template (`templates/app/src/main.rs`, `let _appearance = ...`) call it.
+- `follow_text_scale(&ThemeStore) -> Option<AppearanceWatch>` stays, as a thin wrapper that follows the text size only (an internal `Follow` set selects the fields). Its guard type changed from `TextScaleWatch` to `AppearanceWatch`; `TextScaleWatch` is now only the guard of the low-level `watch_text_scale` (it no longer touches the store; before, dropping it cleared the followed store, which was wrong for a bare watch).
+- New: `Appearance { text_scale_percent, transparency, animations }` (`#[non_exhaustive]`, `Default` = 100 / on / on, `to_overrides()`), `current_appearance()`.
+
+**Windows APIs and change detection.** `UISettings.TextScaleFactor` + `TextScaleFactorChanged`, `UISettings.AdvancedEffectsEnabled` + `AdvancedEffectsEnabledChanged`, `UISettings.AnimationsEnabled` + `AnimationsEnabledChanged`. All six names exist in `windows` 0.62.2 (`UI_ViewManagement/mod.rs`: `IUISettings2`, `IUISettings4`, `IUISettings6`; features `UI_ViewManagement` and `Foundation`, no new feature). The brief's doubt about an animations event: **there is one** (`AnimationsEnabledChanged`, `IUISettings6`, Windows 11), so no `SystemParametersInfoW(SPI_GETCLIENTAREAANIMATION)`, no `WM_SETTINGCHANGE` listener and no polling. Events arrive on WinRT threads and carry no value: each one only calls a `Send + Sync` notifier, which hops to Slint's event loop (`invoke_from_event_loop`) and there reads all three settings again, then calls `set_system_overrides` only when the result differs from the store's current overrides (so an event without a change re-applies nothing, and high contrast, which nobody feeds yet, is kept). Re-reading all three on every event means a change that raised a different event than expected is still caught. The starting values are read at the call. A missing event (an older Windows without `AnimationsEnabledChanged`) leaves that one setting at its value from the call; `None` only when `UISettings` is unavailable or no event could be subscribed.
+
+**Effect.** Nothing new in the resolver: `transparency: false` is the existing `off` path (every glass level solid, `window-backdrop` `none`, opaque page) and the `Applied` event the store announces reaches `Chrome::follow_theme`, which drops the window material; `animations: false` is the existing zero `motion.*` and `motion.spring` false.
+
+**The store is not kept.** The thread-local `FOLLOWED` (UI thread) holds the store, the source and the followed set; the handler holds none of them. `AppearanceWatch::drop` clears it and the subscription (three `Remove...Changed` calls) goes with the guard; a notification already on its way finds nothing and does nothing. The refresh clones its handles out of the cell before applying, so a listener that drops the guard during the `Applied` event cannot hit a `RefCell` double borrow (the old code held the borrow across the apply).
+
+**Tests** (`appearance.rs`, headless; the fake source never touches the machine's settings):
+
+| Test | What it proves |
+|---|---|
+| `windows_values_map_to_overrides` | each Windows value goes to its own override field; the other fields (high contrast, and the fields a call does not follow) are kept; the default maps to `SystemOverrides::default()`. |
+| `a_change_of_the_settings_re_applies_the_theme` | fake source: values read at the call (glass `off`, backdrop `none`, motion 0, no spring); a transparency change brings back `Full` and the theme's material; an animations change brings back the motion; the text size sets `font.scale`; an event without a change announces no `Applied`; counts the `Applied` events (1, 2, still 2, 3). |
+| `the_text_scale_call_follows_only_the_text_size`, `a_change_keeps_the_other_overrides` | the wrapper and the other-overrides rule. |
+| `dropping_the_guard_lets_go_of_the_store` | `FOLLOWED` empty after the drop, the fake's subscription dropped, and a late event changes nothing. |
+| `a_source_that_cannot_be_watched_gives_no_guard` | no guard and no store held; the value read at the call stays applied. |
+| `windows_settings_are_readable_and_subscribable` | on this machine the three getters succeed (no fallback), `current_appearance()` equals them, and all three events can be subscribed to and removed. Reads only. |
+| `the_windows_call_holds_and_releases_the_store`, `s4_text_scale_is_readable_and_subscribable` | the real calls (`follow_system_appearance`, `follow_text_scale`, `watch_text_scale`). |
+
+Not tested (and not possible without changing the owner's Windows settings, which was ruled out): that Windows really raises the three events on a toggle. The subscription is proved, the delivery is owner check 11 (`phase-hig-owner-checks.md`).
+
+**Other files:** `check-template.ps1` S3 now asks for `let _appearance = nuk_shell::appearance::follow_system_appearance(&store);` in every sample; docs `shell.md` (section renamed System appearance, anchor `#system-appearance-system-appearance`, links updated), `theming.md`, `widgets/type-and-motion.md`, `upgrade-notes.md`, README (features table, System settings), `templates/app/README.md`, `gallery/Cargo.toml` and `nuk-shell/Cargo.toml` comments.
+
+**Results:**
+
+```text
+$env:CARGO_BUILD_WARNINGS="deny"; cargo kit-lint                     exit 0
+cargo kit-test                                                       exit 0; harness 219 PASS, 0 FAIL, 0 SKIP; nuk-shell 52 (was 45), every `test result: ok`
+cargo test -p nuk-shell --all-features                               60 passed, 1 ignored
+cargo test -p nuk --features theme-edit,theme-watch                  208 passed
+cargo check -p nuk-gallery; cargo check -p nuk-tests                 exit 0, exit 0
+templates\scripts\check-template.ps1                                 exit 0, 0 check(s) failed (S3 appearance check PASS)
+run-watched.ps1 -Script check-hig.ps1                                0 check(s) failed in every script; watcher exit 2
+```
+
+The watcher exit 2 is the known one: 36 foreground changes, all between the owner's another app window and an unrelated "another app" process. All 32 `quiet-shown` lines of the run have `fg_pid_before == fg_pid_after`: the gallery did not take the focus. Noted, continued.

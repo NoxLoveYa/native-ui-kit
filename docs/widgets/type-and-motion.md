@@ -43,7 +43,7 @@ Letter spacing is 0 (a monospace keeps its grid). The line height is `font.leadi
 or `font.leading-loose` with `paragraph`.
 
 **System text size.** The size is the style's size × `font.scale` (1.0 to 2.0, from `SystemOverrides::text_scale_percent`;
-see [`../shell.md`](../shell.md#system-text-size-system-appearance)), except with `chrome: true`. Kit widgets read the
+see [`../shell.md`](../shell.md#system-appearance-system-appearance)), except with `chrome: true`. Kit widgets read the
 plain `Theme.t.font.*` sizes, so controls and bars keep their size; content text grows.
 
 **Accessibility.** A KitText is a text node named by its text. With another `accessible-role` (for example `none`, for
@@ -75,4 +75,5 @@ animate background { duration: Theme.t.motion.fast; easing: Motion.standard; }
 
 Durations come from the theme: `motion.fast` (120 ms), `motion.normal` (200 ms), `motion.slow` (300 ms). Hover and press
 are colour-only; nothing animates at rest. With `SystemOverrides::animations` false the durations become 0 and
-`spring` false; with Windows animation effects off, Slint skips animations anyway.
+`spring` false. `nuk_shell::appearance::follow_system_appearance` sets it from the Windows Animation effects setting,
+live (and Slint skips its own animations anyway).

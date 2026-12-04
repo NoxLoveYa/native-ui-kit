@@ -46,6 +46,8 @@ Every window sets `default-font-family: Theme.t.font.family`: it is the font the
 
 The two themes of this app and the kit's Liquid Dark and Liquid Light are in the picker. Users add themes by dropping a `.json` file into `%APPDATA%\{{app_id}}\themes\` (Settings > Appearance > Open Folder); the app lists it at once and applies edits of the selected file live. A dropped file is listed, not selected.{% if theme_editor %} Settings > Appearance > Edit Themes… opens the editor.{% endif %}
 
+The app follows three Windows settings while it runs, with no restart (`nuk_shell::appearance::follow_system_appearance` in `src/main.rs`): Transparency effects off makes the glass and the window material opaque, Animation effects off stops all motion, and Accessibility > Text size scales the content text (not the chrome).
+
 ## Settings and data
 
 `%APPDATA%\{{app_id}}\settings.json` (close button, window material, the Settings pane that was open last), `%APPDATA%\{{app_id}}\nuk\theme.json` (the selected theme, kept by the kit), `%APPDATA%\{{app_id}}\themes\`.

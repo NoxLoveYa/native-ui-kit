@@ -318,8 +318,12 @@ o.animations = false;
 store.set_system_overrides(o);
 ```
 
-`nuk_shell::appearance::follow_text_scale(&store)` keeps `text_scale_percent` in step with Windows. The kit does not read
-the transparency or animation settings itself; Slint already skips animations when Windows animation effects are off.
+`nuk_shell::appearance::follow_system_appearance(&store)` (feature `system-appearance`; the gallery and the app template
+call it) keeps `text_scale_percent`, `transparency` and `animations` in step with Windows, now and on every change, so
+Settings › Personalization › Colors › Transparency effects and Settings › Accessibility › Visual effects › Animation
+effects take effect in a running app: the glass turns `off`, the chrome drops the window material (the `Applied` event
+reaches `follow_theme`), the motion tokens become 0. See [`shell.md`](shell.md#system-appearance-system-appearance). An app
+without the feature reads the settings itself and calls `set_system_overrides` as above.
 
 ## The theme editor
 

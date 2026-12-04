@@ -216,7 +216,7 @@ Every service is off by default.
 | `autostart` | `nuk_shell::autostart` | "Start with Windows" through the current user's `Run` key. |
 | `single-instance` | `nuk_shell::single_instance` | One instance per user session; a second launch forwards its arguments. |
 | `dialogs` | `nuk_shell::dialogs` | File and message dialogs modal to a Slint window (`rfd`), and "show in Explorer". |
-| `system-appearance` | `nuk_shell::appearance` | Follows the Windows text size (Settings › Accessibility › Text size). |
+| `system-appearance` | `nuk_shell::appearance` | `follow_system_appearance`: follows the Windows text size, Transparency effects and Animation effects live (opaque glass and window material, no motion, scaled content text). |
 | `quiet` | `nuk_shell::quiet` | Test infrastructure: windows that never take the focus. Implies `chrome`. |
 | `control` | `nuk_shell::control` | Test infrastructure: the stdin test channel. Implies `quiet`. Never ship a build with it. |
 | `renderer-femtovg-wgpu` | | Passes the renderer through for standalone builds of `nuk-shell` (examples, `--all-features`). Apps get it from `nuk`. |
@@ -368,10 +368,11 @@ What v0.1.0 was tested with, and the tag policy: [`docs/upgrade-notes.md`](docs/
   roles; the kit uses the nearest roles and documents each gap on the widget's page.
 - **Contrast.** Both built-in themes meet WCAG AA: 4.5:1 for text, 3:1 for UI parts and focus, over the worst
   backdrop. The theme editor's Check pane shows every pair for the theme being edited.
-- **System settings.** With Windows "Animation effects" off, Slint skips every animation. The text size (with
-  `nuk-shell/system-appearance` and `follow_text_scale`) scales content text up to 200 %, not chrome text. An app that
-  reads "Transparency effects" or "Animation effects" itself passes them to `ThemeStore::set_system_overrides`: glass
-  turns off, motion tokens drop to 0. The kit does not read those two settings yet.
+- **System settings.** With `nuk-shell/system-appearance` and one call, `follow_system_appearance(&store)` (the gallery
+  and the app template make it), the app follows three Windows settings live, without a restart: "Transparency effects"
+  off makes the glass and the window material opaque, "Animation effects" off sets the motion tokens to 0 (and Slint
+  skips its own animations), and the text size scales content text up to 200 %, not chrome text. An app without the
+  feature passes these settings to `ThemeStore::set_system_overrides` itself.
 
 ## Licence
 

@@ -110,6 +110,9 @@ Themes that set these keep their own values; themes that inherit them get the ne
 - `SystemOverrides` gained `text_scale_percent` and is `#[non_exhaustive]`: build it from `SystemOverrides::default()`
   and set fields, or read `store.system_overrides()` and change one.
 - `Severity` gained `Info` and is `#[non_exhaustive]`: match it with a `_` arm.
+- `nuk_shell::appearance::follow_system_appearance(&store)` follows the Windows text size, Transparency effects and
+  Animation effects live. An app that called `follow_text_scale` (text size only) can switch to it; `follow_text_scale`
+  stays. The guard type is now `AppearanceWatch` (`TextScaleWatch` is only the guard of the low-level `watch_text_scale`).
 
 ### Widget defaults that changed
 

@@ -1,7 +1,7 @@
 # nuk-shell: Windows services
 
 `nuk-shell` holds the parts of an app that talk to Windows: the window chrome, the tray, autostart, single instance,
-dialogs and the system text size, plus two test hooks. Each service is a Cargo feature, **off by default**, so an app
+dialogs and the Windows appearance settings (text size, transparency and animation effects), plus two test hooks. Each service is a Cargo feature, **off by default**, so an app
 compiles only what it uses. It is the only kit crate with `unsafe` code; every `unsafe` block carries a `// SAFETY:`
 comment.
 
@@ -16,7 +16,7 @@ nuk-shell = { git = "https://github.com/NoxLoveYa/native-ui-kit", tag = "v0.1.0"
 | `autostart` | `nuk_shell::autostart` | [Autostart](#autostart-autostart) |
 | `single-instance` | `nuk_shell::single_instance` | [Single instance](#single-instance-single-instance) |
 | `dialogs` | `nuk_shell::dialogs` | [Dialogs](#dialogs-dialogs) |
-| `system-appearance` | `nuk_shell::appearance` | [System text size](#system-text-size-system-appearance) |
+| `system-appearance` | `nuk_shell::appearance` | [System appearance](#system-appearance-system-appearance) |
 | `quiet`, `control` | `nuk_shell::quiet`, `nuk_shell::control` | [Test hooks](#test-hooks-quiet-and-control) |
 | (always) | `nuk_shell::window` | `bring_to_front(&window)`: show, restore and focus a window |
 
@@ -52,9 +52,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let chrome = Chrome::install(&ui, ChromeOptions::default());
     chrome.follow_theme(&store);
 
-    // 6. Live theme files (feature nuk/theme-watch) and the system text size (feature system-appearance).
+    // 6. Live theme files (feature nuk/theme-watch) and the Windows appearance settings (feature system-appearance).
     let _watch = store.watch()?;
-    let _text = nuk_shell::appearance::follow_text_scale(&store);
+    let _appearance = nuk_shell::appearance::follow_system_appearance(&store);
 
     // 7. The app's own wiring: toasts, focus return, theme editor, callbacks.
 
@@ -286,23 +286,39 @@ slint::spawn_local(async move {
 `FileOptions { title, start_dir, file_name, filters }`; `MessageKind`: `Info`, `Warning`, `Error`; `MessageButtons`:
 `Ok`, `OkCancel`, `YesNo`.
 
-## System text size (`system-appearance`)
+## System appearance (`system-appearance`)
 
-Follows Windows' Settings › Accessibility › Text size (100 % to 225 %).
+Follows three Windows settings, live, without a restart:
 
 ```rust
-let _text = nuk_shell::appearance::follow_text_scale(&store);   // hold the guard as long as the app should follow
+let _appearance = nuk_shell::appearance::follow_system_appearance(&store);   // hold the guard as long as the app should follow
 ```
 
-- It sets `SystemOverrides::text_scale_percent` now and on every change. The change event arrives on a WinRT thread;
-  the function hops to Slint's event loop before it touches the store. Other overrides are kept.
-- The resolver turns it into `font.scale`, capped at 2.0. Content text (`KitText`, form rows, checkbox and radio labels)
-  grows; chrome text (title bar, sidebar, tabs, segment labels, button labels) keeps its size, as HIG asks.
-- Lower-level parts: `text_scale_percent()`, `watch_text_scale(callback)` (the callback runs on the WinRT thread and must
-  be `Send`), `percent_from_factor(f64)`, `TEXT_SCALE_MIN`, `TEXT_SCALE_MAX`.
-- `None` means the setting could not be read or watched (the app keeps 100 %).
+| Windows setting | Read with | Override | What the app does |
+|---|---|---|---|
+| Settings › Accessibility › Text size (100 % to 225 %) | `UISettings.TextScaleFactor` | `text_scale_percent` | Content text scales (capped at 2.0); chrome text keeps its size, as HIG asks. |
+| Settings › Personalization › Colors › Transparency effects | `UISettings.AdvancedEffectsEnabled` | `transparency` | Off: every glass level is opaque (quality `off`), the window material is `none` and the chrome drops it, the page is opaque. |
+| Settings › Accessibility › Visual effects › Animation effects | `UISettings.AnimationsEnabled` | `animations` | Off: `motion.fast`, `normal` and `slow` are 0, `motion.spring` is false: nothing moves. |
 
-The app template does not call it in v0.1.0; add the feature and the line above to follow the setting.
+- **At the call** the three values are read and stored in `SystemOverrides`, so an app that starts with a setting off
+  starts in that state. Other overrides (high contrast) are kept.
+- **A change** raises `TextScaleFactorChanged`, `AdvancedEffectsEnabledChanged` or `AnimationsEnabledChanged` on a WinRT
+  thread. The events carry no value: each one hops to Slint's event loop (`slint::invoke_from_event_loop`) and reads all
+  three settings again, then calls `ThemeStore::set_system_overrides` only if something differs. The store announces an
+  `Applied` event, so every attached window re-renders and the chrome follows the new material. No polling, no
+  `WM_SETTINGCHANGE` listener.
+- `AnimationsEnabledChanged` needs Windows 11. Where it is missing that setting is read once, at the call, and the other
+  two keep following.
+- The guard holds a strong handle to the store; dropping it, on the UI thread that made it, removes the three handlers
+  and lets go of the store. One store at a time: a second call replaces the first one's store.
+- `None` means the settings could not be read or watched (the store keeps what it had).
+- Lower-level parts: `current_appearance() -> Appearance` (the three values as Windows reports them, `Appearance::to_overrides`),
+  `text_scale_percent()`, `watch_text_scale(callback)` (the callback runs on the WinRT thread and must be `Send`),
+  `percent_from_factor(f64)`, `TEXT_SCALE_MIN`, `TEXT_SCALE_MAX`. `follow_text_scale(&store)` is the text size only (what
+  the call did before); prefer `follow_system_appearance`.
+
+The gallery and the app template call it. An app that keeps its own "Glass effects" setting uses
+`ThemeStore::set_glass_quality`: the effective quality is still the lowest of the theme, that ceiling and this override.
 
 ## Test hooks (`quiet` and `control`)
 

@@ -280,9 +280,10 @@ fn run(args: &Args) -> Result<(), Box<dyn std::error::Error>> {
     // override of `App::new`, so its "no transparency on this PC" fallback wins.
     let chrome = Chrome::install(&ui, ChromeOptions::default());
     chrome.follow_theme(&store);
-    // The Windows text size (Settings > Accessibility > Text size) scales the content text of every page, not the chrome; the
-    // guard lives until `run` ends (the event loop below).
-    let _scale = nuk_shell::appearance::follow_text_scale(&store);
+    // The Windows settings that change the look, live: Text size scales the content text of every page (not the chrome),
+    // Transparency effects off makes the glass and the window material opaque, Animation effects off zeroes the motion.
+    // The guard lives until `run` ends (the event loop below).
+    let _appearance = nuk_shell::appearance::follow_system_appearance(&store);
     #[cfg(feature = "test-control")]
     if quiet {
         nuk_shell::quiet::install(&chrome);
