@@ -7,8 +7,10 @@
 //! only a `test-control` build has it and only a run with the literal `--quiet` starts it.
 //!
 //! ```text
-//! ping                          { page, theme, visible, tray, quiet, app_id }
+//! ping                          { page, pane, theme, visible, tray, quiet, app_id }
 //! page <home|settings|themes>   as the UI does ('themes' needs the theme editor)
+//! pane <general|appearance|about>   as the toolbar's picker does (settings.json keeps it as last-pane): { pane }
+//! notices open|close            the Third-Party Licenses sheet: { open }
 //! theme <id>                    select a theme: { apply_ms, accent }
 //! themes                        [{ id, name, mode, status }]
 //! reload                        { ms }
@@ -32,7 +34,8 @@
 
 use crate::app::App;
 use crate::Args;
-use crate::settings::Material;{%- if autostart %}
+use crate::settings::Material;
+use crate::ui::AppState;{%- if autostart %}
 use crate::meta;{%- endif %}
 use nuk_shell::control::{self, Answer, Options};
 use serde_json::{Value, json};
@@ -77,6 +80,7 @@ pub(crate) fn start(app: &Rc<App>, args: &Args) {
 fn ping(app: &Rc<App>) -> Value {
     json!({
         "page": app.page(),
+        "pane": app.pane().id(),
         "theme": app.store().selected().to_string(),
         "visible": app.window().is_some_and(|ui| ui.window().is_visible()),
         "tray": app.tray_shown.get(),
@@ -91,6 +95,15 @@ fn command(app: &Rc<App>, cmd: &str, words: &[&str]) -> Result<Value, String> {
         ("page", [id]) => {
             app.show_page(id);
             Ok(json!({ "page": app.page() }))
+        }
+        ("pane", [id]) => {
+            let pane = app.set_pane(id)?;
+            Ok(json!({ "pane": pane.id() }))
+        }
+        ("notices", [what @ ("open" | "close")]) => {
+            let ui = app.window().ok_or("no window")?;
+            ui.global::<AppState>().set_notices_open(*what == "open");
+            Ok(json!({ "open": ui.global::<AppState>().get_notices_open() }))
         }
         ("theme", [id]) => {
             let t0 = Instant::now();

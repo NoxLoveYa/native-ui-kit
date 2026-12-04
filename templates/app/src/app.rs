@@ -4,7 +4,7 @@
 
 use crate::Args;
 use crate::meta;
-use crate::settings::{self, Material, Settings};
+use crate::settings::{self, Material, Pane, Settings};
 use crate::ui::{AppState, AppWindow, SelectOption};
 use nuk::platform::Platform;
 use nuk::theme::{ThemeEvent, ThemeId, ThemeInfo, ThemeStatus, ThemeStore, WatchGuard};
@@ -386,6 +386,36 @@ impl App {
         }
     }
 
+    /// The General pane has rows only with the autostart or the tray service; a build with neither has no such pane.
+    const HAS_GENERAL: bool = {% if autostart or tray %}true{% else %}false{% endif %};
+
+    /// The Settings pane that shows: the one that was open last, or the first pane this build has.
+    pub(crate) fn pane(&self) -> Pane {
+        match self.settings.borrow().last_pane {
+            Pane::General if !Self::HAS_GENERAL => Pane::Appearance,
+            p => p,
+        }
+    }
+
+    /// The toolbar's pane picker: show the pane and remember it for the next start. An unknown id, or General in a build
+    /// without it, is refused (the picker goes back to the pane that shows).
+    pub(crate) fn set_pane(&self, id: &str) -> Result<Pane, String> {
+        let result = match Pane::parse(id) {
+            Some(Pane::General) if !Self::HAS_GENERAL => Err("this build has no General pane".to_string()),
+            Some(p) => Ok(p),
+            None => Err(format!("unknown Settings pane '{id}' (general, appearance or about)")),
+        };
+        if let Ok(p) = result {
+            if self.settings.borrow().last_pane != p {
+                self.settings.borrow_mut().last_pane = p;
+                self.save_settings();
+            }
+            self.log("pane", json!({ "pane": p.id() }));
+        }
+        self.refresh();
+        result
+    }
+
     fn save_settings(&self) {
         let Some(path) = &self.settings_path else { return };
         if let Err(e) = self.settings.borrow().save(path) {
@@ -426,7 +456,7 @@ impl App {
     {%- endif %}
     {%- if dialogs %}
 
-    /// "Import theme file…": a file dialog, then a copy into the theme folder under a free name. The watcher lists it.
+    /// "Import…": a file dialog, then a copy into the theme folder under a free name. The watcher lists it.
     pub(crate) fn import_theme(self: &Rc<Self>) {
         use nuk_shell::dialogs::{FileFilter, FileOptions, pick_file};
         if self.quiet {
@@ -436,7 +466,7 @@ impl App {
         }
         let Some(ui) = self.window() else { return };
         let filters = [FileFilter { name: "Theme file (*.json)", extensions: &["json"] }];
-        let picked = pick_file(ui.window(), FileOptions { title: Some("Import a theme file"), filters: &filters, ..FileOptions::default() });
+        let picked = pick_file(ui.window(), FileOptions { title: Some("Import a Theme File"), filters: &filters, ..FileOptions::default() });
         let app = self.me.clone();
         let _ = slint::spawn_local(async move {
             if let Some(path) = picked.await
@@ -566,6 +596,7 @@ impl App {
         let settings = self.settings();
         let Some(ui) = self.window() else { return };
         let s = ui.global::<AppState>();
+        s.set_settings_pane(self.pane().id().into());
         s.set_theme_id(selected.to_string().into());
         s.set_theme_problem(problem.into());
         s.set_material(settings.material.id().into());

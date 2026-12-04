@@ -1,54 +1,61 @@
 // Home: the page to replace. Start here: ui/pages/home.slint; Rust side: src/app.rs.
+//
+// The page is a scrolling column under the toolbar (the toolbar's own buttons are in ui/app.slint): a Large Title, a FormSection
+// of rows (HIG inset grouped list), and an app-owned widget.
 import { Theme } from "@nuk/tokens.slint";
-import { Button, ButtonKind } from "@nuk/button.slint";
+import { Button } from "@nuk/button.slint";
 import { ScrollArea } from "@nuk/scroll.slint";
+import { FormSection, FormRow, LinkRow } from "@nuk/form.slint";
+import { KitText, TextStyle } from "@nuk/type.slint";
 import { AppState } from "../state.slint";
 import { HeroCard } from "../widgets/hero-card.slint";
 
 export component HomePage inherits Rectangle {
     ScrollArea {
-        content-padding: Theme.t.space.xl;
-        content-spacing: Theme.t.space.l;
+        // The scroll edge: the content fades out under the toolbar while it is scrolled.
+        edge-top: true;
+        content-padding: 0px;
 
         HorizontalLayout {
             alignment: center;
+            padding: Theme.t.space.xl;
+            // A centred column of 720 px at most (see the panes of settings.slint for why it asks for its width).
             VerticalLayout {
-                horizontal-stretch: 1;
+                preferred-width: 720px;
                 max-width: 720px;
-                spacing: Theme.t.space.l;
+                alignment: start;
+                spacing: Theme.t.space.xl;
 
-                Text {
-                    text: AppState.display-name;
-                    color: Theme.t.label;
-                    font-size: Theme.t.font.title1;
-                    font-weight: Theme.t.font.weight-semibold;
+                KitText {
+                    text: @tr("Welcome");
+                    style: TextStyle.large-title;
+                    emphasized: true;
+                    wrap: word-wrap;
+                }
+                FormSection {
+                    title: @tr("Getting Started");
+                    footer: @tr("Start here: ui/pages/home.slint. The Rust side is src/app.rs.");
+                    LinkRow {
+                        first: true;
+                        label: @tr("Open Settings");
+                        activated => {
+                            AppState.page-changed("settings");
+                        }
+                    }
+                    FormRow {
+                        label: @tr("Show a toast");
+                        description: @tr("A short message over the page; it goes away by itself.");
+                        Button {
+                            text: @tr("Show Toast");
+                            clicked => {
+                                AppState.toast-demo();
+                            }
+                        }
+                    }
                 }
                 HeroCard {
                     title: AppState.display-name;
                     text: @tr("An app-owned widget: a glass card with a band in the app's own hero colours (ui/widgets/hero-card.slint, themes/app-dark.json).");
-                }
-                HorizontalLayout {
-                    spacing: Theme.t.space.s;
-                    alignment: start;
-                    Button {
-                        text: @tr("Show a toast");
-                        kind: ButtonKind.primary;
-                        clicked => {
-                            AppState.toast-demo();
-                        }
-                    }
-                    Button {
-                        text: @tr("Open settings");
-                        clicked => {
-                            AppState.page-changed("settings");
-                        }
-                    }
-                }
-                Text {
-                    text: @tr("Start here: ui/pages/home.slint.");
-                    color: Theme.t.label-secondary;
-                    font-size: Theme.t.font.subheadline;
-                    wrap: word-wrap;
                 }
             }
         }

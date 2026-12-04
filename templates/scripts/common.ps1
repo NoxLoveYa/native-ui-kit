@@ -15,7 +15,7 @@ $Root = (Resolve-Path (Join-Path $Here "..\..")).Path
 Import-WinTools          # reads only
 $Check = Join-Path $Root "target\template-check"
 $CheckTarget = Join-Path $Check "target"                  # the shared CARGO_TARGET_DIR of every sample
-$Shots = Join-Path $Root "docs\design\phase-5-shots"      # git-ignored (they show the owner's desktop backdrop)
+$Shots = Join-Path $Root "docs\design\phase-hig-shots"    # git-ignored (they show the owner's desktop backdrop); every picture is named template-*
 $Scratch = Join-Path $env:TEMP "nuk-template-checks"
 $script:Cn = 0           # commands sent so far (the app numbers them the same way)
 $script:ALog = $null     # the --log file of the running app
@@ -145,12 +145,12 @@ function Invoke-Native([string]$Exe, [string[]]$ArgList, [string]$Dir, [string]$
     return $p.ExitCode
 }
 
-# Runs cargo in a sample folder with the shared target dir and -D warnings (one flag set for every build of the proof, so
+# Runs cargo in a sample folder with the shared target dir and warnings denied (CARGO_BUILD_WARNINGS=deny: it does not change the compiler flags, so
 # the dependencies compile once per profile). Returns the exit code; the output goes to the log file and is shown only
 # on a failure.
 function Invoke-Cargo([string]$Dir, [string[]]$CargoArgs, [string]$LogName) {
     $log = Join-Path $Scratch $LogName
-    $code = Invoke-Native "cargo" $CargoArgs $Dir $log @{ CARGO_TARGET_DIR = $CheckTarget; RUSTFLAGS = "-D warnings" }
+    $code = Invoke-Native "cargo" $CargoArgs $Dir $log @{ CARGO_TARGET_DIR = $CheckTarget; CARGO_BUILD_WARNINGS = "deny" }
     if ($code -ne 0) {
         Write-Host "  cargo $($CargoArgs -join ' ') failed in $Dir (log: $log); the last lines:"
         Get-Content $log -Tail 30 | ForEach-Object { Write-Host "    $_" }

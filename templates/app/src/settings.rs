@@ -4,8 +4,10 @@
 //! is here. Autostart is not stored here: the registry is the truth (it also sees Task Manager's switch).
 //!
 //! ```json
-//! { "version": 1, "close-to-tray": false, "window-material": "theme" }
+//! { "version": 1, "close-to-tray": false, "window-material": "theme", "last-pane": "general" }
 //! ```
+//!
+//! `last-pane` is the Settings pane that was open last (HIG: Settings reopens on the most recently viewed pane).
 
 use crate::app::App;
 use crate::ui::{AppState, AppWindow};
@@ -41,10 +43,10 @@ impl Material {
         }
     }
 
-    /// The words of the theme editor's "Window material" row.
+    /// The words of the theme editor's "Window material" row (menu items: Title Case).
     pub(crate) fn label(self) -> &'static str {
         match self {
-            Material::Theme => "Theme default",
+            Material::Theme => "Theme Default",
             Material::Off => "Off",
             Material::Acrylic => "Acrylic",
             Material::Mica => "Mica",
@@ -68,10 +70,36 @@ impl Material {
     }
 }
 
+/// The panes of the Settings page, in the order of the toolbar's picker.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Pane {
+    #[default]
+    General,
+    Appearance,
+    About,
+}
+
+impl Pane {
+    /// The id of the settings file and of `AppState.settings-pane`.
+    pub(crate) fn id(self) -> &'static str {
+        match self {
+            Pane::General => "general",
+            Pane::Appearance => "appearance",
+            Pane::About => "about",
+        }
+    }
+
+    pub(crate) fn parse(id: &str) -> Option<Pane> {
+        [Pane::General, Pane::Appearance, Pane::About].into_iter().find(|p| p.id() == id)
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Settings {
     pub(crate) close_to_tray: bool,
     pub(crate) material: Material,
+    /// The Settings pane that was open last.
+    pub(crate) last_pane: Pane,
 }
 
 impl Settings {
@@ -101,6 +129,14 @@ impl Settings {
             Some(_) => problems.push("window-material is not text"),
             None => {}
         }
+        match map.get("last-pane") {
+            Some(Value::String(id)) => match Pane::parse(id) {
+                Some(p) => s.last_pane = p,
+                None => problems.push("last-pane is not general, appearance or about"),
+            },
+            Some(_) => problems.push("last-pane is not text"),
+            None => {}
+        }
         (s, (!problems.is_empty()).then(|| problems.join("; ")))
     }
 
@@ -114,7 +150,7 @@ impl Settings {
     }
 
     pub(crate) fn to_json(&self) -> String {
-        let v = json!({ "version": 1, "close-to-tray": self.close_to_tray, "window-material": self.material.id() });
+        let v = json!({ "version": 1, "close-to-tray": self.close_to_tray, "window-material": self.material.id(), "last-pane": self.last_pane.id() });
         // A `json!` object always serializes.
         serde_json::to_string_pretty(&v).unwrap_or_default() + "\n"
     }
@@ -163,6 +199,15 @@ pub(crate) fn wire(app: &Rc<App>, ui: &AppWindow) {
         move |id| {
             if let Some(app) = app.upgrade() {
                 app.show_page(&id);
+            }
+        }
+    });
+    s.on_pane_changed({
+        let app = Rc::downgrade(app);
+        move |id| {
+            if let Some(app) = app.upgrade() {
+                // A refused id only puts the picker back (`set_pane` refreshes); the test channel shows the reason.
+                let _ = app.set_pane(&id);
             }
         }
     });

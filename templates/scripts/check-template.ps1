@@ -1,14 +1,17 @@
 # check-template.ps1: the proof of the app template (docs/design/phase-5-app-template.md, section 9).
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File templates\scripts\check-template.ps1          # S1-S15, no window
-#   powershell -NoProfile -ExecutionPolicy Bypass -File templates\scripts\check-template.ps1 -Gui     # G1-G15, quiet, watched
+#   powershell -NoProfile -ExecutionPolicy Bypass -File templates\scripts\check-template.ps1 -Gui     # G1-G17, quiet, watched
+#
+# (v2 design, HIG redesign WP6: sidebar + toolbar layout, Settings as three panes, `last-pane` in settings.json; the pictures go to
+# docs\design\phase-hig-shots\template-*.png; G16 and G17 are new.)
 #
 # Static part: generates four samples of the cargo-generate template into target\template-check\ (git-ignored):
 #   tpl-full    every service on, dialogs on, theme editor on, kit by path, GPL        (version 1.2.3)
 #   tpl-minimal tray, autostart, single instance, dialogs and theme editor all off, kit by path
 #   tpl-rf      like tpl-full with the slint-royalty-free licence (the About card shows AboutSlint)
 #   tpl-git     like tpl-full with the kit by git + tag (the kit has no remote yet: generated and parsed, never built)
-# and builds, lints, tests and measures them. One shared CARGO_TARGET_DIR and one RUSTFLAGS ("-D warnings") for every
+# and builds, lints, tests and measures them. One shared CARGO_TARGET_DIR and CARGO_BUILD_WARNINGS=deny (not RUSTFLAGS) for every
 # build, so the dependencies compile once per profile. Opens no window.
 #
 # GUI part (-Gui): runs the `test-control` builds of the samples quiet (`--quiet --control stdin`), under the focus
@@ -54,11 +57,22 @@ $Variants = [ordered]@{
 $Built = "tpl-full", "tpl-minimal", "tpl-rf"               # the samples that are built (tpl-git only parses)
 
 # What the proof must leave as it found it: the kit's working tree and lock file (S14).
+#
+# Scoped to what the proof can touch: the template's files (a content hash, which also sees a file that was already modified)
+# and the lock file. Other agents edit the rest of the working tree while a proof runs (a wave runs packages in parallel), so
+# the whole `git status` would fail on their edits.
 function Get-KitState {
     Push-Location $Root
     try {
-        $status = (& git status --porcelain) -join "`n"
-        return [pscustomobject]@{ Status = $status; Lock = (Get-FileHash (Join-Path $Root "Cargo.lock") -Algorithm SHA256).Hash }
+        $sha = [System.Security.Cryptography.SHA256]::Create()
+        $lines = Get-ChildItem (Join-Path $Root "templates") -Recurse -File -Force | Sort-Object FullName | ForEach-Object {
+            "$($_.FullName.Substring($Root.Length)) $((Get-FileHash $_.FullName -Algorithm SHA256).Hash)"
+        }
+        $status = (& git status --porcelain -- Cargo.toml Cargo.lock templates) -join "`n"
+        return [pscustomobject]@{
+            Status = $status; Templates = $sha.ComputeHash([Text.Encoding]::UTF8.GetBytes(($lines -join "`n"))) -join ""
+            Lock = (Get-FileHash (Join-Path $Root "Cargo.lock") -Algorithm SHA256).Hash
+        }
     } finally { Pop-Location }
 }
 $KitBefore = Get-KitState
@@ -179,11 +193,11 @@ function Test-Static {
         $t = [Diagnostics.Stopwatch]::StartNew()
         $code = Invoke-Cargo $dir @("build") "$name-build.log"
         $Timings["build $name debug$(if ($coldTarget -and $name -eq 'tpl-full') { ' (cold target dir)' } else { '' }) (s)"] = [math]::Round($t.Elapsed.TotalSeconds, 1)
-        Check "S8 $name cargo build (-D warnings)" ($code -eq 0) "$($Timings.Keys | Select-Object -Last 1) = $($Timings[($Timings.Keys | Select-Object -Last 1)])"
+        Check "S8 $name cargo build (warnings denied)" ($code -eq 0) "$($Timings.Keys | Select-Object -Last 1) = $($Timings[($Timings.Keys | Select-Object -Last 1)])"
         $t.Restart()
         $code = Invoke-Cargo $dir @("build", "--features", "test-control") "$name-build-tc.log"
         $Timings["build $name debug test-control (s)"] = [math]::Round($t.Elapsed.TotalSeconds, 1)
-        Check "S8 $name cargo build --features test-control (-D warnings)" ($code -eq 0) "$($Timings["build $name debug test-control (s)"]) s"
+        Check "S8 $name cargo build --features test-control (warnings denied)" ($code -eq 0) "$($Timings["build $name debug test-control (s)"]) s"
         if ($name -eq "tpl-full" -and $code -eq 0) {
             $t.Restart()
             [void](Invoke-Cargo $dir @("build", "--features", "test-control") "$name-build-noop.log")
@@ -195,7 +209,7 @@ function Test-Static {
         $t = [Diagnostics.Stopwatch]::StartNew()
         $code = Invoke-Cargo $dir @("clippy", "--all-targets", "--features", "test-control", "--", "-D", "warnings") "$name-clippy.log"
         $Timings["clippy $name (s)"] = [math]::Round($t.Elapsed.TotalSeconds, 1)
-        Check "S9 $name cargo clippy --all-targets --features test-control -D warnings" ($code -eq 0) "$($Timings["clippy $name (s)"]) s"
+        Check "S9 $name cargo clippy --all-targets --features test-control, warnings denied" ($code -eq 0) "$($Timings["clippy $name (s)"]) s"
     }
     $tNames = "brand_themes_pass_contrast", "app_token_files_match_the_struct", "settings_round_trip", "arguments", "app_id_is_valid"
     foreach ($name in $Built) {
@@ -293,7 +307,7 @@ public static class PeRes
         if (-not $v.ProductVersion.StartsWith($d.version)) { $wrong += "ProductVersion='$($v.ProductVersion)'" }
         if ($v.LegalCopyright -notlike "Copyright (C) * $($d.publisher)") { $wrong += "LegalCopyright='$($v.LegalCopyright)'" }
         $groups = [PeRes]::Count($exe, 14); $icons = [PeRes]::Count($exe, 3)
-        $png = Join-Path $Shots "icon-$name.png"
+        $png = Join-Path $Shots "template-icon-$name.png"
         $ico = [System.Drawing.Icon]::ExtractAssociatedIcon($exe)
         $bmp = $ico.ToBitmap()
         $big = New-Object System.Drawing.Bitmap ($bmp.Width * 8), ($bmp.Height * 8)
@@ -593,6 +607,34 @@ function Run-GuiChecks($Exes) {
         Check "G8 close-to-tray off, close: the process exits within 3 s" $exited "exited=$exited code=$(if ($exited) { $p.ExitCode })"
     } -KeepData }
 
+    # ---- G16: last-pane (T3 extended): the Settings pane is remembered in settings.json across starts ------------------------------------------
+    Section "G16a" { Invoke-Run $Exes.full "G16a" {
+        param($p, $log)
+        $h = Test-Start "G16" $p $log $dFull
+        $r = Send-Control $p "ping"
+        Check "G16 first start: the Settings pane is General (the first)" ($r.ok -and $r.result.pane -eq "general") ($r.result | ConvertTo-Json -Compress)
+        $r = Send-Control $p "pane appearance"
+        $s = Send-Control $p "settings"
+        $json = if ($s -and $s.ok) { $s.result.text | ConvertFrom-Json } else { $null }
+        Check "G16 pane appearance: the answer says appearance and settings.json has last-pane appearance" ($r.ok -and $r.result.pane -eq "appearance" -and $json.'last-pane' -eq "appearance") "settings=$($s.result.text -replace '\s+', ' ')"
+        $r = Send-Control $p "pane advanced"
+        $ping = Send-Control $p "ping"
+        Check "G16 an unknown pane is refused and the pane stays Appearance" ($r -and -not $r.ok -and $ping.result.pane -eq "appearance") "error=$($r.error) pane=$($ping.result.pane)"
+        $r = Send-Control $p "notices open"
+        $r2 = Send-Control $p "notices close"
+        Check "G17 notices open and close answer (the licences Sheet follows AppState.notices-open)" ($r.ok -and $r.result.open -eq $true -and $r2.ok -and $r2.result.open -eq $false) "open=$($r.result.open) close=$($r2.result.open)"
+    } }
+    Section "G16b" { Invoke-Run $Exes.full "G16b" {
+        param($p, $log)
+        $h = Test-Start "G16b" $p $log $dFull
+        $r = Send-Control $p "ping"
+        Check "G16 second start: the pane is the one left open (Appearance)" ($r.ok -and $r.result.pane -eq "appearance") ($r.result | ConvertTo-Json -Compress)
+        [void](Send-Control $p "pane about")
+        $s = Send-Control $p "settings"
+        $json = if ($s -and $s.ok) { $s.result.text | ConvertFrom-Json } else { $null }
+        Check "G16 pane about is saved as last-pane about; the other settings keep their keys" ($json.'last-pane' -eq "about" -and $json.version -eq 1 -and $json.'window-material' -eq "theme" -and $json.'close-to-tray' -eq $false) "settings=$($s.result.text -replace '\s+', ' ')"
+    } -KeepData }
+
     # ---- G11: pictures --------------------------------------------------------------------------------------------------------------------
     foreach ($v in @(@("full", $Exes.full, $dFull, "tpl-full"), @("rf", $Exes.rf, $dRf, "tpl-rf"))) {
         $vt = $v[0]; $appExe = $v[1]; $title = $v[2]; $stem = $v[3]
@@ -603,23 +645,42 @@ function Run-GuiChecks($Exes) {
             foreach ($mode in "dark", "light") {
                 [void](Send-Control $p "theme builtin:$stem-$mode")
                 Start-Sleep -Milliseconds 500
-                foreach ($page in "home", "settings", "themes") {
-                    [void](Send-Control $p "page $page")
-                    Start-Sleep -Milliseconds 800
-                    $made += (Save-Shot $p "$vt-$mode-$page.png")
-                }
-                # the whole Settings page (the About card is below the fold of 960x640): a taller window, then back
+                # Home, each Settings pane (the toolbar's picker names the pane), the editor page
+                [void](Send-Control $p "page home")
+                Start-Sleep -Milliseconds 800
+                $made += (Save-Shot $p "template-$vt-$mode-home.png")
                 [void](Send-Control $p "page settings")
-                $rs = Send-Control $p "size 960 1000"
+                foreach ($pane in "general", "appearance", "about") {
+                    [void](Send-Control $p "pane $pane")
+                    Start-Sleep -Milliseconds 800
+                    $made += (Save-Shot $p "template-$vt-$mode-settings-$pane.png")
+                }
+                # the licences Sheet over the About pane, then closed again
+                [void](Send-Control $p "notices open")
                 Start-Sleep -Milliseconds 900
-                $made += (Save-Shot $p "$vt-$mode-settings-about.png")
+                $made += (Save-Shot $p "template-$vt-$mode-licenses-sheet.png")
+                [void](Send-Control $p "notices close")
+                Start-Sleep -Milliseconds 400
+                [void](Send-Control $p "page themes")
+                Start-Sleep -Milliseconds 800
+                $made += (Save-Shot $p "template-$vt-$mode-themes.png")
+                # a window under 760 px: the docked sidebar hides and the toolbar's toggle opens it as an overlay
+                [void](Send-Control $p "page home")
+                [void](Send-Control $p "size 700 640")
+                Start-Sleep -Milliseconds 900
+                $made += (Save-Shot $p "template-$vt-$mode-home-narrow.png")
+                # the window's minimum width (560 px): the Appearance pane stacks the Theme Files row
+                [void](Send-Control $p "page settings")
+                [void](Send-Control $p "pane appearance")
+                [void](Send-Control $p "size 560 640")
+                Start-Sleep -Milliseconds 900
+                $made += (Save-Shot $p "template-$vt-$mode-settings-appearance-narrow.png")
                 [void](Send-Control $p "size 960 640")
                 Start-Sleep -Milliseconds 400
-                [void](Send-Control $p "page home")
             }
             $files = @($made | Where-Object { $_ } | ForEach-Object { Get-Item $_ })
             $stale = @($files | Where-Object { $_.Length -lt 10KB })
-            Check "G11 $vt pictures: 8 of them, each above 10 KB" ($files.Count -eq 8 -and $stale.Count -eq 0) (($files | ForEach-Object { "$($_.Name) $([math]::Round($_.Length / 1KB)) KB" }) -join ", ")
+            Check "G11 $vt pictures: 16 of them (Home, 3 Settings panes, the licences Sheet, the editor, Home narrow, Appearance at 560 px; both themes), each above 10 KB" ($files.Count -eq 16 -and $stale.Count -eq 0) (($files | ForEach-Object { "$($_.Name) $([math]::Round($_.Length / 1KB)) KB" }) -join ", ")
         } }
     }
 
@@ -629,6 +690,10 @@ function Run-GuiChecks($Exes) {
         $h = Test-Start "G12" $p $log $dMin
         $r = Send-Control $p "ping"
         Check "G12 ping: no tray in this build" ($r.ok -and $r.result.tray -eq $false) ""
+        # no autostart and no tray: no General pane, Settings opens on Appearance and a request for General is refused
+        $r = Send-Control $p "pane general"
+        $ping = Send-Control $p "ping"
+        Check "G12 no General pane in this build: the pane is Appearance, 'pane general' is refused" ($r -and -not $r.ok -and $ping.result.pane -eq "appearance") "error=$($r.error) pane=$($ping.result.pane)"
         Test-ThemeSwitch "G12" $p $log $h "builtin:tpl-minimal-dark"
         [void](Send-Control $p "close")
         $exited = $p.WaitForExit(3000)
@@ -672,14 +737,15 @@ $script:Startups = @()
 # ======================================================================================================================
 
 $script:WatcherBad = $false
-$mode = if ($Gui) { "GUI part (G1-G15)" } else { "static part (S1-S15)" }
+$mode = if ($Gui) { "GUI part (G1-G17)" } else { "static part (S1-S15)" }
 "check-template: $mode, kit $Root"
 try {
     if ($Gui) { Section "gui" { Test-Gui } } else { Section "static" { Test-Static } }
 } finally {
     $after = Get-KitState
     # S14: the proof leaves the kit as it found it (the samples, the bin folder and the pictures are git-ignored)
-    Check "S14 the kit is untouched: git status and Cargo.lock are as they were at the start" ($after.Status -eq $KitBefore.Status -and $after.Lock -eq $KitBefore.Lock) $(if ($after.Status -ne $KitBefore.Status) { "git status changed:`n$($after.Status)" } else { "" })
+    $same = ($after.Status -eq $KitBefore.Status -and $after.Templates -eq $KitBefore.Templates -and $after.Lock -eq $KitBefore.Lock)
+    Check "S14 the kit is untouched: the template files, git status of them and Cargo.lock are as they were at the start" $same $(if (-not $same) { "templates changed: $($after.Templates -ne $KitBefore.Templates); lock changed: $($after.Lock -ne $KitBefore.Lock); git status:`n$($after.Status)" } else { "" })
 }
 if (-not $Gui) {
     "---- timings ----"

@@ -114,7 +114,7 @@ default = true
 
 [placeholders.dialogs]
 type = "bool"
-prompt = "File dialogs (the 'Import theme file' button; pulls in rfd)?"
+prompt = "File dialogs (the 'Import…' button; pulls in rfd)?"
 default = false
 
 [placeholders.theme_editor]

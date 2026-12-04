@@ -7,6 +7,12 @@ import { SelectOption } from "@nuk/select.slint";
 export global AppState {
     // home | settings | themes. Only Rust writes it (leaving the editor may ask first): the pages call page-changed.
     in property <string> page: "home";
+    // The Settings pane that shows: general | appearance | about. The pane picker of the toolbar is bound to it two-way;
+    // Rust keeps it (and `last-pane` of settings.json) in step through pane-changed. HIG: Settings reopens on the
+    // most recently viewed pane.
+    in-out property <string> settings-pane: "general";
+    // The third-party licences Sheet is open. The About pane sets it, the Sheet (ui/app.slint) clears it when it closes.
+    in-out property <bool> notices-open: false;
 
     in property <string> display-name;
     in property <string> version;
@@ -39,6 +45,7 @@ export global AppState {
     in property <string> notices;
 
     callback page-changed(string);
+    callback pane-changed(string);
     callback select-theme(string);
     callback choose-material(string);
     callback edit-themes();

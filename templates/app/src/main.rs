@@ -384,31 +384,41 @@ mod tests {
     /// T3: the settings file.
     #[test]
     fn settings_round_trip() {
-        use settings::{Material, Settings};
+        use settings::{Material, Pane, Settings};
         // Garbage, a missing file and wrong types give the defaults, with a word for the log (none for a missing file).
         assert_eq!(Settings::parse("not json"), (Settings::default(), Some("not a JSON object; using the defaults".into())));
         assert_eq!(Settings::parse("[]").0, Settings::default());
-        let (s, problem) = Settings::parse(r#"{ "close-to-tray": 3, "window-material": "glass" }"#);
+        let (s, problem) = Settings::parse(r#"{ "close-to-tray": 3, "window-material": "glass", "last-pane": 7 }"#);
         assert_eq!(s, Settings::default());
-        assert!(problem.is_some());
-        // Unknown keys are ignored, known ones read.
-        let (s, problem) = Settings::parse(r#"{ "version": 9, "close-to-tray": true, "window-material": "mica-alt", "later": [1] }"#);
-        assert_eq!(s, Settings { close_to_tray: true, material: Material::MicaAlt });
+        assert!(problem.is_some_and(|p| p.contains("last-pane is not text")));
+        // A pane that is not one of the three keeps the default pane and is named in the log.
+        let (s, problem) = Settings::parse(r#"{ "last-pane": "advanced" }"#);
+        assert_eq!(s, Settings::default());
+        assert!(problem.is_some_and(|p| p.contains("last-pane is not general, appearance or about")));
+        // Unknown keys are ignored, known ones read; a file from before `last-pane` reads the default pane.
+        let (s, problem) = Settings::parse(r#"{ "version": 9, "close-to-tray": true, "window-material": "mica-alt", "last-pane": "about", "later": [1] }"#);
+        assert_eq!(s, Settings { close_to_tray: true, material: Material::MicaAlt, last_pane: Pane::About });
+        assert_eq!(problem, None);
+        let (s, problem) = Settings::parse(r#"{ "version": 1, "close-to-tray": true, "window-material": "none" }"#);
+        assert_eq!(s, Settings { close_to_tray: true, material: Material::Off, last_pane: Pane::General });
         assert_eq!(problem, None);
         // Save, load: the same; an unknown key is not written back.
         let dir = std::env::temp_dir().join(format!("{}-settings-test-{}", env!("CARGO_PKG_NAME"), std::process::id()));
         let path = dir.join("settings.json");
         assert_eq!(Settings::load(&path), (Settings::default(), None), "no file: the defaults, nothing to log");
-        let saved = Settings { close_to_tray: true, material: Material::Off };
+        let saved = Settings { close_to_tray: true, material: Material::Off, last_pane: Pane::Appearance };
         saved.save(&path).unwrap();
         assert_eq!(Settings::load(&path), (saved.clone(), None));
         let text = std::fs::read_to_string(&path).unwrap();
-        assert!(text.contains("\"version\": 1") && text.contains("\"window-material\": \"none\""), "{text}");
+        assert!(text.contains("\"version\": 1") && text.contains("\"window-material\": \"none\"") && text.contains("\"last-pane\": \"appearance\""), "{text}");
         assert!(!dir.join("settings.json.tmp").exists(), "the temp file is gone after the rename");
         let _ = std::fs::remove_dir_all(&dir);
-        // Every material has an id that parses back.
+        // Every material and every pane has an id that parses back.
         for m in Material::ALL {
             assert_eq!(Material::parse(m.id()), Some(m));
+        }
+        for p in [Pane::General, Pane::Appearance, Pane::About] {
+            assert_eq!(Pane::parse(p.id()), Some(p));
         }
     }
     {%- if dialogs %}
