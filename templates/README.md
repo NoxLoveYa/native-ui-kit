@@ -12,16 +12,16 @@ cargo install cargo-generate --locked --version 0.26.0
 
 ### Use it
 
-From a local checkout of this repository (what works today: the repository has no remote yet):
-
-```text
-cargo generate --path <repo>\templates\app --name my-app --define kit_source=path --define kit_path=<repo>
-```
-
-From git, once the repository is pushed and tagged (the app then takes the kit as a git dependency pinned by tag):
+From git (the app takes the kit as a git dependency pinned by tag):
 
 ```text
 cargo generate --git https://github.com/NoxLoveYa/native-ui-kit --tag v0.1.0 templates/app --name my-app
+```
+
+From a local checkout of this repository (`<repo>` is its path; `kit_path` takes forward slashes):
+
+```text
+cargo generate --path <repo>\templates\app --name my-app --define kit_source=path --define kit_path=<repo with forward slashes>
 ```
 
 cargo-generate prompts for every placeholder that has no `--define`. Non-interactive: add `--silent` (it needs `--name`) and a `--define` for every placeholder you want to change from its default. Add `--no-workspace` when the destination is inside another Cargo workspace (cargo-generate would add the new crate to its members; the generated app is its own workspace root).
@@ -50,7 +50,7 @@ Then `cd my-app` and `cargo run`. No file needs a hand edit before the first run
 | `kit_source` | `git` | `git`, `path` | how `Cargo.toml` reaches the kit |
 | `kit_git` | `https://github.com/NoxLoveYa/native-ui-kit` | `https://…` | the git dependency, `.cargo/config.toml.example` |
 | `kit_tag` | `v0.1.0` | `vX.Y.Z` | the git dependency |
-| `kit_path` | `<repo>` | no quote, no backslash | asked only for `kit_source = path` |
+| `kit_path` | a path on the maintainer's machine: always pass your own | no quote, no backslash | asked only for `kit_source = path` |
 
 `year` is set by `pre.rhai` from the date.
 
