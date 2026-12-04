@@ -79,23 +79,25 @@ component AppearancePane inherits Pane {
                 }
             }
         }
-        if AppState.theme-problem != "": FormRow {
+        if AppState.theme-problem != "": problem-row := FormRow {
             icon: Icons.warn;
             label: AppState.theme-problem;
             description: AppState.has-editor ? @tr("Open the theme in the editor to see what to fix.") : @tr("Fix the file in the theme folder.");
             if AppState.has-editor: Button {
                 text: @tr("Show Problems");
                 kind: ButtonKind.ghost;
+                description: problem-row.description;
                 clicked => {
                     AppState.edit-themes();
                 }
             }
         }
-        FormRow {
+        material-row := FormRow {
             label: @tr("Window material");
             description: AppState.material-enabled ? @tr("Shows the desktop colour through the window.") : AppState.material-reason;
             Select {
                 label: @tr("Window material");
+                description: material-row.description;
                 options: AppState.materials;
                 value <=> AppState.material;
                 enabled: AppState.material-enabled;
@@ -114,13 +116,14 @@ component AppearancePane inherits Pane {
 
     FormSection {
         title: @tr("Theme Files");
-        FormRow {
+        files-row := FormRow {
             first: true;
             stacked: root.compact;
             label: @tr("Add or change theme files");
             description: @tr("Files dropped in the folder appear in the list at once.");
             Button {
                 text: @tr("Open Folder");
+                description: files-row.description;
                 clicked => {
                     AppState.open-themes-folder();
                 }

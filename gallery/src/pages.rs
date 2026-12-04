@@ -5,17 +5,13 @@
 /// A row of the page list is a row of the kit Sidebar.
 use crate::ui::SidebarItem as PageRow;
 
-/// Whether a page is finished.
+/// Whether a page is finished. Every page is: WP7 built the last one.
 pub(crate) enum Status {
     /// Done.
     Ready,
-    /// Filled by a later phase (the badge text). No page is planned now: WP7 built the last one.
-    #[allow(dead_code)]
-    Planned(&'static str),
 }
 
-/// `(id, title, section, status)`, in the order of the page list (phase-hig-redesign.md section 8.3). A page that a later
-/// package builds is `Planned` with the package's name until then; its slot, its demo module and its probe stub exist.
+/// `(id, title, section, status)`, in the order of the page list (phase-hig-redesign.md section 8.3).
 pub(crate) const PAGES: &[(&str, &str, &str, Status)] = &[
     ("themes", "Themes", "Foundations", Status::Ready),
     ("tokens", "Tokens", "Foundations", Status::Ready),
@@ -68,7 +64,6 @@ pub(crate) fn rows() -> Vec<PageRow> {
             section: (*section).into(),
             badge: match status {
                 Status::Ready => "".into(),
-                Status::Planned(phase) => (*phase).into(),
             },
         })
         .collect()

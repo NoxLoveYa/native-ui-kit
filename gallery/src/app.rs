@@ -663,7 +663,7 @@ impl App {
             .into_iter()
             .map(|d| DiagRow {
                 is_error: d.severity == Severity::Error,
-                severity: if d.severity == Severity::Error { "error" } else { "warning" }.into(),
+                severity: d.severity.as_str().into(),
                 file: d.file.as_deref().map(file_name).unwrap_or_default().into(),
                 path: d.path.into(),
                 message: d.message.into(),
@@ -685,7 +685,8 @@ impl App {
             Some(d) => format!("applied in {:.1} ms", ms(d)),
             None => "not applied yet".to_string(),
         };
-        let diag_count = self.store.diagnostics(&selected).len();
+        // A note (a version 1 file) is not a diagnostic of the footer.
+        let diag_count = self.store.diagnostics(&selected).iter().filter(|d| d.severity != Severity::Info).count();
         let note = self.note.borrow().clone();
         let material = self.material_id();
 

@@ -158,6 +158,8 @@ export component GalleryWindow inherits Window {
                 // The toolbar's title is the page that shows (HIG: the title names the content, not the app).
                 page-title: root.page-label;
                 show-sidebar-toggle: true;
+                // The overlay sidebar gives the focus back to the toggle when it closes (`opener-focus-id` below).
+                toggle-focus-id: "gallery-sidebar-toggle";
                 sidebar-open: root.narrow ? root.menu-open : root.sidebar-open;
                 toggle-sidebar => {
                     if (root.narrow) {
@@ -305,6 +307,7 @@ export component GalleryWindow inherits Window {
                     items: Gallery.pages;
                     current <=> Gallery.page;
                     open: root.narrow && root.menu-open;
+                    opener-focus-id: "gallery-sidebar-toggle";
                     selected(id) => {
                         Gallery.page-changed(id);
                         root.menu-open = false;

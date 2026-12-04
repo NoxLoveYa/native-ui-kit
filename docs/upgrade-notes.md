@@ -77,7 +77,9 @@ Every other key kept its name. The rules when names mix:
 
 - In a v2 file, a v1 key is still read, with a deprecation warning.
 - When a file sets both names, the v2 key wins and the v1 key is ignored with a warning.
-- `ThemeStoreConfig::builtin_theme` accepts a v1 file (the info note is not a warning).
+- `ThemeStoreConfig::builtin_theme` accepts a v1 file (the info note is not a warning). A v1 key in a built-in theme that
+  declares `schema-version: 2` is a warning, and `ThemeStore::new` fails on it (a built-in theme must load without a
+  warning): rename the key, or leave the file at version 1.
 
 ### Values that changed
 

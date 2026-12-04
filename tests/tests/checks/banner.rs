@@ -1,6 +1,6 @@
 //! BA1 and BA2: Banner.
 
-use super::{Check, Entry, ensure, find, settle};
+use super::{Check, Entry, advance, ensure, find, settle};
 use i_slint_backend_testing as testing;
 use nuk_tests::ui::BannerProbe;
 use slint::ComponentHandle;
@@ -11,7 +11,43 @@ pub fn checks() -> Vec<Entry> {
         ("BA1", "the action and Dismiss buttons call action and dismissed; body content is shown", ba1_callbacks),
         ("BA2", "an error is an assertive live region, the other tones polite; the name is title and detail", ba2_live_regions),
         ("BA3", "tone icons are decorative (no image node, not read twice), a one-line banner is 36 to 44 high", ba3_tone_icons),
+        ("BA4", "the busy mark turns in ten steps a second, and stands still with the system's animations off (and for any other tone)", ba4_busy_mark),
     ]
+}
+
+/// BA4: the busy mark is turned by a 100 ms timer in ten steps of 36 degrees; a banner that is not busy does not turn; with the
+/// system's "animations off" (`motion.fast` 0) the busy mark stands still, as the Spinner does, and turns again when they are on.
+/// (Before the fix the mark read the animation clock and turned whatever the system said.)
+fn ba4_busy_mark() -> Check {
+    use nuk::theme::SystemOverrides;
+    let store = crate::store()?;
+    let ui = probe()?;
+    store.attach(&ui).map_err(|e| e.to_string())?;
+    settle();
+    let steps = |ui: &BannerProbe| -> Vec<i32> {
+        let mut seen = Vec::new();
+        for _ in 0..12 {
+            advance(100);
+            seen.push(ui.get_busy_rotation().round() as i32);
+        }
+        seen
+    };
+    let on = steps(&ui);
+    let distinct: std::collections::BTreeSet<i32> = on.iter().copied().collect();
+    ensure(distinct.len() == 10 && distinct.iter().all(|d| d % 36 == 0), || format!("the busy mark did not turn in ten 36 degree steps: {on:?}"))?;
+    ensure(ui.get_info_rotation() == 0.0, || format!("an info banner turns: {}", ui.get_info_rotation()))?;
+
+    let mut off = SystemOverrides::default();
+    off.animations = false;
+    store.set_system_overrides(off);
+    settle();
+    let still = steps(&ui);
+    ensure(still.iter().all(|&d| d == 0), || format!("the busy mark turns with the system's animations off: {still:?}"))?;
+
+    store.set_system_overrides(SystemOverrides::default());
+    settle();
+    let again: std::collections::BTreeSet<i32> = steps(&ui).into_iter().collect();
+    ensure(again.len() == 10, || format!("the busy mark did not turn again once animations were on: {again:?}"))
 }
 
 /// BA3 (HIG redesign): every tone has a mark at the leading edge (an icon, or the turning arc for busy), and none of them is an

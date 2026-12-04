@@ -43,6 +43,9 @@ impl Drop for TextScaleWatch {
     fn drop(&mut self) {
         // The handler is already gone when this fails (the settings object ended): nothing to do.
         let _ = self.settings.RemoveTextScaleFactorChanged(self.token);
+        // [`follow_text_scale`] keeps a strong handle to the store for the handler: let go of it with the guard, so a store
+        // (and the windows attached to it) is not kept alive by a subscription that no longer exists.
+        FOLLOWED.with(|f| *f.borrow_mut() = None);
     }
 }
 
@@ -74,11 +77,12 @@ thread_local! {
 }
 
 /// Set `text_scale_percent` of the store's system overrides to the current setting, and keep it current. Call it on the
-/// UI thread; hold the guard for as long as the app should follow the setting. The other overrides are kept.
+/// UI thread; hold the guard for as long as the app should follow the setting (dropping it on that thread ends the following and
+/// lets go of the store). The other overrides are kept. One store at a time: a second call replaces the first one's store.
 pub fn follow_text_scale(store: &ThemeStore) -> Option<TextScaleWatch> {
     set_percent(store, text_scale_percent());
     FOLLOWED.with(|f| *f.borrow_mut() = Some(store.clone()));
-    watch_text_scale(|percent| {
+    let watch = watch_text_scale(|percent| {
         // The event thread is not the UI thread: hop to the event loop; the store is only touched there.
         let _ = slint::invoke_from_event_loop(move || {
             FOLLOWED.with(|f| {
@@ -87,7 +91,12 @@ pub fn follow_text_scale(store: &ThemeStore) -> Option<TextScaleWatch> {
                 }
             });
         });
-    })
+    });
+    if watch.is_none() {
+        // Nothing will ever call the handler, and nobody holds a guard that would let go of the store.
+        FOLLOWED.with(|f| *f.borrow_mut() = None);
+    }
+    watch
 }
 
 /// Store `percent` without disturbing the other overrides; nothing happens (no re-apply) when it is already set.
@@ -126,5 +135,19 @@ mod tests {
         assert!(watch.is_some(), "TextScaleFactorChanged could not be subscribed to");
         drop(watch);
         eprintln!("S4: TextScaleFactor now = {p} %");
+    }
+
+    /// The guard of `follow_text_scale` owns the strong `ThemeStore` of the handler: it is there while the guard is, and gone with
+    /// it (before, the thread-local kept the store, and every window attached to it, alive for the life of the thread).
+    #[test]
+    fn dropping_the_guard_lets_go_of_the_store() {
+        use nuk::theme::{Persist, ThemeStoreConfig, UserDir};
+        let followed = || FOLLOWED.with(|f| f.borrow().is_some());
+        let store = ThemeStore::new(ThemeStoreConfig::new("dev.nuk.shell-tests").user_dir(UserDir::None).persist(Persist::None)).unwrap();
+        assert!(!followed());
+        let guard = follow_text_scale(&store).expect("TextScaleFactorChanged could not be subscribed to");
+        assert!(followed(), "the handler has no store to feed");
+        drop(guard);
+        assert!(!followed(), "the store is still held after the guard was dropped");
     }
 }

@@ -1191,9 +1191,9 @@ component IssueRow inherits SectionPiece {
             Rectangle {
                 width: 14px;
                 Icon {
-                    source: root.issue.severity == "error" ? Icons.circle-x : Icons.warn;
+                    source: root.issue.severity == "error" ? Icons.circle-x : root.issue.severity == "info" ? Icons.info : Icons.warn;
                     size: 14px;
-                    tint: root.issue.severity == "error" ? Theme.t.system-red : Theme.t.system-orange;
+                    tint: root.issue.severity == "error" ? Theme.t.system-red : root.issue.severity == "info" ? Theme.t.label-secondary : Theme.t.system-orange;
                     y: 2px;
                 }
             }

@@ -31,10 +31,10 @@ test-control = ["nuk-shell/quiet", "nuk-shell/control"]
 [dependencies]
 {%- if kit_source == "git" %}
 nuk = { git = "{{kit_git}}", tag = "{{kit_tag}}", default-features = false, features = ["renderer-femtovg-wgpu", "theme-files", "theme-watch"{% if theme_editor %}, "theme-edit"{% endif %}] }
-nuk-shell = { git = "{{kit_git}}", tag = "{{kit_tag}}", features = ["chrome"{% if tray %}, "tray"{% endif %}{% if autostart %}, "autostart"{% endif %}{% if single_instance %}, "single-instance"{% endif %}{% if dialogs %}, "dialogs"{% endif %}] }
+nuk-shell = { git = "{{kit_git}}", tag = "{{kit_tag}}", features = ["chrome", "system-appearance"{% if tray %}, "tray"{% endif %}{% if autostart %}, "autostart"{% endif %}{% if single_instance %}, "single-instance"{% endif %}{% if dialogs %}, "dialogs"{% endif %}] }
 {%- else %}
 nuk = { path = "{{kit_path}}/crates/nuk", default-features = false, features = ["renderer-femtovg-wgpu", "theme-files", "theme-watch"{% if theme_editor %}, "theme-edit"{% endif %}] }
-nuk-shell = { path = "{{kit_path}}/crates/nuk-shell", features = ["chrome"{% if tray %}, "tray"{% endif %}{% if autostart %}, "autostart"{% endif %}{% if single_instance %}, "single-instance"{% endif %}{% if dialogs %}, "dialogs"{% endif %}] }
+nuk-shell = { path = "{{kit_path}}/crates/nuk-shell", features = ["chrome", "system-appearance"{% if tray %}, "tray"{% endif %}{% if autostart %}, "autostart"{% endif %}{% if single_instance %}, "single-instance"{% endif %}{% if dialogs %}, "dialogs"{% endif %}] }
 {%- endif %}
 # The pin of the kit's own workspace: one Slint version in the whole tree.
 slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-18", "backend-winit", "accessibility"] }

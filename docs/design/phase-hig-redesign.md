@@ -568,7 +568,7 @@ Conventions of phase-3 §4.9 hold (names, disabled at opacity 0.45, skins for ev
 
 ### 7.2 New widgets
 
-Each is a new family file (R9); none imports another family except as noted.
+Each is a new family file (R9); none imports another family except as noted. **Shared files** (any family file may import them): `tokens`, `motion`, `type`, `focus`, `icon`, `glass`, `scroll`, `form` (`FormSection`, `FormRow`: `ToggleRow` in `switch.slint` is a `FormRow`) and `segment-item` (`SegmentItem`, used by `segmented.slint` and by `RadioGroup` in `checkbox.slint`; `segmented.slint` re-exports it). The named imports between families stay as the sections below note them (`search-field` imports `text-field`).
 
 ```slint
 // sidebar.slint

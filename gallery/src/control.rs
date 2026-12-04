@@ -43,7 +43,7 @@
 
 use crate::app::{App, AUTOSTART_VALUE};
 use crate::measure;
-use nuk::theme::{GlassQuality, Origin, Severity, ThemeId, ThemeStatus};
+use nuk::theme::{GlassQuality, Origin, ThemeId, ThemeStatus};
 use nuk_shell::control::{self, Answer, Options, Reply, Target};
 use serde_json::{Value, json};
 use std::rc::Rc;
@@ -260,7 +260,7 @@ fn run(app: &Rc<App>, reply: Reply, cmd: Cmd) -> Result<Answer, String> {
                 .iter()
                 .map(|d| {
                     json!({
-                        "severity": if d.severity == Severity::Error { "error" } else { "warning" },
+                        "severity": d.severity.as_str(),
                         "file": d.file.as_deref().map(|p| p.display().to_string()),
                         "path": d.path,
                         "message": d.message,

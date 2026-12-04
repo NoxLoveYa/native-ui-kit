@@ -2,7 +2,7 @@
 
 use super::{Check, Entry, ensure, find, key, settle};
 use i_slint_backend_testing as testing;
-use nuk_tests::ui::{FormProbe, FormShrinkProbe};
+use nuk_tests::ui::{FormDescribeProbe, FormProbe, FormShrinkProbe, LinkPressProbe};
 use slint::ComponentHandle;
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 
@@ -12,7 +12,62 @@ pub fn checks() -> Vec<Entry> {
         ("FS2", "FormRow: control trailing, or under the label when stacked", fs2_stacked),
         ("FS3", "FormSection is a groupbox named by its title; LinkRow is a button, Enter and Space activate it", fs3_a11y),
         ("FS4", "FormSection and FormRow keep their content height when a parent is shorter than the form (wrapped and stacked rows)", fs4_shrinking_parent),
+        ("FS5", "the section's footer is its accessible description; a control bound to `row.description` carries the row's description", fs5_descriptions),
+        ("LR1", "LinkRow: Space down, Tab away, Space up: no activation, no pressed look", lr1_space_then_tab),
     ]
+}
+
+/// FS5: the footer and the row description are decorative text (no node of their own, since KitText has `accessible-role: none`),
+/// so a screen reader gets them from the group and from the control: the FormSection is described by its footer, and a Select, a
+/// Button and a Switch given `description: row.description` carry the description of their row. A control without one has none.
+fn fs5_descriptions() -> Check {
+    let ui = FormDescribeProbe::new().map_err(|e| e.to_string())?;
+    ui.show().map_err(|e| e.to_string())?;
+    settle();
+    let described = |label: &str, role: testing::AccessibleRole, want: &str| -> Check {
+        let e = testing::ElementQuery::from_root(&ui)
+            .match_accessible_label(label)
+            .match_accessible_role(role)
+            .find_first()
+            .ok_or_else(|| format!("no {role:?} named {label:?}"))?;
+        ensure(e.accessible_description().as_deref() == Some(want), || format!("{label:?}: description {:?}, expected {want:?}", e.accessible_description()))
+    };
+    described("Devices", testing::AccessibleRole::Groupbox, "The footer says where the files go.")?;
+    described("Output", testing::AccessibleRole::Combobox, "Where the processed signal is sent.")?;
+    described("Open Folder", testing::AccessibleRole::Button, "Opens the theme folder.")?;
+    described("Tray", testing::AccessibleRole::Switch, "Keeps running in the tray.")?;
+    // no footer, no description: nothing is invented
+    let plain = testing::ElementQuery::from_root(&ui).match_accessible_label("Plain").find_first().ok_or("no section named Plain")?;
+    ensure(plain.accessible_description().as_deref().unwrap_or("").is_empty(), || format!("a section without a footer describes {:?}", plain.accessible_description()))?;
+    let button = find(&ui, "Plain button").ok_or("no Plain button")?;
+    ensure(button.accessible_description().as_deref().unwrap_or("").is_empty(), || format!("a button without a description describes {:?}", button.accessible_description()))
+}
+
+/// LR1: like the Button, a LinkRow whose Space is held when the focus leaves is not pressed any more, and the release that follows
+/// (on whatever has the focus then) does not activate it. (Before the fix the row stayed in its pressed look for good.)
+fn lr1_space_then_tab() -> Check {
+    let ui = LinkPressProbe::new().map_err(|e| e.to_string())?;
+    ui.show().map_err(|e| e.to_string())?;
+    settle();
+    ui.invoke_focus_link();
+    settle();
+    ensure(ui.get_link_focus(), || "setup: the link row did not take the focus".into())?;
+    ui.window().dispatch_event(WindowEvent::KeyPressed { text: " ".into() });
+    ensure(ui.get_link_pressed() && ui.get_links() == 0, || format!("Space down: pressed {} links {}", ui.get_link_pressed(), ui.get_links()))?;
+    ui.window().dispatch_event(WindowEvent::KeyPressed { text: Key::Tab.into() });
+    ui.window().dispatch_event(WindowEvent::KeyReleased { text: Key::Tab.into() });
+    settle();
+    ensure(ui.get_after_focus() && !ui.get_link_focus(), || format!("setup: Tab did not move the focus to the button (link {} button {})", ui.get_link_focus(), ui.get_after_focus()))?;
+    ensure(!ui.get_link_pressed(), || "the row still looks pressed after the focus left it".into())?;
+    ui.window().dispatch_event(WindowEvent::KeyReleased { text: " ".into() });
+    settle();
+    ensure(ui.get_links() == 0, || format!("a Space released after Tab activated the row ({} activations)", ui.get_links()))?;
+    // the row still works afterwards
+    ui.invoke_focus_link();
+    settle();
+    ui.window().dispatch_event(WindowEvent::KeyPressed { text: " ".into() });
+    ui.window().dispatch_event(WindowEvent::KeyReleased { text: " ".into() });
+    ensure(ui.get_links() == 1 && !ui.get_link_pressed(), || format!("a plain Space press: links {} pressed {}", ui.get_links(), ui.get_link_pressed()))
 }
 
 /// FS4 (WP5's finding): a form in a parent that is too short for it. A row's minimum was the bare `form-row` height, so the layout

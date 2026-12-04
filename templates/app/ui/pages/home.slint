@@ -42,11 +42,12 @@ export component HomePage inherits Rectangle {
                             AppState.page-changed("settings");
                         }
                     }
-                    FormRow {
+                    toast-row := FormRow {
                         label: @tr("Show a toast");
                         description: @tr("A short message over the page; it goes away by itself.");
                         Button {
                             text: @tr("Show Toast");
+                            description: toast-row.description;
                             clicked => {
                                 AppState.toast-demo();
                             }

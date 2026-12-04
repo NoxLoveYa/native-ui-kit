@@ -112,8 +112,8 @@ export component Drawer inherits Rectangle {
             }
 
             // Overlay: thick glass with the right-hand corners pushed past the window edge. Docked: lite, flat, with the
-            // 1 px line below on its leading edge. The glass's own soft leading rim (`GlassEdges.leading`) is left unlit:
-            // glass.slint (WP1) draws it without an `x`, so Slint centres it in the surface (notes of WP4).
+            // 1 px line below on its leading edge. The glass's own soft leading edge (`GlassEdges.leading`) is left unlit when
+            // docked (`lit` is the overlay's): the line below is the divider, as the Sidebar's is on its trailing edge.
             GlassSurface {
                 x: 0px;
                 width: parent.width + (root.is-overlay ? Theme.t.radius.sheet : 0px);

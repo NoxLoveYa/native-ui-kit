@@ -1,4 +1,4 @@
-// Probe of the structure checks (TB1 to TB4 of the title bar, SB1 to SB7 of the sidebar): the window layout of the HIG redesign. A
+// Probe of the structure checks (TB1 to TB5 of the title bar, SB1 to SB9 of the sidebar): the window layout of the HIG redesign. A
 // TitleBar over a stage; the bar has the sidebar header (`sidebar-width` follows the docked Sidebar), the toggle, the page title, a
 // ToolbarGroup of two ghost buttons, a spacer and the v1 actions (a Preview button and a Settings button with a Popover over the
 // same box: the settings popover). The stage holds the docked Sidebar, the content column at `x: docked-width` (a Button after the
@@ -16,6 +16,9 @@ export component TitleBarProbe inherits Window {
     // preferred, not fixed: a Window with a width binding cannot be resized
     preferred-width: 900px;
     preferred-height: 400px;
+    // The bar's app name and page title (TB5 sets long ones).
+    in-out property <string> app-title: "Probe title";
+    in-out property <string> page-name: "Chain";
     in-out property <int> preview-clicks;
     in-out property <int> panel-clicks;
     in-out property <int> toggles;
@@ -26,6 +29,8 @@ export component TitleBarProbe inherits Window {
     in-out property <bool> sidebar-open: true;
     in-out property <bool> narrow;
     in-out property <bool> menu-open;
+    // The overlay gives the focus back to the TitleBar's toggle (SB9) instead of the Settings button (SB5).
+    in-out property <bool> opener-is-toggle;
     in-out property <int> selections;
     in-out property <string> last-selected;
     in-out property <int> dismissals;
@@ -57,11 +62,12 @@ export component TitleBarProbe inherits Window {
     KitRoot {
         VerticalLayout {
             bar := TitleBar {
-                title: "Probe title";
-                page-title: "Chain";
+                title: root.app-title;
+                page-title: root.page-name;
                 sidebar-width: sb.docked-width;
                 show-sidebar-toggle: true;
                 sidebar-open: root.narrow ? root.menu-open : root.sidebar-open;
+                toggle-focus-id: "probe-toggle";
                 toggle-sidebar => {
                     root.toggles += 1;
                     if (root.narrow) {
@@ -113,7 +119,7 @@ export component TitleBarProbe inherits Window {
                     items: root.items;
                     current <=> root.nav;
                     open: root.narrow && root.menu-open;
-                    opener-focus-id: "probe-settings";
+                    opener-focus-id: root.opener-is-toggle ? "probe-toggle" : "probe-settings";
                     selected(id) => {
                         root.selections += 1;
                         root.last-selected = id;

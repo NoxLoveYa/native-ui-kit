@@ -12,8 +12,23 @@ pub fn checks() -> Vec<Entry> {
         ("ME3", "the indeterminate segment slides and comes back", me3_sweep),
         ("ME4", "the tick row is not an accessible node", me4_scale),
         ("ME5", "a progress bar is a 6 px track", me5_bar_height),
-        ("SP1", "a spinner steps its head while it runs and holds no animation when stopped; progress-indicator without a value", sp1_spinner),
+        ("SP1", "a spinner steps its head while it runs and holds no animation when stopped or hidden; progress-indicator without a value", sp1_spinner),
+        ("SP2", "the spinner and the banner's busy mark are driven by a 100 ms timer, not by the animation clock (no redraw at the display's rate)", sp2_no_animation_clock),
     ]
+}
+
+/// SP2: nothing of the Spinner (the `SpinnerTicks` component) and nothing of banner.slint reads `animation-tick()`: a read of it keeps
+/// the window redrawing every frame while the element is shown (the indeterminate bar's `Sweep` still does, by design). The slint files
+/// are read as text: the property a clock read would feed is not observable from the test backend.
+fn sp2_no_animation_clock() -> Check {
+    let meter = include_str!("../../../crates/nuk/ui/meter.slint");
+    let banner = include_str!("../../../crates/nuk/ui/banner.slint");
+    let ticks = meter.split("component SpinnerTicks").nth(1).and_then(|s| s.split("export component Spinner").next()).ok_or("meter.slint has no SpinnerTicks")?;
+    let spinner = meter.split("export component Spinner inherits").nth(1).and_then(|s| s.split("export component ProgressBar").next()).ok_or("meter.slint has no Spinner")?;
+    ensure(!ticks.contains("animation-tick") && !spinner.contains("animation-tick"), || "the Spinner reads animation-tick()".into())?;
+    ensure(ticks.contains("Timer {") && ticks.contains("interval: 100ms") && ticks.contains("running: root.turning"), || "the Spinner has no 100 ms timer that runs only while it turns".into())?;
+    ensure(!banner.contains("animation-tick"), || "banner.slint reads animation-tick()".into())?;
+    ensure(banner.contains("interval: 100ms") && banner.contains("running: root.turning"), || "the Banner has no 100 ms timer that runs only while its busy mark turns".into())
 }
 
 /// ME5: the bar is 6 px high (the capacity track of the Meter), determinate or not.
@@ -60,6 +75,20 @@ fn sp1_spinner() -> Check {
         moved.insert(ui.get_head());
     }
     ensure(moved.len() >= 3, || format!("a spinner did not start again: the head stayed in {moved:?}"))?;
+    // hidden by its own `visible`: no timer, the head holds at the top; shown again, it turns
+    ui.set_hidden(true);
+    settle();
+    advance(300);
+    ensure(ui.get_head() == 0, || format!("a hidden spinner kept turning: head {}", ui.get_head()))?;
+    advance(500);
+    ensure(ui.get_head() == 0, || format!("a hidden spinner kept turning: head {}", ui.get_head()))?;
+    ui.set_hidden(false);
+    let mut again = std::collections::BTreeSet::new();
+    for _ in 0..8 {
+        advance(50);
+        again.insert(ui.get_head());
+    }
+    ensure(again.len() >= 3, || format!("a spinner shown again did not turn: the head stayed in {again:?}"))?;
     // a spinner under an `if` is gone with it (no element, so nothing to animate)
     ensure(find(&ui, "Conditional").is_some(), || "no conditional spinner".into())?;
     ui.set_shown(false);

@@ -130,6 +130,18 @@ function Test-Static {
     $missFiles = @($off | Where-Object { -not (Test-Path (Join-Path $full $_)) })
     $missFeat = @($offFeatures | Where-Object { -not $fullToml.Contains($_) })
     Check "S3 full has all of them" ($missFiles.Count -eq 0 -and $missFeat.Count -eq 0) ("missing files: [$($missFiles -join ', ')] missing features: [$($missFeat -join ', ')]")
+    # Every sample follows the Windows text size: the `system-appearance` feature of nuk-shell and the call that is held for the
+    # app's lifetime (`let _scale = ...`: a bare `_` would drop it at once).
+    $noScale = @($full, $min, $rf, $git | Where-Object {
+        $t = Get-Content (Join-Path $_ "Cargo.toml") -Raw; $m = Get-Content (Join-Path $_ "src/main.rs") -Raw
+        -not ($t -match 'nuk-shell = \{[^\r\n]*"system-appearance"') -or -not ($m -match 'let _scale = nuk_shell::appearance::follow_text_scale\(&store\);')
+    })
+    Check "S3 every sample follows the Windows text size (system-appearance feature, follow_text_scale held in a binding)" ($noScale.Count -eq 0) ("samples without it: [$(($noScale | ForEach-Object { Split-Path $_ -Leaf }) -join ', ')]")
+    # The overlay Sidebar gives the focus back to the TitleBar's toggle when it closes.
+    $appSlint = Get-Content (Join-Path $full "ui/app.slint") -Raw
+    $toggleId = [regex]::Match($appSlint, 'toggle-focus-id:\s*"([^"]+)"').Groups[1].Value
+    $openerId = [regex]::Match($appSlint, 'opener-focus-id:\s*"([^"]+)"').Groups[1].Value
+    Check "S3 the overlay Sidebar's opener-focus-id is the TitleBar's toggle-focus-id" ($toggleId -ne "" -and $toggleId -eq $openerId) "toggle-focus-id='$toggleId' opener-focus-id='$openerId'"
     $gitToml = Get-Content (Join-Path $git "Cargo.toml") -Raw
     Check "S3 git has git+tag dependencies and no slint-project.json" ($gitToml -match 'nuk = \{ git = "https://github.com/NoxLoveYa/native-ui-kit", tag = "v0\.1\.0"' -and -not (Test-Path (Join-Path $git "slint-project.json"))) ""
 

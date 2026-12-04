@@ -16,6 +16,8 @@ pub mod ui {
     nuk::glue!(TypeProbe);
     nuk::glue!(ButtonProbe);
     nuk::glue!(ScrollProbe);
+    // The busy mark follows the system's "animations off" (BA4).
+    nuk::glue!(BannerProbe);
     // `KitFocus` is exported by probe.slint; the focus checks (F2, F3) drive the FocusProbe window with it.
     nuk::focus_glue!(FocusProbe);
     // The toast contract compiles against `KitToast` (the checks of the toast are WP4's, on their own probe).

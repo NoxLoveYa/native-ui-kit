@@ -326,6 +326,19 @@ mod tests {
         assert_eq!(kit.accent, base.accent, "bad colour: the base value stays");
     }
 
+    /// A failed build of the test gallery must show the compiler's error: with plain `--message-format=json` the diagnostics are
+    /// JSON lines on stdout (which the script parses for the exe), so the console showed nothing but "building ... failed".
+    #[test]
+    fn the_build_script_renders_the_compiler_diagnostics() {
+        let script = include_str!("../scripts/build-test-gallery.ps1");
+        let builds: Vec<&str> = script.lines().filter(|l| l.contains("\"build\"")).collect();
+        assert_eq!(builds.len(), 2, "the debug and the release build: {builds:?}");
+        for line in builds {
+            assert!(line.contains("--message-format=json-render-diagnostics"), "{line}");
+            assert!(!line.contains("--message-format=json\""), "{line}");
+        }
+    }
+
     #[test]
     fn control_argument() {
         assert_eq!(parse("--quiet --control stdin").control.as_deref(), Some("stdin"));

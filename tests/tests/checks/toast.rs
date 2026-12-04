@@ -17,7 +17,7 @@ pub fn checks() -> Vec<Entry> {
         ("TO4", "a new show replaces the text, counts seq and restarts the timer", to4_replace),
         ("TO5", "the Undo button and Ctrl+Z run the undo once; Ctrl+Z is not taken from a text field", to5_undo),
         ("TO6", "the undo outlives the toast; the next show clears it", to6_undo_lifetime),
-        ("TO7", "the message is a polite live region; Undo and Dismiss are buttons", to7_a11y),
+        ("TO7", "the message is a polite live region; Undo and Dismiss are buttons; a disabled Undo ignores its default action", to7_a11y),
         ("TO8", "Dismiss by a click hides it, and the next toast still times out", to8_dismiss),
         ("TO9", "a bare `Toast { }` compiles and sits at the bottom centre of the window", to9_bare),
         ("TO10", "an Undo that goes away with the focus does not hold later toasts", to10_undo_focus_gone),
@@ -388,7 +388,28 @@ fn to7_a11y() -> Check {
     q.show("Saved");
     settle();
     ensure(find(&ui, "Undo").is_none(), || "Undo shows without an undo".into())?;
-    ensure(find(&ui, "Saved").is_some() && find(&ui, "Dismiss").is_some(), || "the next message is not in the tree".into())
+    ensure(find(&ui, "Saved").is_some() && find(&ui, "Dismiss").is_some(), || "the next message is not in the tree".into())?;
+
+    // A node an assistive technology still holds: while the undo is on offer its default action runs it, once the toast has no undo
+    // (the link is disabled) the same node does nothing.
+    let hits = Rc::new(Cell::new(0));
+    ui.global::<KitToast>().on_undo({
+        let hits = hits.clone();
+        move || hits.set(hits.get() + 1)
+    });
+    let (_, undo_fn) = counter();
+    q.show_with_undo("Moved to step 3", undo_fn);
+    settle();
+    let held = find(&ui, "Undo").ok_or("no Undo with an undo on offer")?;
+    held.invoke_accessible_default_action();
+    settle();
+    ensure(hits.get() == 1, || format!("the default action of an enabled Undo ran the undo {} times, expected 1", hits.get()))?;
+    q.show("Saved again");
+    settle();
+    ensure(!ui.get_can_undo(), || "setup: the next show kept the undo".into())?;
+    held.invoke_accessible_default_action();
+    settle();
+    ensure(hits.get() == 1, || format!("the default action of a disabled Undo ran the undo ({} runs, expected 1)", hits.get()))
 }
 
 /// TO8: Dismiss by a click hides the toast (the focus stays on the hidden button, which must not hold the next toast).

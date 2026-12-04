@@ -4,6 +4,8 @@
 #
 # Dot-source it:   . (Join-Path $Here "build-test-gallery.ps1")      ($Here = this folder)
 #
+# Both builds pass `--message-format=json-render-diagnostics` (the artifact stream on stdout, the diagnostics as text on stderr).
+#
 # Debug: `cargo build --workspace --features nuk-gallery/test-control`, the same build world as `cargo kit-gui`,
 # `cargo kit-test` and `cargo kit-lint` (docs/dev/build-and-check.md), so nothing is compiled twice.
 # -Release (the perf A/B only): `cargo build --release -p nuk-gallery --features test-control` into the normal
@@ -11,9 +13,10 @@
 function Build-TestGallery([string]$Root, [switch]$Release) {
     Push-Location $Root
     try {
-        if ($Release) { $cargoArgs = @("build", "-q", "--release", "-p", "nuk-gallery", "--features", "test-control", "--message-format=json") }
-        else { $cargoArgs = @("build", "-q", "--workspace", "--features", "nuk-gallery/test-control", "--message-format=json") }
-        # stdout is the JSON stream; stderr (progress, diagnostics) goes to the console.
+        if ($Release) { $cargoArgs = @("build", "-q", "--release", "-p", "nuk-gallery", "--features", "test-control", "--message-format=json-render-diagnostics") }
+        else { $cargoArgs = @("build", "-q", "--workspace", "--features", "nuk-gallery/test-control", "--message-format=json-render-diagnostics") }
+        # stdout is the JSON stream of the artifacts only: json-render-diagnostics renders the compiler's warnings and errors as text
+        # on stderr (the console), so a failed build shows its error (plain `json` would hide it inside the JSON lines).
         $lines = @(& cargo @cargoArgs)
         if ($LASTEXITCODE -ne 0) { throw "building the test-control gallery failed (cargo $($cargoArgs -join ' '))" }
     } finally { Pop-Location }

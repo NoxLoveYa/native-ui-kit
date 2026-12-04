@@ -57,17 +57,25 @@ component ThemeRow inherits FormRow {
         }
     }
 
-    sel := Select {
-        width: 160px;
-        label: "Theme";
-        options: [
-            { value: "dark", label: "Liquid Dark" },
-            { value: "light", label: "Liquid Light" },
-            { value: "ocean", label: "Ocean" },
-        ];
-        value <=> root.value;
-        selected(v) => {
-            root.selected(v);
+    // The box reports its rectangle (`geom settings-theme-select`) for the hairline check (d) of check-hig.ps1.
+    Rectangle {
+        width: sel.width;
+        height: sel.height;
+        sel := Select {
+            width: 160px;
+            label: "Theme";
+            options: [
+                { value: "dark", label: "Liquid Dark" },
+                { value: "light", label: "Liquid Light" },
+                { value: "ocean", label: "Ocean" },
+            ];
+            value <=> root.value;
+            selected(v) => {
+                root.selected(v);
+            }
+        }
+        RectReporter {
+            name: "settings-theme-select";
         }
     }
 }
@@ -329,12 +337,13 @@ export component SettingsPage inherits Rectangle {
                                         Gallery.demo-event("settings", "theme", v);
                                     }
                                 }
-                                FormRow {
+                                material-row := FormRow {
                                     label: "Window material";
                                     description: "Shows the desktop colour through the window.";
                                     Select {
                                         width: 160px;
-                                        label: "Window material";
+                                        label: material-row.label;
+                                        description: material-row.description;
                                         options: [
                                             { value: "none", label: "Off" },
                                             { value: "acrylic", label: "Acrylic" },
@@ -347,12 +356,13 @@ export component SettingsPage inherits Rectangle {
                                         }
                                     }
                                 }
-                                FormRow {
+                                glass-row := FormRow {
                                     label: "Glass effects";
                                     description: "Reduced turns blur off. Windows' transparency setting also applies.";
                                     Select {
                                         width: 160px;
-                                        label: "Glass effects";
+                                        label: glass-row.label;
+                                        description: glass-row.description;
                                         options: [
                                             { value: "full", label: "Full" },
                                             { value: "reduced", label: "Reduced" },
@@ -377,7 +387,7 @@ export component SettingsPage inherits Rectangle {
                             }
                             FormSection {
                                 title: "Theme Files";
-                                FormRow {
+                                files-row := FormRow {
                                     first: true;
                                     label: "Add or change theme files";
                                     description: "Files dropped in the folder appear in the list at once.";
@@ -387,6 +397,7 @@ export component SettingsPage inherits Rectangle {
                                         open-folder := Button {
                                             text: "Open Folder";
                                             icon: Icons.folder;
+                                            description: files-row.description;
                                         }
                                         RectReporter {
                                             name: "settings-open-folder";
@@ -396,12 +407,13 @@ export component SettingsPage inherits Rectangle {
                                         text: "Import…";
                                     }
                                 }
-                                FormRow {
+                                problems-row := FormRow {
                                     label: "Ocean has 2 problems";
                                     description: "Unknown keys are ignored; values are clamped.";
                                     Button {
                                         text: "Show Problems";
                                         kind: ButtonKind.ghost;
+                                        description: problems-row.description;
                                     }
                                 }
                             }

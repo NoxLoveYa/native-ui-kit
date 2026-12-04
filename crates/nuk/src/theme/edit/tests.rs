@@ -1748,6 +1748,20 @@ fn a_v1_file_opens_under_v2_names_and_saves_as_v2() {
     assert!(!paths.iter().any(|p| p == "kit.text"), "no row has a version 1 name: {paths:?}");
     assert!(r.ed.issues().iter().any(|i| i.severity == Severity::Info && i.message.contains("schema-version 2")), "{:?}", r.ed.issues());
 
+    // The note is not a problem: the store counts the theme as healthy, the issue list says "info" (not "warning"), the
+    // banner is an info note and not the problem banner, and the file can still be saved (that rewrites it as version 2).
+    assert_eq!(r.store.themes().iter().find(|t| t.id == id("user:old")).map(|t| t.status), Some(ThemeStatus::Ok));
+    let issues = r.ed.0.borrow().issues_json();
+    let severities: Vec<&str> = issues.as_array().unwrap().iter().filter_map(|i| i["severity"].as_str()).collect();
+    assert_eq!(severities, ["info"], "the v1 note is the only issue and it is an info: {issues}");
+    let state = r.ed.0.borrow().state_json();
+    assert_eq!(state["banner-tone"], "info", "{state}");
+    let banner = state["banner"].as_str().unwrap();
+    assert_eq!(banner, "This file uses schema-version 1 names; saving rewrites it as version 2.");
+    assert!(!banner.contains("problem"), "the banner is not the problem banner: {banner}");
+    assert_eq!(state["can-save"], true, "a v1 file can be saved to migrate it");
+    assert_eq!(state["dirty"], false);
+
     r.ed.set("kit.accent", colour("#3aa0ff"), EditPhase::Commit).unwrap();
     r.ed.save().unwrap();
     let text = on_disk(&r, "old");
@@ -1757,4 +1771,23 @@ fn a_v1_file_opens_under_v2_names_and_saves_as_v2() {
     assert!(text.contains("\"subheadline\": 12") && !text.contains("\"small\""), "{text}");
     let h = parse::parse_header(&text).unwrap();
     assert!(h.issues.is_empty(), "a version 2 file reads back without a word: {:?}", h.issues);
+}
+
+/// The problem banner counts problems only: a version 1 file that also has a real one says "1 problem" (the note is not
+/// counted), as a warning, and the issue list carries both severities by name.
+#[test]
+fn the_problem_banner_does_not_count_the_v1_note() {
+    let v1 = r##"{ "schema-version": 1, "name": "Old", "mode": "dark", "extends": "builtin:liquid-dark",
+        "kit": { "text": "#102030", "acent": "#fff" } }"##;
+    let r = rig(&[("old", v1.to_string())]);
+    r.ed.open(&id("user:old")).unwrap();
+    let state = r.ed.0.borrow().state_json();
+    assert_eq!(state["banner-tone"], "warn", "{state}");
+    assert!(state["banner"].as_str().unwrap().starts_with("This file has 1 problem."), "{state}");
+    let issues = r.ed.0.borrow().issues_json();
+    let mut severities: Vec<&str> = issues.as_array().unwrap().iter().filter_map(|i| i["severity"].as_str()).collect();
+    severities.sort_unstable();
+    assert_eq!(severities, ["info", "warning"], "{issues}");
+    assert_eq!(state["can-save"], true);
+    assert_eq!((Severity::Error.as_str(), Severity::Warning.as_str(), Severity::Info.as_str()), ("error", "warning", "info"));
 }

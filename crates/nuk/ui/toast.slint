@@ -94,8 +94,11 @@ component ToastLink inherits Rectangle {
         accessible-label: root.text;
         accessible-description: root.tooltip;
         accessible-enabled: root.enabled;
+        // Not when disabled: an assistive technology holding the node (the toast's Undo goes with its undo) must not run it.
         accessible-action-default => {
-            root.clicked();
+            if (root.enabled) {
+                root.clicked();
+            }
         }
         // Enter clicks on press (not on auto-repeat); Space looks pressed on press and clicks on release, as Button does.
         key-pressed(event) => {

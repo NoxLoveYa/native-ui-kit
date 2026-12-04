@@ -24,10 +24,12 @@ import { Icon, Icons } from "icon.slint";
 
 export enum BannerTone { info, success, warn, error, busy }
 
-// The busy mark: an arc of three quarters turning once a second. It exists only while a busy banner does (an `if`), so a static
-// screen has no animation running. The turn follows `animation-tick()`, so it is cheap and starts at once.
+// The busy mark: an arc of three quarters turning once a second, in ten steps (the Banner's 100 ms Timer turns it: a bar that
+// is busy does not redraw at the display's rate). It exists only while a busy banner does (an `if`), so a static screen has no
+// animation running.
 component BusyMark inherits Rectangle {
     in property <color> tint: Theme.t.accent;
+    in property <angle> rotation;
 
     width: Theme.t.size.icon;
     height: Theme.t.size.icon;
@@ -41,7 +43,7 @@ component BusyMark inherits Rectangle {
         stroke: root.tint;
         stroke-width: 1.5px;
         stroke-line-cap: round;
-        transform-rotation: Math.mod(animation-tick() / 1s, 1) * 360deg;
+        transform-rotation: root.rotation;
     }
 }
 
@@ -54,8 +56,24 @@ export component Banner inherits Rectangle {
     // The action is the primary button (accent) instead of a standard one.
     in property <bool> action-primary: false;
     in property <bool> dismissible: false;
+    // The busy mark's turn now: one of ten 36 degree steps while a busy banner is up, 0 for another tone and with the system's
+    // animations off (the mark stands still, as the Spinner does). The tests read it.
+    out property <angle> busy-rotation: root.turning ? root.step * 36deg : 0deg;
     callback action();
     callback dismissed();
+
+    // The mark turns: busy, shown, and the system allows animation (`motion.fast` is 0 with animations off).
+    private property <bool> turning: root.tone == BannerTone.busy && root.visible && Theme.t.motion.fast > 0ms;
+    private property <int> step;
+
+    // The only thing that runs: a 100 ms timer while the mark turns; nothing at rest.
+    Timer {
+        interval: 100ms;
+        running: root.turning;
+        triggered => {
+            root.step = root.step >= 9 ? 0 : root.step + 1;
+        }
+    }
 
     // The same as pressing the action button or Dismiss (nothing happens when the banner has none): for an app's own
     // shortcut, and for the gallery's scripts.
@@ -110,6 +128,7 @@ export component Banner inherits Rectangle {
                     if root.tone == BannerTone.busy: BusyMark {
                         y: (parent.height - self.height) / 2;
                         tint: root.tint;
+                        rotation: root.busy-rotation;
                     }
                 }
             }

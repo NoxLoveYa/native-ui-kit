@@ -35,8 +35,9 @@
 // Collapse: `open: false` hides a docked sidebar (its width and `docked-width` run to 0 over `motion.slow`, with the spring
 // when the theme has `motion.spring`: movement only, never at rest) and takes it out of the Tab order and the accessibility
 // tree. An overlay sidebar fills the stage, draws a scrim over what is right of the panel, slides in from the leading edge,
-// takes the focus (the current row) when it opens, and calls `dismissed()` on a press on the scrim and on Escape; the app closes
-// it there. `opener-focus-id` gets the focus back when it closes.
+// takes the focus (the current row) when it opens, keeps it there (Tab and Shift+Tab do not leave the list while it is open),
+// and calls `dismissed()` on a press on the scrim and on Escape; the app closes it there. `opener-focus-id` gets the focus back
+// when it closes (the TitleBar's toggle has `toggle-focus-id` for that).
 import { Theme } from "tokens.slint";
 import { GlassEdges, GlassScrim, GlassSurface, Material } from "glass.slint";
 import { FocusRing, Focusable, KitFocus } from "focus.slint";
@@ -369,7 +370,7 @@ export component Sidebar inherits Rectangle {
     }
 
     // Never a Tab stop and not clicked: only `focus()` puts the focus here, and it moves on at once to the Tab-stop row. It
-    // also takes the keys the rows do not use, so Escape closes an overlay.
+    // also takes the keys the rows do not use, so Escape closes an overlay and Tab stays inside it.
     entry := FocusScope {
         x: root.panel-x;
         width: root.pw;
@@ -383,6 +384,14 @@ export component Sidebar inherits Rectangle {
         key-pressed(event) => {
             if (event.text == Key.Escape && root.overlay && root.open) {
                 root.dismissed();
+                return accept;
+            }
+            // An open overlay traps Tab: the list is its only Tab stop (the rows after the Tab-stop row are not stops), so the
+            // key would leave it and move the focus behind the scrim, where Escape no longer reaches it. The focus stays on
+            // the Tab-stop row.
+            if ((event.text == Key.Tab || event.text == Key.Backtab) && root.overlay && root.open) {
+                root.focus-target = root.stop-index;
+                root.focus-seq += 1;
                 return accept;
             }
             reject

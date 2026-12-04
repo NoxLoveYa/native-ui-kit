@@ -1,5 +1,8 @@
-// Probe of the form checks (FS1 to FS3): a section with a first row, a second row, a stacked row and a link row.
+// Probe of the form checks (FS1 to FS5): a section with a first row, a second row, a stacked row and a link row.
 import { FormSection, FormRow, LinkRow } from "@nuk/form.slint";
+import { Select } from "@nuk/select.slint";
+import { Button } from "@nuk/button.slint";
+import { Switch } from "@nuk/switch.slint";
 
 export component FormProbe inherits Window {
     width: 420px;
@@ -35,6 +38,68 @@ export component FormProbe inherits Window {
             r2 := FormRow { label: "Theme"; c2 := Rectangle { width: 120px; height: 28px; } }
             r3 := FormRow { label: "Open the folder"; stacked: true; c3 := Rectangle { width: 120px; height: 28px; } }
             link := LinkRow { label: "Edit Themes..."; value: "3"; activated => { root.links += 1; } }
+        }
+    }
+}
+
+// LR1: a LinkRow with a Button after it in the Tab order: Space down on the row, Tab to the button, Space released.
+export component LinkPressProbe inherits Window {
+    width: 300px;
+    height: 200px;
+    in-out property <int> links;
+    out property <bool> link-focus: link.has-focus;
+    out property <bool> link-pressed: link.pressed;
+    out property <bool> after-focus: after.has-focus;
+    public function focus-link() { link.focus(); }
+
+    VerticalLayout {
+        padding: 20px;
+        spacing: 8px;
+        alignment: start;
+        FormSection {
+            link := LinkRow { first: true; label: "Edit Themes..."; activated => { root.links += 1; } }
+        }
+        after := Button { text: "After"; }
+    }
+}
+
+// FS5: the footer of a section and the description of a row reach the screen reader: the section carries its footer as its
+// accessible description, and a control bound to `row.description` (Select, Button, Switch) carries the row's description.
+export component FormDescribeProbe inherits Window {
+    width: 420px;
+    height: 300px;
+
+    VerticalLayout {
+        padding: 20px;
+        alignment: start;
+        FormSection {
+            title: "Devices";
+            footer: "The footer says where the files go.";
+            pick-row := FormRow {
+                first: true;
+                label: "Output";
+                description: "Where the processed signal is sent.";
+                Select {
+                    label: pick-row.label;
+                    description: pick-row.description;
+                    options: [{ value: "a", label: "Cable" }, { value: "b", label: "Speakers" }];
+                    value: "a";
+                }
+            }
+            open-row := FormRow {
+                label: "Folder";
+                description: "Opens the theme folder.";
+                Button { text: "Open Folder"; description: open-row.description; }
+            }
+            tray-row := FormRow {
+                label: "Tray";
+                description: "Keeps running in the tray.";
+                Switch { label: tray-row.label; description: tray-row.description; }
+            }
+        }
+        FormSection {
+            title: "Plain";
+            FormRow { first: true; label: "No description"; Button { text: "Plain button"; } }
         }
     }
 }

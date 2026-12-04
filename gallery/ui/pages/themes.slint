@@ -161,7 +161,7 @@ export component ThemesPage inherits Rectangle {
                             alignment: start;
                             Badge {
                                 text: d.severity;
-                                tone: d.is-error ? 3 : 2;
+                                tone: d.is-error ? 3 : d.severity == "info" ? 0 : 2;
                             }
                         }
                         VerticalLayout {

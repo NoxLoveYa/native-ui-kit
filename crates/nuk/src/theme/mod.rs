@@ -184,6 +184,18 @@ pub enum Severity {
     Info,
 }
 
+impl Severity {
+    /// The word the editors and the test channel use: `"error"`, `"warning"` or `"info"`.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Error => "error",
+            Self::Warning => "warning",
+            Self::Info => "info",
+        }
+    }
+}
+
 /// A problem found in a theme.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Diagnostic {

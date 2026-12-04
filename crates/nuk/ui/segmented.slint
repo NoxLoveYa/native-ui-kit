@@ -23,9 +23,10 @@ import { FocusRing, Focusable } from "focus.slint";
 import { ButtonSize, ButtonMetrics } from "button.slint";
 import { Icon } from "icon.slint";
 import { TooltipSource } from "tooltip.slint";
+import { SegmentItem } from "segment-item.slint";
 
-// `icon` (with an empty `label`) makes an icon-only segment: then `tooltip` is required, it is the accessible name and the bubble.
-export struct SegmentItem { value: string, label: string, tooltip: string, state-only: bool, icon: image }
+// The item struct lives in a shared file (checkbox.slint's RadioGroup uses it too); importers of this file keep reading it here.
+export { SegmentItem }
 
 // The content of one segment: its label, or its icon when it has no label. Also the measure of the equal width (a hidden copy per
 // item, laid out in a column, whose preferred width is the widest).

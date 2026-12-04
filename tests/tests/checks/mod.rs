@@ -20,7 +20,6 @@ pub mod motion;
 pub mod form;
 pub mod scroll;
 pub mod spikes;
-pub mod stubs;
 pub mod type_style;
 pub mod popover;
 pub mod title_bar;
@@ -88,7 +87,6 @@ fn text(ui: &impl ComponentHandle, t: impl Into<SharedString>) {
     ui.window().dispatch_event(WindowEvent::KeyReleased { text: t });
 }
 
-#[allow(dead_code)] // for the families of wave 2
 /// A key with modifiers held: `chord(ui, &[Key::Control], "z")`.
 pub fn chord(ui: &impl ComponentHandle, modifiers: &[Key], t: impl Into<SharedString>) {
     for m in modifiers {

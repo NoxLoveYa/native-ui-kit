@@ -8,6 +8,8 @@ export component SpinnerProbe inherits Window {
     height: 100px;
     in-out property <bool> running: true;
     in-out property <bool> shown: true;
+    // The turning spinner's own `visible: false` (SP1: no timer while it is hidden).
+    in-out property <bool> hidden;
     out property <int> head: turning.head;
     out property <int> still-head: still.head;
     out property <length> turning-size: turning.width;
@@ -16,7 +18,7 @@ export component SpinnerProbe inherits Window {
         padding: 16px;
         spacing: 12px;
         alignment: start;
-        turning := Spinner { label: "Loading"; running: root.running; }
+        turning := Spinner { label: "Loading"; running: root.running; visible: !root.hidden; }
         still := Spinner { label: "Idle"; running: false; size: 24px; }
         if root.shown: Spinner { label: "Conditional"; }
     }

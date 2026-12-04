@@ -1,0 +1,7 @@
+// SegmentItem: one choice of a Segmented control or of a RadioGroup. A shared file (phase-hig-redesign.md 7.2: a family file imports no
+// other family, only shared files): `segmented.slint` and `checkbox.slint` both import it, and `segmented.slint` re-exports it so
+// `import { Segmented, SegmentItem } from "@nuk/segmented.slint";` keeps working.
+
+// `icon` (with an empty `label`) makes an icon-only segment: then `tooltip` is required, it is the accessible name and the bubble.
+// `state-only` shows a state that cannot be chosen (the arrow keys skip it).
+export struct SegmentItem { value: string, label: string, tooltip: string, state-only: bool, icon: image }

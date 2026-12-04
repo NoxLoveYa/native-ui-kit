@@ -204,14 +204,25 @@ component Sweep inherits Rectangle {
     background: root.fill;
 }
 
-// The eight ticks of a spinner, `size` square. Turning, the head of the tail steps one tick every 100 ms (12.5 steps a second, a
-// revolution in 800 ms, the look of a macOS spinner) and the ticks behind it fade out; still, the head stays at the top. The
-// position is computed from `animation-tick()` only while `turning`, so a still spinner holds no animation (SP1).
+// The eight ticks of a spinner, `size` square. Turning, the head of the tail steps one tick every 100 ms (10 steps a second, a
+// revolution in 800 ms, the look of a macOS spinner) and the ticks behind it fade out; still, the head stays at the top. A 100 ms
+// Timer that runs only while `turning` makes the step, so a still spinner holds no timer (SP1) and a turning one redraws ten
+// times a second, not at the display's rate.
 component SpinnerTicks inherits Rectangle {
     in property <color> tint;
     in property <bool> turning;
     // The tick that leads, 0 to 7.
-    out property <int> head: root.turning ? Math.floor(Math.mod(animation-tick() / 1ms, 800) / 100) : 0;
+    out property <int> head: root.turning ? root.step : 0;
+
+    private property <int> step;
+
+    Timer {
+        interval: 100ms;
+        running: root.turning;
+        triggered => {
+            root.step = root.step >= 7 ? 0 : root.step + 1;
+        }
+    }
 
     for i in 8: Rectangle {
         // How many ticks behind the head this one is (0 = the head itself).
@@ -231,8 +242,9 @@ component SpinnerTicks inherits Rectangle {
 
 // A spinner: eight ticks that turn while the work goes on, for a task whose length is not known (HIG Progress indicators: determinate
 // when you can, a spinner otherwise; "avoid labeling a spinning progress indicator", so `label` is only the accessible name). It runs
-// only while it is up: `running: false`, or no animation allowed by the system (`motion.fast` 0), leaves a still frame, and a spinner
-// that is hidden (its own `visible`, an ancestor's, or inside an `if`) is not drawn, so nothing asks for a frame (SP1).
+// only while it is up: `running: false`, no animation allowed by the system (`motion.fast` 0) or its own `visible: false` leaves a
+// still frame with no timer, and one inside an `if` is gone with it (SP1). A spinner hidden by an ancestor's `visible` does not know
+// it: set `running: false` there too.
 export component Spinner inherits Rectangle {
     in property <length> size: 16px;
     // The accessible name ("Loading"). Not drawn.
@@ -252,7 +264,7 @@ export component Spinner inherits Rectangle {
 
     ticks := SpinnerTicks {
         tint: root.tint;
-        turning: root.running && root.animated;
+        turning: root.running && root.animated && root.visible;
     }
 }
 

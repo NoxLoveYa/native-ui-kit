@@ -1798,7 +1798,7 @@ impl EditorInner {
                 .iter()
                 .map(|i| {
                     serde_json::json!({
-                        "severity": if i.severity == Severity::Error { "error" } else { "warning" },
+                        "severity": i.severity.as_str(),
                         "path": i.path, "message": i.message,
                     })
                 })
@@ -1923,7 +1923,8 @@ impl EditorInner {
         if !d.editable {
             return ("This theme has no file, so it cannot be changed.".to_string(), "info");
         }
-        let n = d.load_issues.len();
+        // A note (the store counts such a theme as healthy: a version 1 file) is not a problem.
+        let n = d.load_issues.iter().filter(|i| i.severity != Severity::Info).count();
         if n > 0 {
             return (
                 format!(
@@ -1932,6 +1933,9 @@ impl EditorInner {
                 ),
                 "warn",
             );
+        }
+        if !d.load_issues.is_empty() {
+            return ("This file uses schema-version 1 names; saving rewrites it as version 2.".to_string(), "info");
         }
         (String::new(), "")
     }

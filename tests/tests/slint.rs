@@ -152,7 +152,6 @@ fn main() {
         checks::type_style::checks(),
         checks::form::checks(),
         checks::scroll::checks(),
-        checks::stubs::checks(),
         checks::spikes::checks(),
         checks::button::checks(),
         checks::popover::checks(),

@@ -11,6 +11,7 @@ import { Icons } from "@nuk/icon.slint";
 import { Menu, MenuButton, MenuEntry, MenuEntryKind, MenuRowSkin } from "@nuk/menu.slint";
 import { PopoverAlign } from "@nuk/popup.slint";
 import { PageHeader } from "../parts/page-header.slint";
+import { RectReporter } from "../parts/reporter.slint";
 import { Gallery } from "../state.slint";
 
 export global DemoMenu {
@@ -178,6 +179,10 @@ export component MenuPage inherits Rectangle {
             activated(id) => {
                 Gallery.demo-event("menu", "activated", "pulldown:" + id);
             }
+        }
+        // The box reports its rectangle (`geom menu-pulldown`) for the hairline check (d) of check-hig.ps1.
+        RectReporter {
+            name: "menu-pulldown";
         }
     }
 }

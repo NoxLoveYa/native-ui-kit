@@ -18,6 +18,7 @@ pub fn checks() -> Vec<Entry> {
         ("TB2", "the actions and the settings popover work in the slot; the regions: header, toggle, a centred group", tb2_slot),
         ("TB3", "caption buttons: full height, 46 wide, flush top-right, in order", tb3_geometry),
         ("TB4", "the sidebar toggle calls toggle-sidebar and the header follows; the caption buttons do not move", tb4_toggle),
+        ("TB5", "TB3 and TB4 again at 500 px with the docked sidebar open and a long title and page title", tb5_narrow_long_title),
         ("SB1", "Up, Down, Home and End move and select; selected once per change; no wrap; a click selects", sb1_selection),
         ("SB2", "one Tab stop: the current row (the first when none is); Tab leaves, Shift+Tab comes back to it", sb2_tab_stop),
         ("SB3", "sections: a header above the first row of a named section, none for the unnamed one; rows are 28 high and inset 8", sb3_sections),
@@ -25,6 +26,8 @@ pub fn checks() -> Vec<Entry> {
         ("SB5", "overlay: opens with the focus in the list, Escape and a press on the scrim ask to close, the focus goes back", sb5_overlay),
         ("SB6", "a badge is the row's description and is drawn", sb6_badge),
         ("SB7", "a docked sidebar collapses to 0 and leaves the tree and the Tab order; it opens again", sb7_collapse),
+        ("SB8", "an open overlay traps Tab and Shift+Tab: the focus stays on its row, the overlay stays open, Escape still closes it", sb8_overlay_tab_trap),
+        ("SB9", "an overlay closed with Escape gives the focus back to the TitleBar's toggle (toggle-focus-id)", sb9_overlay_returns_to_toggle),
     ]
 }
 
@@ -129,25 +132,49 @@ fn caption_geometry(ui: &TitleBarProbe) -> Check {
 /// them throughout, and keep their names.
 fn tb4_toggle() -> Check {
     let ui = probe()?;
-    let toggle = find(&ui, "Toggle Sidebar").ok_or("no sidebar toggle")?;
+    toggle_and_caption(&ui)
+}
+
+/// TB5: TB3 and TB4 at the window's minimum width (500 px) with the docked sidebar open (the header takes 220) and a long app
+/// name and page title: the toolbar has about 140 px of room, and the caption buttons must still be flush top-right and 46 wide,
+/// and the toggle must still be inside the bar, left of them.
+fn tb5_narrow_long_title() -> Check {
+    let ui = probe()?;
+    ui.window().set_size(slint::LogicalSize::new(500.0, 400.0));
+    ui.set_app_title("A rather long application name that does not fit the header".into());
+    ui.set_page_name("A very long page title that has no room in a 500 px window at all".into());
+    settle();
+    advance(20);
+    ensure(near(ui.get_bar_width(), 500.0), || format!("the bar is {} wide, expected 500", ui.get_bar_width()))?;
+    ensure(near(ui.get_header_width(), 220.0), || format!("the docked sidebar is {} wide, expected 220", ui.get_header_width()))?;
+    caption_geometry(&ui)?;
+    let toggle = find(&ui, "Toggle Sidebar").ok_or("no sidebar toggle at 500 px")?;
+    let (p, s) = (toggle.absolute_position(), toggle.size());
+    ensure(p.x >= 220.0 && p.x + s.width <= 500.0 - 3.0 * 46.0 + 0.5, || format!("the toggle is at {p:?} {s:?}, expected inside the bar, left of the caption buttons"))?;
+    toggle_and_caption(&ui)
+}
+
+/// The body of TB4 (also run by TB5): the toggle and the caption buttons through it.
+fn toggle_and_caption(ui: &TitleBarProbe) -> Check {
+    let toggle = find(ui, "Toggle Sidebar").ok_or("no sidebar toggle")?;
     ensure(toggle.accessible_role() == Some(testing::AccessibleRole::Button), || format!("toggle role {:?}", toggle.accessible_role()))?;
     toggle.mock_single_click(PointerEventButton::Left);
     settle();
     ensure(ui.get_toggles() == 1 && !ui.get_sidebar_open(), || format!("toggles {}, open {}", ui.get_toggles(), ui.get_sidebar_open()))?;
     advance(600);
     ensure(near(ui.get_header_width(), 0.0) && near(ui.get_toolbar_x(), 0.0), || format!("header {} after closing, expected 0", ui.get_header_width()))?;
-    let moved = find(&ui, "Toggle Sidebar").ok_or("no toggle after closing")?.absolute_position();
+    let moved = find(ui, "Toggle Sidebar").ok_or("no toggle after closing")?.absolute_position();
     ensure(moved.x < 50.0, || format!("the toggle is at {moved:?} with no header, expected at the left edge"))?;
-    caption_geometry(&ui)?;
-    find(&ui, "Toggle Sidebar").ok_or("no toggle")?.invoke_accessible_default_action();
+    caption_geometry(ui)?;
+    find(ui, "Toggle Sidebar").ok_or("no toggle")?.invoke_accessible_default_action();
     settle();
     advance(600);
     ensure(ui.get_toggles() == 2 && ui.get_sidebar_open() && near(ui.get_header_width(), 220.0), || {
         format!("toggles {}, open {}, header {}", ui.get_toggles(), ui.get_sidebar_open(), ui.get_header_width())
     })?;
-    caption_geometry(&ui)?;
+    caption_geometry(ui)?;
     for name in ["Minimize", "Maximize", "Close"] {
-        let b = find(&ui, name).ok_or_else(|| format!("no {name} button"))?;
+        let b = find(ui, name).ok_or_else(|| format!("no {name} button"))?;
         ensure(b.accessible_role() == Some(testing::AccessibleRole::Button), || format!("{name}: role {:?}", b.accessible_role()))?;
     }
     Ok(())
@@ -385,6 +412,63 @@ fn sb7_collapse() -> Check {
     ensure(mid > 0.0 && mid < 240.0, || format!("100 ms into the opening the header is {mid}"))?;
     advance(600);
     ensure(near(ui.get_header_width(), 220.0) && row(&ui, "Chain").is_ok(), || format!("opened: header {}", ui.get_header_width()))
+}
+
+/// SB8: an open overlay is modal: Tab and Shift+Tab keep the focus on its Tab-stop row (here the current one, "Log"), the overlay
+/// stays open, nothing behind the scrim takes the focus, and Escape still closes it afterwards. (Before the fix the key left the
+/// list, the focus went behind the scrim and Escape no longer reached the overlay.)
+fn sb8_overlay_tab_trap() -> Check {
+    let ui = probe()?;
+    ui.set_narrow(true);
+    ui.set_nav("log".into());
+    settle();
+    advance(600);
+    ui.invoke_focus_settings();
+    settle();
+    open_overlay(&ui);
+    ensure(ui.get_menu_open() && ui.get_menu_focus() && ui.get_menu_focused() == 2, || {
+        format!("setup: the overlay has the focus {} on row {}, expected row 2", ui.get_menu_focus(), ui.get_menu_focused())
+    })?;
+    for (k, name) in [(Key::Tab, "Tab"), (Key::Tab, "Tab"), (Key::Backtab, "Shift+Tab"), (Key::Backtab, "Shift+Tab")] {
+        key(&ui, k);
+        advance(50);
+        ensure(ui.get_menu_open() && ui.get_dismissals() == 0, || format!("{name} closed the overlay"))?;
+        ensure(ui.get_menu_focus() && ui.get_menu_focused() == 2, || {
+            format!("{name}: the focus left the overlay's row (overlay {} row {}, Settings {}, After {})", ui.get_menu_focus(), ui.get_menu_focused(), ui.get_settings_focus(), ui.get_after_focus())
+        })?;
+        ensure(!ui.get_settings_focus() && !ui.get_after_focus() && !ui.get_sb_focus(), || format!("{name}: a control behind the scrim took the focus"))?;
+    }
+    ensure(ui.get_selections() == 0, || "Tab changed the selection".into())?;
+    key(&ui, Key::Escape);
+    advance(50);
+    ensure(ui.get_dismissals() == 1 && !ui.get_menu_open(), || format!("Escape after Tab: dismissals {} open {}", ui.get_dismissals(), ui.get_menu_open()))
+}
+
+/// SB9: the TitleBar's toggle has `toggle-focus-id`, the overlay's `opener-focus-id` names it: pressing the toggle opens the overlay,
+/// Escape closes it and the focus is on the toggle (Enter presses it: the app's `toggle-sidebar` runs, the overlay opens again).
+fn sb9_overlay_returns_to_toggle() -> Check {
+    let ui = probe()?;
+    ui.set_narrow(true);
+    ui.set_opener_is_toggle(true);
+    settle();
+    advance(600);
+    find(&ui, "Toggle Sidebar").ok_or("no sidebar toggle")?.mock_single_click(PointerEventButton::Left);
+    settle();
+    advance(20);
+    advance(600);
+    ensure(ui.get_toggles() == 1 && ui.get_menu_open() && ui.get_menu_focus(), || {
+        format!("the toggle did not open the overlay with the focus in it: toggles {} open {} focus {}", ui.get_toggles(), ui.get_menu_open(), ui.get_menu_focus())
+    })?;
+    key(&ui, Key::Escape);
+    advance(50);
+    ensure(!ui.get_menu_open() && !ui.get_menu_focus() && !ui.get_settings_focus(), || {
+        format!("Escape: open {} overlay focus {} Settings focus {}", ui.get_menu_open(), ui.get_menu_focus(), ui.get_settings_focus())
+    })?;
+    key(&ui, Key::Return);
+    advance(20);
+    ensure(ui.get_toggles() == 2 && ui.get_menu_open(), || {
+        format!("Enter after Escape did not press the toggle: toggles {} open {}", ui.get_toggles(), ui.get_menu_open())
+    })
 }
 
 /// The one place that uses the testing backend's search API (an internal Slint crate whose API may move).

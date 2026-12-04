@@ -7,7 +7,8 @@
 #   2. the objective picture checks of section 10.3 that still apply after the owner's answers of section 13:
 #        (b) scroll edge: on the Settings page the band under the bar is one colour while the page is unscrolled and, scrolled by 40 px,
 #            starts at the page colour and falls off to the content over `glass.scroll-edge` (both themes);
-#        (d) light hairline: across a light standard button in a form section the edge steps by at least 8 LSB (profile);
+#        (d) light hairline: across a light standard button, the pop-up button (Select) and the pull-down button (MenuButton) the edge steps
+#            by at least 8 LSB (profile);
 #        (e) the gallery bar at 500 and 560 px: the Dark / Light switch and the Compare button lie inside the bar and are not cropped;
 #      (a) "no rim on content" and (c) "arrow seam" are dropped: Q3 keeps the glass of cards and buttons in the content layer, and Q8
 #      (spike S1) took the popover arrow out;
@@ -81,11 +82,16 @@ try {
             $g = Geom "settings-page"
             $x = $g.x + $g.w / 2
             $y0 = $g.y + 48 * $scale
-            $s = Profile $x ($y0 + 1) $x ($y0 + 40 * $scale) 40
+            # unscrolled: 90 rows, so the page's content (its first section) is in the profile too; scrolled: the 40 rows of the band
+            $rows = if ($state -eq "default") { 90 } else { 40 }
+            $s = Profile $x ($y0 + 1) $x ($y0 + $rows * $scale) $rows
             $first = $s[0]
             $drift = ($s[0..23] | ForEach-Object { [math]::Abs($_[0] - $first[0]) } | Measure-Object -Maximum).Maximum
             if ($state -eq "default") {
                 Check "(b) $theme unscrolled: no scroll edge (the 24 rows under the bar are one colour)" ($drift -le 2) ("drift " + (F $drift) + " LSB")
+                # "one colour" is also true of an empty page: the page must have content under those rows (its first section's box steps by at least 4 LSB)
+                $content = ($s | ForEach-Object { [math]::Max([math]::Abs($_[0] - $first[0]), [math]::Max([math]::Abs($_[1] - $first[1]), [math]::Abs($_[2] - $first[2]))) } | Measure-Object -Maximum).Maximum
+                Check "(b) $theme unscrolled: the page has content under the uniform rows (the profile steps by at least 4 LSB within 90 rows)" ($content -ge 4) ("largest step from the first row " + (F $content) + " LSB")
             } else {
                 $e = $pageColour[$theme]
                 $diff = (0..2 | ForEach-Object { [math]::Abs($first[$_] - $e[$_]) } | Measure-Object -Maximum).Maximum
@@ -97,8 +103,19 @@ try {
 } finally {
     Stop-Gallery $p
 }
-# (d) light hairline: across the left edge of the "Open Folder" button (a standard button on a light section), the step is at least 8 LSB.
+# (d) light hairline: across the left edge of each standard-button-shaped control the step is at least 8 LSB: the "Open Folder" button and the
+# Theme pop-up button (the Select trigger) of the Settings page, on a light section; the "View" pull-down button (MenuButton) of the Menu page.
 # A taller window (940 x 700), so the Theme Files section is on screen without scrolling.
+function Check-Edge([string]$what, [string]$geom) {
+    $g = Geom $geom
+    $yc = $g.y + $g.h / 2
+    $s = Profile ($g.x - 8 * $scale) $yc ($g.x + 8 * $scale) $yc 33
+    $steps = 1..($s.Count - 1) | ForEach-Object { [math]::Max([math]::Abs($s[$_][0] - $s[$_ - 1][0]), [math]::Max([math]::Abs($s[$_][1] - $s[$_ - 1][1]), [math]::Abs($s[$_][2] - $s[$_ - 1][2]))) }
+    $span = 0..2 | ForEach-Object { $c = $_; ($s | ForEach-Object { $_[$c] } | Measure-Object -Maximum -Minimum) } | ForEach-Object { $_.Maximum - $_.Minimum } | Measure-Object -Maximum
+    "light $what edge samples (R): " + (($s | ForEach-Object { [int]$_[0] }) -join " ")
+    $largest = ($steps | Measure-Object -Maximum).Maximum
+    Check "(d) light theme: $what has an edge that steps by at least 8 LSB between its surroundings and its body (largest single step $largest, largest swing $($span.Maximum))" (($largest -ge 8) -or ($span.Maximum -ge 8)) ""
+}
 $p = Start-Gallery @("--page", "settings", "--size", "940,700") (Join-Path $Scratch "check-hig-hairline.log") @{ NUK_GALLERY_QUIT_MS = 120000 }
 try {
     $h = Wait-MainWindow $p
@@ -106,14 +123,19 @@ try {
     $scale = (Send-Control $p "ping").result.scale
     $null = Send-Control $p "theme liquid-light"; Start-Sleep -Milliseconds 500
     $null = Send-Control $p "demo settings default"; Start-Sleep -Milliseconds 900
-    $g = Geom "settings-open-folder"
-    $yc = $g.y + $g.h / 2
-    $s = Profile ($g.x - 8 * $scale) $yc ($g.x + 8 * $scale) $yc 33
-    $steps = 1..($s.Count - 1) | ForEach-Object { [math]::Max([math]::Abs($s[$_][0] - $s[$_ - 1][0]), [math]::Max([math]::Abs($s[$_][1] - $s[$_ - 1][1]), [math]::Abs($s[$_][2] - $s[$_ - 1][2]))) }
-    $span = 0..2 | ForEach-Object { $c = $_; ($s | ForEach-Object { $_[$c] } | Measure-Object -Maximum -Minimum) } | ForEach-Object { $_.Maximum - $_.Minimum } | Measure-Object -Maximum
-    "light button edge samples (R): " + (($s | ForEach-Object { [int]$_[0] }) -join " ")
-    $largest = ($steps | Measure-Object -Maximum).Maximum
-    Check "(d) light theme: a standard button's edge steps by at least 8 LSB between its section and its body (largest single step $largest, largest swing $($span.Maximum))" (($largest -ge 8) -or ($span.Maximum -ge 8)) ""
+    Check-Edge "a standard button" "settings-open-folder"
+    Check-Edge "the pop-up button (Select trigger)" "settings-theme-select"
+} finally {
+    Stop-Gallery $p
+}
+$p = Start-Gallery @("--page", "menu", "--size", "940,700") (Join-Path $Scratch "check-hig-hairline-menu.log") @{ NUK_GALLERY_QUIT_MS = 120000 }
+try {
+    $h = Wait-MainWindow $p
+    Check "objective (d) menu: main window opens" ($h -ne [IntPtr]::Zero)
+    $scale = (Send-Control $p "ping").result.scale
+    $null = Send-Control $p "theme liquid-light"; Start-Sleep -Milliseconds 500
+    $null = Send-Control $p "demo menu default"; Start-Sleep -Milliseconds 900
+    Check-Edge "the pull-down button (MenuButton)" "menu-pulldown"
 } finally {
     Stop-Gallery $p
 }
@@ -202,7 +224,11 @@ $pages83 = @("themes", "tokens", "type", "glass", "icon", "button", "switch", "t
 $missing = @(); $stale = @()
 foreach ($page in $pages83) {
     $own = @(Get-ChildItem -Path $ShotsHig -Filter "$page-*.png" -ErrorAction SilentlyContinue | Where-Object { $_.Name -notmatch "-compare\.png$" -and $_.Length -gt 10240 -and $_.Name -match "^$([regex]::Escape($page))-[a-z0-9-]+\.png$" })
-    $fresh = @($own | Where-Object { $_.LastWriteTime -ge $started -and (Test-Path (Join-Path $ShotsHig ($_.BaseName + "-compare.png"))) -and (Get-Item (Join-Path $ShotsHig ($_.BaseName + "-compare.png"))).Length -gt 10240 })
+    # a picture counts when it and its -compare twin were both written by this run
+    $fresh = @($own | Where-Object {
+        $twin = Join-Path $ShotsHig ($_.BaseName + "-compare.png")
+        $_.LastWriteTime -ge $started -and (Test-Path $twin) -and (Get-Item $twin).Length -gt 10240 -and (Get-Item $twin).LastWriteTime -ge $started
+    })
     if ($own.Count -eq 0) { $missing += $page } elseif ($fresh.Count -eq 0) { $stale += $page }
 }
 Check "every page of 8.3 has a picture and its -compare twin above 10 KB" ($missing.Count -eq 0) "$($pages83.Count) pages; missing: $($missing -join ', ')"

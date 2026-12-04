@@ -372,6 +372,8 @@ export component Select inherits Rectangle {
     in property <string> placeholder: @tr("Select…");
     // The accessible name of the trigger and of the list (the visible label is the app's).
     in property <string> label;
+    // The accessible description of the trigger (what a FormRow's description says about its control: `description: row.description`).
+    in property <string> description;
     in property <bool> enabled: true;
     // The trigger's size: `normal` is the regular 28, `small` 24 (the Button sizes).
     in property <ButtonSize> size: ButtonSize.normal;
@@ -541,6 +543,7 @@ export component Select inherits Rectangle {
         focus-id: root.focus-id;
         accessible-role: combobox;
         accessible-label: root.label;
+        accessible-description: root.description;
         accessible-value: root.cur-label != "" ? root.cur-label : root.placeholder;
         accessible-enabled: root.enabled;
         accessible-expandable: true;

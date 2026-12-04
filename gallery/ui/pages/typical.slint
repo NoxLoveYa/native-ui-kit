@@ -524,13 +524,14 @@ export component TypicalPage inherits Rectangle {
                         FormSection {
                             title: "Audio Devices";
                             footer: "The microphone and the virtual cable the processed signal goes to.";
-                            FormRow {
+                            mic-row := FormRow {
                                 first: true;
                                 label: "Microphone";
                                 description: "Microphone (FIFINE K669)";
                                 Select {
                                     width: 200px;
                                     label: "Microphone device";
+                                    description: mic-row.description;
                                     options: [
                                         { value: "fifine", label: "Fifine K669" },
                                         { value: "webcam", label: "Webcam microphone" },
@@ -541,12 +542,13 @@ export component TypicalPage inherits Rectangle {
                                     }
                                 }
                             }
-                            FormRow {
+                            out-row := FormRow {
                                 label: "Output";
                                 description: "CABLE Input (VB-Audio Virtual Cable)";
                                 Select {
                                     width: 200px;
                                     label: "Output device";
+                                    description: out-row.description;
                                     options: [
                                         { value: "cable", label: "VB-Cable" },
                                         { value: "speakers", label: "Speakers" },

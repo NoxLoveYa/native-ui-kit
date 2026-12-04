@@ -16,13 +16,13 @@
 //
 // Both draw every state from plain flags in their skins (CheckboxSkin, RadioDotSkin), so the gallery shows hover, pressed and focus
 // without a pointer. The text is content text: it takes the size, weight and leading of its HIG style and follows the system text size
-// (`font.scale`, as KitText does); the box and the circle do not scale. It is a plain `Text` and not a KitText because a component
-// that inherits Text keeps its text as its accessible label even with `accessible-role: none`.
+// (`font.scale`, as KitText does); the box and the circle do not scale. It is a plain `Text` with the numbers of the style, not a
+// KitText: the box carries the accessible label and description, so the visible text is decorative (`accessible-role: none`).
 import { Theme } from "tokens.slint";
 import { FocusRing, Focusable } from "focus.slint";
 import { Icon, Icons } from "icon.slint";
 import { TypeStyle, TextStyle } from "type.slint";
-import { SegmentItem } from "segmented.slint";
+import { SegmentItem } from "segment-item.slint";
 
 export enum CheckState { off, on, mixed }
 
@@ -119,8 +119,7 @@ export component Checkbox inherits Rectangle {
         height: self.preferred-height;
         spacing: Theme.t.space.xxs;
         opacity: root.enabled ? 1 : 0.45;
-        // Plain `Text` with the numbers of the style, not a KitText: a component that inherits Text keeps the text as its accessible
-        // label even with `accessible-role: none`, and the box must be the only node that carries it.
+        // Plain `Text` with the numbers of the style (see the top of the file): the box is the only node that carries the text.
         if root.text != "": Text {
             text: root.text;
             color: Theme.t.label;

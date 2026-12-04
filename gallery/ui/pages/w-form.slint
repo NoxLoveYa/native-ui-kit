@@ -48,16 +48,16 @@ export component FormPage inherits Rectangle {
             FormSection {
                 title: "Startup";
                 footer: "Rows are 40 px at least and grow with their text; the hairline between them starts at the label.";
-                FormRow {
+                start-row := FormRow {
                     first: true;
                     label: "Start with Windows";
                     description: "Launch in the tray when you sign in.";
-                    Switch { label: "Start with Windows"; checked: true; }
+                    Switch { label: start-row.label; description: start-row.description; checked: true; }
                 }
-                FormRow {
+                tray-row := FormRow {
                     label: "Keep running in the tray";
                     description: "Closing the window hides it instead of quitting.";
-                    Switch { label: "Keep running in the tray"; }
+                    Switch { label: tray-row.label; description: tray-row.description; }
                 }
                 FormRow {
                     label: "Reload";
@@ -68,12 +68,12 @@ export component FormPage inherits Rectangle {
 
             FormSection {
                 title: "Theme files";
-                FormRow {
+                folder-row := FormRow {
                     first: true;
                     label: "Folder";
                     description: "C:\\Users\\you\\AppData\\Roaming\\app\\nuk\\themes";
                     stacked: true;
-                    Button { text: "Open Folder"; icon: Icons.folder; }
+                    Button { text: "Open Folder"; icon: Icons.folder; description: folder-row.description; }
                 }
                 live-link := LinkRow {
                     label: "Edit Themes...";

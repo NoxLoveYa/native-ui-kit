@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://nuk.local/theme.schema.json",
   "title": "native-ui-kit theme",
-  "description": "A nuk theme file. Inside 'kit' every object is closed (typos are flagged by editors) and nothing is required, because partial themes are valid. The runtime only warns about unknown keys.",
+  "description": "A nuk theme file. Inside 'kit' every object is closed (typos are flagged by editors) and nothing is required, because partial themes are valid. The runtime only warns about unknown keys. The schema version 1 names are listed as deprecated, so a version 1 file is valid here; the runtime reads them and the theme editor rewrites them as version 2.",
   "type": "object",
   "required": ["name", "mode"],
   "properties": {
@@ -92,6 +92,20 @@
         "focus-indicator": { "$ref": "#/$defs/colour" },
         "scrollbar-thumb": { "$ref": "#/$defs/colour" },
         "scrollbar-thumb-hover": { "$ref": "#/$defs/colour" },
+        "bg": { "$ref": "#/$defs/colour", "deprecated": true, "description": "Schema version 1 name: use 'window-background'." },
+        "surface": { "$ref": "#/$defs/colour", "deprecated": true, "description": "Schema version 1 name: use 'grouped-background'." },
+        "field": { "$ref": "#/$defs/colour", "deprecated": true, "description": "Schema version 1 name: use 'text-background'." },
+        "line": { "$ref": "#/$defs/colour", "deprecated": true, "description": "Schema version 1 name: use 'separator'." },
+        "line-strong": { "$ref": "#/$defs/colour", "deprecated": true, "description": "Schema version 1 name: use 'border'." },
+        "text": { "$ref": "#/$defs/colour", "deprecated": true, "description": "Schema version 1 name: use 'label'." },
+        "dim": { "$ref": "#/$defs/colour", "deprecated": true, "description": "Schema version 1 name: use 'label-secondary'." },
+        "faint": { "$ref": "#/$defs/colour", "deprecated": true, "description": "Schema version 1 name: use 'label-tertiary'." },
+        "text-on-glass": { "$ref": "#/$defs/colour", "deprecated": true, "description": "Schema version 1 name: use 'label-on-glass'." },
+        "dim-on-glass": { "$ref": "#/$defs/colour", "deprecated": true, "description": "Schema version 1 name: use 'label-secondary-on-glass'." },
+        "danger": { "$ref": "#/$defs/colour", "deprecated": true, "description": "Schema version 1 name: use 'system-red'." },
+        "on-danger": { "$ref": "#/$defs/colour", "deprecated": true, "description": "Schema version 1 name: use 'on-system-red'." },
+        "warn": { "$ref": "#/$defs/colour", "deprecated": true, "description": "Schema version 1 name: use 'system-orange'." },
+        "focus": { "$ref": "#/$defs/colour", "deprecated": true, "description": "Schema version 1 name: use 'focus-indicator'." },
         "radius": {
           "type": "object",
           "properties": {
@@ -100,7 +114,8 @@
             "group": { "type": "number", "minimum": 0, "maximum": 32 },
             "surface": { "type": "number", "minimum": 0, "maximum": 32 },
             "sheet": { "type": "number", "minimum": 0, "maximum": 32 },
-            "capsule-from": { "type": "number", "minimum": 0, "maximum": 999, "description": "A control at least this tall is a capsule. 0 = every control is a capsule, 999 = none (schema version 1's radius.pill: true / false)." }
+            "capsule-from": { "type": "number", "minimum": 0, "maximum": 999, "description": "A control at least this tall is a capsule. 0 = every control is a capsule, 999 = none (schema version 1's radius.pill: true / false)." },
+            "pill": { "type": "boolean", "deprecated": true, "description": "Schema version 1 key: use 'capsule-from' (true is 0, false is 999)." }
           },
           "additionalProperties": false
         },
@@ -153,7 +168,12 @@
             "weight-semibold": { "type": "integer", "minimum": 100, "maximum": 900 },
             "weight-bold": { "type": "integer", "minimum": 100, "maximum": 900 },
             "leading": { "type": "number", "minimum": 0.7, "maximum": 1.6 },
-            "leading-loose": { "type": "number", "minimum": 0.7, "maximum": 1.6 }
+            "leading-loose": { "type": "number", "minimum": 0.7, "maximum": 1.6 },
+            "caption": { "type": "number", "minimum": 8, "maximum": 48, "deprecated": true, "description": "Schema version 1 name: use 'footnote'." },
+            "small": { "type": "number", "minimum": 8, "maximum": 48, "deprecated": true, "description": "Schema version 1 name: use 'subheadline'." },
+            "title": { "type": "number", "minimum": 8, "maximum": 48, "deprecated": true, "description": "Schema version 1 name: use 'title3'." },
+            "display": { "type": "number", "minimum": 8, "maximum": 48, "deprecated": true, "description": "Schema version 1 name: use 'title1'." },
+            "label-tracking": { "type": "number", "minimum": 0, "maximum": 4, "deprecated": true, "description": "Schema version 1 key: removed in version 2 (the uppercase labels it served are gone); ignored." }
           },
           "additionalProperties": false
         },

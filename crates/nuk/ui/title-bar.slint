@@ -170,6 +170,9 @@ export component TitleBar inherits Rectangle {
     in property <bool> show-sidebar-toggle: false;
     // The toggle is "on" (the sidebar is showing).
     in property <bool> sidebar-open: true;
+    // The toggle's `focus-id`: an overlay Sidebar names it in `opener-focus-id`, so the focus goes back to the toggle when the
+    // overlay closes.
+    in property <string> toggle-focus-id;
     // The toggle was pressed; the app shows or hides the sidebar (below 760 px: opens the overlay).
     callback toggle-sidebar();
     // Where the toolbar starts (the right edge of the sidebar header) and where its slot ends (the first caption button).
@@ -254,6 +257,7 @@ export component TitleBar inherits Rectangle {
                     y: (parent.height - self.height) / 2;
                     icon: Icons.panel-left;
                     kind: ButtonKind.ghost;
+                    focus-id: root.toggle-focus-id;
                     label: @tr("Toggle Sidebar");
                     tooltip: root.sidebar-open ? @tr("Hide Sidebar") : @tr("Show Sidebar");
                     clicked => {

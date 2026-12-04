@@ -508,7 +508,7 @@ fn new_shared(host: Box<dyn Host>, opts: ChromeOptions) -> Rc<Shared> {
         dark: Cell::new(opts.dark),
         state: Cell::new(state),
         // The kit defaults (size.caption-button, size.titlebar); `follow_theme` and `set_caption_metrics` replace them.
-        metrics: Cell::new(Metrics { caption_button_w: 46.0, titlebar_h: 44.0 }),
+        metrics: Cell::new(Metrics { caption_button_w: 46.0, titlebar_h: 48.0 }),
         hwnd: Cell::new(0),
         push_scheduled: Cell::new(false),
         user_filter: RefCell::new(None),
@@ -555,6 +555,18 @@ mod follow_tests {
     impl Host for NoHost {
         fn with_window(&self, _f: &mut dyn FnMut(&slint::Window)) {}
         fn set_state(&self, _s: ChromeState) {}
+    }
+
+    /// Before a theme is followed the chrome's caption metrics are the kit's own (`size.caption-button` and `size.titlebar` of the
+    /// built-in themes): the maximize hit test of a window that has not applied a theme yet is the 48 px bar's, not v1's 44 px one.
+    #[test]
+    fn the_default_caption_metrics_are_the_kit_tokens() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cfg = ThemeStoreConfig::new("dev.nuk.tests").user_dir(UserDir::Custom(tmp.path().join("themes"))).persist(Persist::None);
+        let kit = ThemeStore::new(cfg).unwrap().kit();
+        let chrome = Chrome { shared: new_shared(Box::new(NoHost), ChromeOptions::default()) };
+        let m = chrome.shared.metrics.get();
+        assert_eq!((m.caption_button_w, m.titlebar_h), (kit.size.caption_button, kit.size.titlebar));
     }
 
     /// Each window's backdrop follows what the window shows: the theme editor's live preview switches it, and the end of

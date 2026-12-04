@@ -11,9 +11,15 @@
 // Rows do not know their index (Slint gives a child no index: gap A14 of the spec), so the first row of a section sets
 // `first: true` to leave out the separator above it.
 //
-// Accessibility: a section is a `groupbox` named by its title. A FormRow has no role of its own: its control carries the
-// accessible name, so the app passes the same text to the control's `label` (the visible label is decorative text). A LinkRow
-// is a `button`.
+// Accessibility: a section is a `groupbox` named by its title and described by its footer (the footer text is decorative: it is
+// not a node of its own). A FormRow has no role of its own: its control carries the accessible name and description, so the app
+// passes the same texts to the control (the visible label and description are decorative text). The row's `description` can be
+// read from its control by naming the row, so the text is written once:
+//
+//   row := FormRow { label: "Theme"; description: "Applies to every window.";
+//       Select { label: row.label; description: row.description; ... } }     // Select, Button, Switch and Slider all have `description`
+//
+// A LinkRow is a `button`.
 //
 // The text styles are the HIG ones (Body for the label, Subheadline for the description, Footnote for the section title and
 // footer); form text is content text, so it follows the system text size (`font.scale`), and the rows grow with it.
@@ -35,6 +41,8 @@ export component FormSection inherits Rectangle {
     min-height: stack.min-height;
     accessible-role: groupbox;
     accessible-label: root.title;
+    // The footer is decorative text (no node of its own): the group carries it.
+    accessible-description: root.footer;
 
     stack := VerticalLayout {
         alignment: start;
@@ -158,7 +166,8 @@ export component FormRow inherits Rectangle {
 }
 
 // A row that navigates: the label, an optional value on the right (`label-secondary`) and a chevron-right. Click, Enter and
-// Space activate it; it is one Tab stop and a `button` for a screen reader.
+// Space (on release) activate it; it is one Tab stop and a `button` for a screen reader. Losing the focus while Space is down
+// cancels the press (as the Button does).
 export component LinkRow inherits Rectangle {
     in property <string> label;
     in property <string> value;
@@ -168,14 +177,24 @@ export component LinkRow inherits Rectangle {
     out property <bool> has-focus: fs.has-focus;
     callback activated();
 
+    // The pressed look is drawn (a pointer press, or Space held on the focused row); the tests read it.
+    out property <bool> pressed: (touch.pressed || root.space-down) && root.enabled;
+
     private property <bool> hovered: touch.has-hover && root.enabled;
-    private property <bool> pressed: (touch.pressed || root.space-down) && root.enabled;
     private property <bool> space-down;
+    private property <bool> focused: fs.has-focus;
 
     forward-focus: fs;
     min-height: Theme.t.size.form-row;
     preferred-height: Theme.t.size.form-row;
     opacity: root.enabled ? 1 : 0.45;
+
+    // Losing the focus while Space is down must neither activate on a later release nor leave the row looking pressed.
+    changed focused => {
+        if (!root.focused) {
+            root.space-down = false;
+        }
+    }
 
     public function activate() {
         if (root.enabled) {

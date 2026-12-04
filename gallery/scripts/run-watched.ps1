@@ -24,7 +24,8 @@ $stop = Join-Path $scratch "fg-$name.stop"
 $summary = Join-Path $scratch "fg-$name.summary.txt"
 Remove-Item $stop, $summary -ErrorAction SilentlyContinue
 
-# Several devs may run checks at once: take a machine-wide lock so only one gallery GUI run happens at a time, then
+# Several devs may run checks at once: take a lock (a named mutex in the `Local\` namespace: per logon session, not machine-wide)
+# so only one gallery GUI run happens at a time in this session, then
 # build the test-control gallery in the normal `target` (the same world as `cargo kit-gui`) and run a COPY of the exe
 # (target\gui-test\nuk-gallery.exe), so a parallel `cargo build --workspace` cannot overwrite it mid-run.
 $gui = New-Object System.Threading.Mutex($false, "Local\nuk-gallery-gui-run")

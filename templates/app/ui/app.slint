@@ -133,6 +133,8 @@ export component AppWindow inherits Window {
                 // The editor draws its own Back and title in the toolbar (below): Back belongs before the title.
                 page-title: AppState.page == "themes" ? "" : root.page-title;
                 show-sidebar-toggle: true;
+                // The overlay sidebar gives the focus back to the toggle when it closes (`opener-focus-id` below).
+                toggle-focus-id: "app-sidebar-toggle";
                 sidebar-open: root.narrow ? root.menu-open : root.sidebar-open;
                 toggle-sidebar => {
                     if (root.narrow) {
@@ -258,6 +260,7 @@ export component AppWindow inherits Window {
                     items: root.nav-items;
                     current <=> root.nav-current;
                     open: root.narrow && root.menu-open;
+                    opener-focus-id: "app-sidebar-toggle";
                     selected(id) => {
                         root.pick(id);
                         root.menu-open = false;

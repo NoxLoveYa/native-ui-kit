@@ -12,6 +12,9 @@ export component BannerProbe inherits Window {
     in-out property <int> error-actions;
     out property <length> info-height: info.height;
     out property <length> plain-height: success.height;
+    // BA4: the turn of the busy mark now, and the same value of a banner that is not busy.
+    out property <angle> busy-rotation: busy.busy-rotation;
+    out property <angle> info-rotation: info.busy-rotation;
 
     VerticalLayout {
         padding: 8px;

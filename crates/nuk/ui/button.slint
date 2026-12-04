@@ -168,8 +168,10 @@ export component Button inherits Rectangle {
     in-out property <bool> checked;
     // The accessible name; required when `text` is empty (an icon-only button).
     in property <string> label;
-    // The tooltip bubble (500 ms after the pointer rests, or on keyboard focus; tooltip.slint) and the accessible
-    // description.
+    // The accessible description (what a FormRow's description says about its control: `description: row.description`).
+    in property <string> description;
+    // The tooltip bubble (500 ms after the pointer rests, or on keyboard focus; tooltip.slint); also the accessible
+    // description when `description` is empty.
     in property <string> tooltip;
     in property <string> focus-id;
     out property <bool> has-focus: fs.has-focus;
@@ -230,7 +232,7 @@ export component Button inherits Rectangle {
         focus-id: root.focus-id;
         accessible-role: button;
         accessible-label: root.label != "" ? root.label : root.text;
-        accessible-description: root.tooltip;
+        accessible-description: root.description != "" ? root.description : root.tooltip;
         accessible-enabled: root.enabled;
         accessible-checkable: root.toggle;
         accessible-checked: root.checked;

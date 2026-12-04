@@ -270,6 +270,10 @@ fn schema_leaves(node: &Value, root: &Value, path: &str, out: &mut BTreeMap<Stri
         assert_eq!(node["additionalProperties"], Value::Bool(false), "{path} must be closed");
         assert!(node.get("required").is_none(), "{path} must not require keys");
         for (k, v) in node["properties"].as_object().unwrap() {
+            // The schema version 1 names are listed so that a version 1 file validates; they are not leaves of the table.
+            if v["deprecated"] == Value::Bool(true) {
+                continue;
+            }
             let p = if path.is_empty() { k.clone() } else { format!("{path}.{k}") };
             schema_leaves(v, root, &p, out);
         }
@@ -320,6 +324,58 @@ fn schema_matches_leaves() {
         let mut leaves = BTreeSet::new();
         json_leaves(&doc["kit"], "", &mut leaves);
         assert_eq!(leaves, expected);
+    }
+}
+
+/// The deprecated properties of the schema's `kit` (path, signature), with `$ref`s followed.
+fn schema_deprecated(node: &Value, root: &Value, path: &str, out: &mut BTreeMap<String, String>) {
+    let node = match node.get("$ref").and_then(Value::as_str) {
+        Some(r) => r.strip_prefix("#/").unwrap().split('/').fold(root, |n, k| &n[k]),
+        None => node,
+    };
+    if node.get("type").and_then(Value::as_str) != Some("object") {
+        return;
+    }
+    for (k, v) in node["properties"].as_object().unwrap() {
+        let p = if path.is_empty() { k.clone() } else { format!("{path}.{k}") };
+        if v["deprecated"] == Value::Bool(true) {
+            let target = match v.get("$ref").and_then(Value::as_str) {
+                Some(r) => r.strip_prefix("#/").unwrap().split('/').fold(root, |n, k| &n[k]),
+                None => v,
+            };
+            out.insert(p, schema_signature(target));
+        } else {
+            schema_deprecated(v, root, &p, out);
+        }
+    }
+}
+
+/// The schema lists every schema version 1 name as a `deprecated` property, so an editor does not flag a version 1 file: the renamed
+/// ones with the type and range of the leaf they became, the two removed ones (`radius.pill`, `font.label-tracking`) with their own.
+/// None of them is a leaf of the table (`schema_matches_leaves` skips them), and every description names the replacement.
+#[test]
+fn the_schema_lists_the_v1_names_as_deprecated() {
+    let schema: Value = serde_json::from_str(SCHEMA).unwrap();
+    let mut leaves = BTreeMap::new();
+    schema_leaves(&schema["properties"]["kit"], &schema, "", &mut leaves);
+    let mut found = BTreeMap::new();
+    schema_deprecated(&schema["properties"]["kit"], &schema, "", &mut found);
+
+    let mut want: BTreeMap<String, String> = parse::V1_RENAMES.iter().map(|(old, new)| (old.to_string(), leaves[*new].clone())).collect();
+    want.insert("radius.pill".into(), "boolean".into());
+    want.insert("font.label-tracking".into(), "number 0..4".into());
+    assert_eq!(found, want, "the deprecated names of the schema are the version 1 names of the mapping, each with its target's type and range");
+    for old in found.keys() {
+        assert!(!leaves.contains_key(old), "`{old}` is a version 2 leaf too");
+    }
+
+    // the descriptions name the replacement
+    let kit = &schema["$defs"]["kit"]["properties"];
+    for (old, new) in parse::V1_RENAMES {
+        let node = old.split('.').fold(kit, |n, k| if std::ptr::eq(n, kit) { &n[k] } else { &n["properties"][k] });
+        let text = node["description"].as_str().unwrap_or_default();
+        let leaf = new.rsplit('.').next().unwrap();
+        assert!(text.contains(&format!("'{leaf}'")), "`{old}`: the description should say to use '{leaf}': {text:?}");
     }
 }
 
@@ -2258,6 +2314,16 @@ fn an_app_built_in_theme_in_the_v1_format_still_loads() {
     let s2 = ThemeStore::new(config().builtin_theme("old-brand", v2)).unwrap();
     s2.select(&id).unwrap();
     assert_eq!(s2.kit(), k);
+}
+
+/// The same v1 key in an app built-in theme that declares `schema-version: 2` is a deprecation warning, and a built-in theme must
+/// load without one: `ThemeStore::new` fails (docs/upgrade-notes.md says so).
+#[test]
+fn a_v1_key_in_a_v2_app_built_in_theme_fails_the_store() {
+    let v2_with_v1_key = r##"{ "schema-version": 2, "name": "Brand", "mode": "dark", "extends": "builtin:liquid-dark",
+        "kit": { "accent": "#ff8a00", "text": "#fafafa" } }"##;
+    let message = builtin_error(config().builtin_theme("brand", v2_with_v1_key));
+    assert!(message.contains("kit.text") && message.contains("`label`"), "{message}");
 }
 
 /// `SystemOverrides::text_scale_percent` becomes the render form's `font.scale` (1.0 to 2.0: HIG's 200 %); the sizes of the

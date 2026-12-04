@@ -33,8 +33,9 @@ Run every GUI script through the watcher. Nothing else starts the gallery:
 powershell -NoProfile -ExecutionPolicy Bypass -File gallery\scripts\run-watched.ps1 -Script check-themes.ps1
 ```
 
-`run-watched.ps1` takes the machine-wide GUI lock, builds the gallery with
-`cargo build --workspace --features nuk-gallery/test-control --message-format=json` in the normal `target`, copies the
+`run-watched.ps1` takes the GUI lock (a `Local\` mutex: per logon session, not machine-wide), builds the gallery with
+`cargo build --workspace --features nuk-gallery/test-control --message-format=json-render-diagnostics` in the normal
+`target` (the artifact stream on stdout, the compiler's errors and warnings as text on stderr), copies the
 `nuk-gallery` executable it reports to `target\gui-test\nuk-gallery.exe` (so a later workspace build cannot swap the exe
 in the middle of a run), points `NUK_GALLERY_EXE` at the copy and runs the watcher around the script. The scripts run
 quiet: no focus API, no UI Automation, no input injection. On watcher exit code 2, look at the `quiet-shown` line: if the
