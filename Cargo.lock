@@ -2834,6 +2834,7 @@ dependencies = [
  "nuk-build",
  "serde_json",
  "slint",
+ "windows",
 ]
 
 [[package]]

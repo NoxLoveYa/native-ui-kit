@@ -1,0 +1,6 @@
+# Aliases only. The template samples under target/template-check/ read this file too, so no linker, rustflags,
+# profile or build.warnings here (docs/dev/build-and-check.md).
+[alias]
+kit-lint = "clippy --workspace --all-targets"
+kit-test = "test --workspace"
+kit-gui  = "build --workspace --features nuk-gallery/test-control"

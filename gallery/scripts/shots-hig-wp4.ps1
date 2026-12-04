@@ -5,7 +5,7 @@
 # A second run at 640 px wide shows the narrow window (the sidebar hidden below 760 px, the toggle in the toolbar).
 # Run with  powershell -NoProfile -ExecutionPolicy Bypass -File gallery\scripts\run-watched.ps1 -Script shots-hig-wp4.ps1
 # Pass = every command answers ok, every picture is larger than 10 KB, the demo events arrive, and run-watched.ps1 exits 0 (no
-# foreground, window or cursor-clip change). Build first:  cargo build -p nuk-gallery --features test-control
+# foreground, window or cursor-clip change). Build first:  cargo kit-gui
 . (Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) "common.ps1")
 $ErrorActionPreference = "Continue"
 $fail = 0

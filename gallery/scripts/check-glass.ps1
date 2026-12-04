@@ -1,7 +1,7 @@
 # Phase 3 WP1: the measurements of phase-3-widgets.md section 4.3, in Liquid Dark and Liquid Light at the window's scale,
 # through the control channel (`demo glass measure`, `geom`, `stats`, `profile`, `perf`, `glass`). Quiet, under fg-watch:
 #   powershell -NoProfile -ExecutionPolicy Bypass -File gallery\scripts\run-watched.ps1 -Script check-glass.ps1
-# Prints PASS/FAIL per check with the numbers, then the cost table. Build first: cargo build -p nuk-gallery --features test-control
+# Prints PASS/FAIL per check with the numbers, then the cost table. Build first: cargo kit-gui
 . (Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) "common.ps1")
 $ErrorActionPreference = "Continue"
 $fail = 0

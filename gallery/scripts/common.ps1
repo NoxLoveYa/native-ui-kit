@@ -1,6 +1,6 @@
 # Shared helpers of the gallery checks (see docs/design/phase-2-skeleton-notes.md, "Gallery: quiet mode").
 # Build first, WITH the test channel (it is a cargo feature, off in a normal build):
-#   cargo build -p nuk-gallery --features test-control
+#   cargo kit-gui          (= cargo build --workspace --features nuk-gallery/test-control; docs/dev/build-and-check.md)
 #
 # THESE SCRIPTS NEVER TAKE THE FOCUS, AND NEVER USE UI AUTOMATION. They start the real gallery with
 # `--quiet --control stdin --log <file>` (windows are created inactive, get WS_EX_NOACTIVATE, and sit on the second
@@ -16,6 +16,7 @@ $ErrorActionPreference = "Stop"
 $Here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Root = (Resolve-Path (Join-Path $Here "..\..")).Path
 . (Join-Path $Root "tools\win\common.ps1")
+. (Join-Path $Here "build-test-gallery.ps1")      # Build-TestGallery (the release gallery of the perf A/B)
 Import-WinTools          # reads only
 $Exe = if ($env:NUK_GALLERY_EXE) { $env:NUK_GALLERY_EXE } else { Join-Path $Root "target\debug\nuk-gallery.exe" }
 $Shots = Join-Path $Root "docs\design\phase-2-shots"
@@ -49,7 +50,7 @@ function Start-Gallery([string[]]$ArgList, [string]$Log, [hashtable]$Env = @{ })
     $ready = Wait-Log $Log { $_.ev -eq "control-ready" -or $_.ev -eq "control-refused" } 15000
     if (-not $ready -or $ready.ev -eq "control-refused") {
         Stop-Gallery $p
-        throw "the gallery has no stdin control channel. Build it with:  cargo build -p nuk-gallery --features test-control"
+        throw "the gallery has no stdin control channel. Build it with:  cargo kit-gui"
     }
     return $p
 }

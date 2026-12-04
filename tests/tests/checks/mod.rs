@@ -26,6 +26,7 @@ pub mod popover;
 pub mod title_bar;
 
 pub mod color_field;
+pub mod glue_editor;
 pub mod theme_editor;
 
 pub mod banner;

@@ -16,12 +16,20 @@ serde_json = { workspace = true }
 # alone failed to compile (`cargo test` worked: the dev-dependency below turns it on). `slint` has no public feature for it.
 # No new package: `image` and `clru` are what every backend already pulls in. An app has a backend, so it needs no such line.
 i-slint-core = { workspace = true, features = ["image-decoders"] }
+# Same `windows` feature set as `nuk-gallery/test-control` (nuk-shell `control` adds Win32_Storage_Xps), so a workspace
+# build with or without that feature is one build world and nothing is compiled twice (docs/dev/build-and-check.md).
+windows = { workspace = true, features = ["Win32_Storage_Xps"] }
 
 [dev-dependencies]
 i-slint-backend-testing = { workspace = true }
 
 [build-dependencies]
 nuk-build = { workspace = true }
+
+# No `#[test]` in the library: every check runs in the `slint` harness below (one binary, one thread, one platform).
+[lib]
+test = false
+doctest = false
 
 [[test]]
 name = "slint"

@@ -793,13 +793,14 @@ Waves: **WP1 → (WP2 ∥ WP3 ∥ WP4) → (WP5 ∥ WP6) → WP7.** Each package
 **Every package's check** (common part; `<ids>` its check ids):
 
 ```powershell
-$env:RUSTFLAGS="-D warnings"; cargo build --workspace --all-targets; Remove-Item Env:RUSTFLAGS
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
-cargo test -p nuk-tests --test slint | Select-String "^(PASS|FAIL|SKIP) (<ids>)"           # own checks: all PASS
+# the standard sequence of docs/dev/build-and-check.md (two build worlds; never RUSTFLAGS, never a private target dir)
+$env:CARGO_BUILD_WARNINGS = "deny"
+cargo clippy --workspace --all-targets
+cargo test --workspace > "$env:TEMP\nuk-test.log"; $code = $LASTEXITCODE
+Select-String '^(PASS|FAIL|SKIP) (<ids>)' "$env:TEMP\nuk-test.log"                         # own checks: all PASS
+Remove-Item Env:CARGO_BUILD_WARNINGS
 Get-ChildItem crates\nuk\ui\*.slint -Exclude glass.slint | Select-String "Theme\.t\.glass"   # no hits
 gallery\scripts\check-glass-imports.ps1                                                      # G-layer rule (10.3): exit 0
-cargo build -p nuk-gallery
 powershell -NoProfile -ExecutionPolicy Bypass -File gallery\scripts\run-watched.ps1 -Script shots-hig-wp<N>.ps1   # exit 0
 ```
 
@@ -862,13 +863,15 @@ Steps: the typical and settings pages (the mockup's screens), `check-hig.ps1` (r
 ### Done check
 
 ```powershell
-$env:RUSTFLAGS="-D warnings"; cargo build --workspace --all-targets; Remove-Item Env:RUSTFLAGS
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
-cargo test -p nuk-tests --test slint | Select-String "^(FAIL|SKIP)"                          # no output
+# the standard sequence of docs/dev/build-and-check.md
+$env:CARGO_BUILD_WARNINGS = "deny"
+cargo clippy --workspace --all-targets
+cargo test --workspace > "$env:TEMP\nuk-test.log"; $code = $LASTEXITCODE
+Select-String '^(FAIL|SKIP) |test result' "$env:TEMP\nuk-test.log"                         # no FAIL or SKIP line; every result ok
+Remove-Item Env:CARGO_BUILD_WARNINGS
 Get-ChildItem crates\nuk\ui\*.slint -Exclude glass.slint | Select-String "Theme\.t\.glass"   # no output
 gallery\scripts\check-glass-imports.ps1                                                      # exit 0
-cargo build -p nuk-gallery
+cargo check -p nuk-gallery; cargo check -p nuk-tests                                  # done check only (builds the default feature sets)
 powershell -NoProfile -ExecutionPolicy Bypass -File gallery\scripts\run-watched.ps1 -Script check-hig.ps1
 #   exit 0; "0 check(s) failed"; perf p95(full) − p95(off) ≤ 1.0 ms on `typical`;
 #   docs\design\phase-hig-shots\ holds every page-state of 8.3 (+ -compare)
@@ -909,6 +912,7 @@ Then the owner works through `phase-hig-owner-checks.md` (10.3 owner row) and si
 - Q9 Switch + Checkbox + Radio.
 - Q10 macOS text styles 1:1 in JetBrains Mono **with SemiBold added**: bundle the Nerd Font SemiBold face too (+~2.6 MB per app), and use 600 where HIG uses semibold.
 - Q11 Title Case for buttons, menu items and panes.
+- Theme editor Live Preview (2026-12-04): **a toggle Button in the toolbar, not a switch** (HIG: no switches in toolbars); same behaviour and accessible name, `checked` state shows on/off.
 - Q12 **Rename tokens to the HIG roles, with a compatibility layer**: v1 theme files (and v1 key names) still load through the schema-v1 → v2 mapping; editor and docs show the new names; the parity/sync tests cover the mapping.
 
 Q1 window controls (rec. keep Windows caption buttons) · Q2 structure (rec. sidebar + unified bar, auto-hide under 760 px, Settings panes in the toolbar) · Q3 content-layer glass (rec. functional layer only) · Q4 shapes (rec. rounded rects to regular, capsules from large) · Q5 density (rec. 20/24/28/34/44) · Q6 accent and themes (rec. sparing accent; keep Liquid Dark/Light ids; system accent later) · Q7 motion (rec. springs on spatial moves only) · Q8 alert + sheet; popover arrow (rec. yes, subject to S1) · Q9 toggles (rec. switch + checkbox + radio) · Q10 type (rec. HIG sizes 1:1, no SemiBold face) · Q11 capitalisation (rec. Title Case for buttons, menus, panes) · Q12 token names (rec. keep v1 names).

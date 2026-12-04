@@ -173,6 +173,7 @@ fn main() {
         checks::reorder::checks(),
         checks::color_field::checks(),
         checks::theme_editor::checks(),
+        checks::glue_editor::checks(),
     ] {
         all.extend(family);
     }

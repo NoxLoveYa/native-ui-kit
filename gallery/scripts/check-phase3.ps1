@@ -10,7 +10,7 @@
 #   4. checks that every row of section 8.3 has <page>-<state>.png and <page>-<state>-compare.png (above 10 KB, written
 #      by this run), prints "N check(s) failed", and throws when N > 0.
 # NUK_PERF_EXE (optional): a release gallery exe with the test channel to use for step 3 instead of building one into
-# target\gui-test\release (a debug build inflates the per-frame time of everything; the release number is the realistic one).
+# target\release, copied to target\gui-test (a debug build inflates the per-frame time of everything; the release number is the realistic one).
 . (Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) "common.ps1")
 $ErrorActionPreference = "Continue"
 $ScriptsDir = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -154,7 +154,7 @@ try {
     # ---- 3. the cost of glass on the typical page ----------------------------------------------------------------------
     # The debug gallery (run-watched's build) is timed first for information: a debug build inflates every frame, and its
     # p95 is noisy. The pass is decided on a release build with the test channel (NUK_PERF_EXE, or built here into
-    # target\gui-test\release); if that cannot be built the debug numbers decide.
+    # target\release); if that cannot be built the debug numbers decide.
     "==== cost: glass full vs off on the typical page (default state: Settings popover and a toast) ===="
     $toastKept = $true
     function Measure-Once([string]$mode) {
@@ -194,12 +194,8 @@ try {
     $gateDelta = $debugDelta; $gateLabel = "debug build"
     $perfExe = $env:NUK_PERF_EXE
     if (-not $perfExe) {
-        $rel = Join-Path $Root "target\gui-test\release\nuk-gallery.exe"
-        Push-Location $Root
-        & cargo build -q --release -p nuk-gallery --features test-control --target-dir (Join-Path $Root "target\gui-test") 2>&1 | Out-Null
-        $built = ($LASTEXITCODE -eq 0)
-        Pop-Location
-        if ($built -and (Test-Path $rel)) { $perfExe = $rel } else { "(the release build failed: the debug numbers decide)" }
+        # built into the normal target\release; the exe is copied to target\gui-test\ (build-test-gallery.ps1)
+        try { $perfExe = Build-TestGallery $Root -Release } catch { "(the release build failed: the debug numbers decide)" }
     }
     if ($perfExe -and (Test-Path $perfExe)) {
         Stop-Gallery $p

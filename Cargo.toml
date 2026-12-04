@@ -36,6 +36,14 @@ unsafe_op_in_unsafe_fn = "deny"
 [workspace.lints.clippy]
 undocumented_unsafe_blocks = "warn"
 
+# Dev builds only (apps are their own [workspace] and never read this): line tables for backtraces, no debug info for
+# dependencies. One world drops from 18 GB to 7 GB of disk and links faster.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
 [profile.release]
 opt-level = 3
 lto = "thin"
