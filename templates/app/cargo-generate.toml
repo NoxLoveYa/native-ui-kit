@@ -144,5 +144,5 @@ regex = "^v[0-9]+\\.[0-9]+\\.[0-9]+$"
 [conditional.'kit_source == "path"'.placeholders.kit_path]
 type = "string"
 prompt = "Path of the native-ui-kit checkout (forward slashes)"
-default = "<repo>"
+default = "../native-ui-kit"
 regex = "^[^\"\\\\]+$"

@@ -7,6 +7,6 @@
 # repository to exist.
 
 [patch."{{kit_git}}"]
-nuk = { path = "{% if kit_path != "" %}{{kit_path}}{% else %}D:/path/to/native-ui-kit{% endif %}/crates/nuk" }
-nuk-shell = { path = "{% if kit_path != "" %}{{kit_path}}{% else %}D:/path/to/native-ui-kit{% endif %}/crates/nuk-shell" }
-nuk-build = { path = "{% if kit_path != "" %}{{kit_path}}{% else %}D:/path/to/native-ui-kit{% endif %}/crates/nuk-build" }
+nuk = { path = "{% if kit_path != "" %}{{kit_path}}{% else %}<path-to>/native-ui-kit{% endif %}/crates/nuk" }
+nuk-shell = { path = "{% if kit_path != "" %}{{kit_path}}{% else %}<path-to>/native-ui-kit{% endif %}/crates/nuk-shell" }
+nuk-build = { path = "{% if kit_path != "" %}{{kit_path}}{% else %}<path-to>/native-ui-kit{% endif %}/crates/nuk-build" }
