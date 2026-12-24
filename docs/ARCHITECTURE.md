@@ -1,8 +1,7 @@
 # How the kit is built
 
-One look and one set of widgets for several desktop apps (Rust and Slint 1.19). The look is that of led-setter: warm
-neutrals, no accent colour, no borders, Hanken Grotesk, dark and light. `docs/DESIGN.md` is the rule for every size,
-colour, state and key.
+One look and one set of widgets for several desktop apps (Rust and Slint 1.19): warm neutrals, no accent colour, no
+borders, Hanken Grotesk, dark and light. `docs/DESIGN.md` is the rule for every size, colour, state and key.
 
 ## Parts
 
@@ -11,6 +10,7 @@ colour, state and key.
 | `crates/nuk/ui/` | The Slint library `@nuk`: tokens, font, widgets (`parts/`), window frame and screens (`shell/`). `nuk.slint` exports all of it. |
 | `crates/nuk/src/` | The Rust side: window frame, theme, reduced motion, messages. Feature `testing`: windows without a screen, input and pictures. |
 | `crates/nuk-build/` | One call for `build.rs` that makes `@nuk` known to the Slint compiler. |
+| `crates/nuk-desktop/` | Tray icon with a menu, start with Windows, one instance. No UI toolkit, so a process without a window can use it. |
 | `gallery/` | Shows every widget in every state. Its tests are the kit's tests. |
 | `template/` | The smallest app. Copy it to start a new one. |
 
@@ -25,7 +25,8 @@ in as children, as text, or as an image. A widget only one app uses stays in tha
 - The kit has no enum of screens. An app has its own, and tells the bar the names of its places.
 - Pictures on cards belong to a `group`, a string the app chooses. The kit tells the app size and visibility through
   the global `Covers`; the app draws.
-- The kit picks no renderer. Apps turn on `renderer-software` or another one of Slint in their own `Cargo.toml`.
+- The kit picks no renderer. An app turns on `renderer-software` or another one of Slint in its own `Cargo.toml`
+  (`cargo build -p nuk` on its own therefore fails).
 
 ## The contract between Slint and Rust
 
@@ -45,19 +46,29 @@ nuk::glue!(MainWindow);
 fn main() -> Result<(), slint::PlatformError> {
     nuk::install_backend();              // before the first window
     let window = MainWindow::new()?;
-    let kit = nuk::attach(&window);      // frame, reduced motion, messages
-    kit.set_theme(nuk::Theme::System);
+    let kit = nuk::attach(&window);      // frame, theme, reduced motion, messages
     kit.toast("Saved");
     window.run()
 }
 ```
 
-## How an app uses it
+`README.md` has the lines of `Cargo.toml`, `build.rs` and the main `.slint` file.
 
-```toml
-[dependencies]
-nuk = { git = "https://github.com/NoxLoveYa/native-ui-kit", tag = "v2.0.0" }
+## The `Kit`
 
-[build-dependencies]
-nuk-build = { git = "https://github.com/NoxLoveYa/native-ui-kit", tag = "v2.0.0" }
-```
+`attach` follows the theme of the system until `set_theme`. It takes the one winit event hook of the window.
+
+| Method | What it does |
+|---|---|
+| `set_theme(Theme)` | `System`, `Light` or `Dark`. |
+| `reduced_motion()` | The system asks for no animation. |
+| `on_visible(f)` | `f(false)` when the window is minimised, `f(true)` when it is restored. Hiding it is not told. |
+| `on_window_event(f)` | Every winit event of the window. |
+| `toast`, `toast_with`, `toast_undo`, `drop_undo` | A short message, with a button, with "Undo". |
+| `error`, `dismiss_error` | What went wrong, for a while. |
+| `show_lasting`, `end_lasting` | An error that stays until it is closed or ended. |
+
+## Known limits
+
+- The system menu of the window and the tray menu stay light in dark mode. winit and `tray-icon` do not theme them,
+  and Windows offers only undocumented calls for it.

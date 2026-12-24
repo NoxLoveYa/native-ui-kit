@@ -1,0 +1,138 @@
+# native-ui-kit
+
+One look and one set of widgets for desktop apps in Rust and [Slint](https://slint.dev) 1.19: warm neutrals, no accent
+colour, dark and light. It comes with the window frame, the theme, short messages, a tray icon, start with Windows and
+one instance per user. It is built and tried on Windows.
+
+![A screen about one picture, dark](docs/images/stage-dark.png)
+![A page of pictures, light](docs/images/page-light.png)
+![The widgets, dark](docs/images/widgets-dark.png)
+
+`docs/DESIGN.md` is the rule for every size, colour, state and key. `docs/ARCHITECTURE.md` says how the kit is built.
+
+Version 1 was another design. It stays at the tag `v0.1.0`.
+
+## Start an app
+
+Copy the folder `template/`. It is a window with a settings page (theme, start with Windows), a tray icon with "Open"
+and "Quit", and one instance: a second start brings the first to the front. Closing the window hides it in the tray;
+"Quit" ends the app. The settings are not saved, except "Start with Windows", which Windows keeps.
+
+Then change three lines of its `Cargo.toml`:
+
+```toml
+nuk = { git = "https://github.com/NoxLoveYa/native-ui-kit", tag = "v2.0.0" }
+nuk-desktop = { git = "https://github.com/NoxLoveYa/native-ui-kit", tag = "v2.0.0" }
+nuk-build = { git = "https://github.com/NoxLoveYa/native-ui-kit", tag = "v2.0.0" }
+```
+
+The name and the id of the app are two constants at the top of `src/main.rs`. Give the package a name of its own in
+`Cargo.toml`.
+
+## Add the kit to an app
+
+```toml
+[dependencies]
+nuk = { git = "https://github.com/NoxLoveYa/native-ui-kit", tag = "v2.0.0" }
+# The kit picks no renderer: the app turns one on.
+slint = { version = "1.19", features = ["renderer-software"] }
+
+[build-dependencies]
+nuk-build = { git = "https://github.com/NoxLoveYa/native-ui-kit", tag = "v2.0.0" }
+```
+
+`build.rs`:
+
+```rust
+fn main() {
+    nuk_build::compile("ui/main.slint");
+}
+```
+
+`ui/main.slint` imports from `@nuk/nuk.slint` and exports the globals the Rust side uses:
+
+```slint
+import { AppWindow, Frame, Shell, Tokens } from "@nuk/nuk.slint";
+
+export { Frame, Shell, Tokens }
+
+export component MainWindow inherits AppWindow { }
+```
+
+`src/main.rs`:
+
+```rust
+slint::include_modules!();
+nuk::glue!(MainWindow);
+
+fn main() -> Result<(), slint::PlatformError> {
+    nuk::install_backend(); // before the first window
+    let window = MainWindow::new()?;
+    let kit = nuk::attach(&window);
+    kit.toast("Saved");
+    window.run()
+}
+```
+
+For tests without a screen, add `nuk` with the feature `testing` to `[dev-dependencies]`.
+
+## Crates
+
+| Crate | What it is |
+|---|---|
+| `nuk` | The widgets (`.slint`) and their Rust side: window frame, theme, reduced motion, messages. |
+| `nuk-build` | One call for `build.rs` that makes `@nuk` known to the Slint compiler. |
+| `nuk-desktop` | Tray icon with a menu, start with Windows, one instance. No UI toolkit. |
+
+`gallery/` and `template/` are apps of this repository, not libraries.
+
+## Widgets
+
+| Kind | Names |
+|---|---|
+| Window and screens | `AppWindow`, `Bar`, `Head`, `StageScreen`, `Side`, `SideGroup`, `Dock`, `PageScreen`, `FilterRow`, `PageBody`, `Columns` |
+| Text and icons | `Words`, `Soft`, `Label`, `H1`, `H2`, `H3`, `GroupTitle`, `Link`, `Icon` |
+| Controls | `Button`, `Choice`, `Segments`, `Chip`, `Chips`, `ToggleChips`, `Switch`, `Slider`, `SliderRow`, `Field`, `Search`, `MenuButton`, `Menu` |
+| Settings | `SettingGroup`, `SettingRow` |
+| Cards | `Card`, `LargeCard`, `GroupCard`, `CardGrid`, `Picture`, `PictureRing`, `Badge`, `CardMenu`, `MenuArea` |
+| State and messages | `Progress`, `Mark`, `MarkRow`, `MarkPill`, `Band`, `Empty`, `Toast`, `Dialog` |
+| For controls of an app | `Control`, `Ground`, `ScrollArea`, `FocusRing`, `KeyScope`, `OnOpened`, `TipCard` |
+
+## Gallery and tests
+
+```
+cargo run -p gallery       # every widget, and one screen of each kind
+cargo test --workspace     # no window opens
+cargo test -p nuk-desktop -- --ignored    # puts an icon in the tray for a moment
+cargo run -p nuk-desktop --example tray   # the tray, to check by hand
+```
+
+The tests draw the screens into `target/tmp/shots`.
+
+`cargo build -p nuk` on its own fails, because no renderer is turned on. Build the workspace, or an app.
+
+## Windows only
+
+- The own window frame. Elsewhere the native frame stays.
+- Following the system theme before the window exists, and reduced motion.
+- All of `nuk-desktop`: elsewhere its calls return "unsupported".
+
+Nothing is tried on other systems.
+
+Known limit: the menu Windows opens for the window (right click on the bar) and the tray menu stay light, also in
+dark mode.
+
+## Licences
+
+The kit is MIT OR Apache-2.0, at your choice (`LICENSE-MIT`, `LICENSE-APACHE`).
+
+The font, Hanken Grotesk, is under the SIL Open Font License 1.1. Its text is in `crates/nuk/ui/fonts/OFL.txt`.
+
+The kit uses Slint and does not choose a licence of Slint for you. An app must take one of these:
+
+- GPL-3.0.
+- The Slint Royalty-free License 2.0, for desktop, mobile and web apps, not embedded systems. It asks you to show
+  Slint's `AboutSlint` widget in the app, or its badge on the public page where the app is downloaded.
+- The paid Slint Software License.
+
+Their texts come with Slint: <https://github.com/slint-ui/slint/tree/master/LICENSES>.
