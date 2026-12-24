@@ -181,7 +181,7 @@ export component PageSample inherits PageScreen {
             narrowest: 340px;
             from: -body.content-y;
             room: body.visible-height;
-            reveal(top, span) => { body.reveal(top, span); }
+            reveal(top, span) => { body.reveal(self.y + top, span); }
 
             for i in self.count: Rectangle {
                 x: grid.left(i);
