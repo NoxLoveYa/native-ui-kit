@@ -132,8 +132,9 @@ mod imp {
             .open(APPROVED)
             .and_then(|key| key.get_value(name));
         match approved.map_err(io::Error::from) {
-            // The last 8 bytes are the time it was turned off, all zero while it is on.
-            Ok(value) => Ok(value.last_chunk::<8>().is_none_or(|time| *time == [0; 8])),
+            // An odd first byte means off. The last 8 bytes are the time it was turned off, all zero while it is on.
+            Ok(value) => Ok(value.first().is_none_or(|b| b & 1 == 0)
+                && value.last_chunk::<8>().is_none_or(|time| *time == [0; 8])),
             Err(e) if not_found(&e) => Ok(true),
             Err(e) => Err(e),
         }
@@ -242,6 +243,18 @@ mod tests {
 
         moved.0.set_enabled(true).unwrap();
         assert!(moved.0.is_enabled().unwrap(), "turning it on again wins");
+
+        // Off without a time.
+        CURRENT_USER
+            .create(imp::APPROVED)
+            .unwrap()
+            .set_bytes(
+                &old.0.name,
+                Type::Bytes,
+                &[1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            )
+            .unwrap();
+        assert!(!moved.0.is_enabled().unwrap());
     }
 
     fn split(line: &str) -> Vec<OsString> {
