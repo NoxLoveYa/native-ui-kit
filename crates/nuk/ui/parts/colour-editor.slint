@@ -1,0 +1,369 @@
+import { Tokens } from "../tokens.slint";
+import { Button, ButtonKind } from "button.slint";
+import { ColourCode } from "colour-code.slint";
+import { Ground } from "control.slint";
+import { FocusMode, FocusRing, KeyScope, OnOpened } from "focus.slint";
+import { Icon, Icons } from "icon.slint";
+import { TipCard } from "tip.slint";
+
+// The words of a `ColourField` that its editor shows or says.
+export struct ColourWords {
+    remove: string,
+    last: string,
+    shade: string,
+    saturation: string,
+    brightness: string,
+    hue: string,
+    code: string,
+    wrong: string,
+}
+
+// The handle of the shades and the hues: the colour itself in a white ring with a dark line around it, so it shows on
+// every colour.
+component Knob inherits Rectangle {
+    in property <color> colour;
+
+    width: 20px;
+    height: 20px;
+    border-radius: 10px;
+    background: #00000066;
+
+    Rectangle {
+        width: 18px;
+        height: 18px;
+        border-radius: 9px;
+        background: white;
+    }
+
+    Rectangle {
+        width: 12px;
+        height: 12px;
+        border-radius: 6px;
+        background: root.colour;
+    }
+}
+
+// What the shades and the hues have in common: the keys, the pointer, the ring.
+component Surface inherits Rectangle {
+    in property <length> ring-offset: Tokens.focus-offset;
+    // How far around it the pointer still takes it.
+    in property <length> reach;
+    // The pointer holds it here, as a share of its width and height; also below 0 and above 1.
+    callback held(float, float);
+    // An arrow: right and up are 1. With Shift it goes ten times as far.
+    callback stepped(int, int, bool);
+    // Page Up is 1.
+    callback paged(int);
+    // Home is 0, End 1.
+    callback ended(int);
+
+    public function take-focus() { scope.focus(); }
+
+    forward-focus: scope;
+
+    @children
+
+    scope := KeyScope {
+        key-pressed(event) => {
+            if (event.modifiers.control || event.modifiers.alt) { return reject; }
+            if (event.text == Key.LeftArrow) { root.stepped(-1, 0, event.modifiers.shift); }
+            else if (event.text == Key.RightArrow) { root.stepped(1, 0, event.modifiers.shift); }
+            else if (event.text == Key.UpArrow) { root.stepped(0, 1, event.modifiers.shift); }
+            else if (event.text == Key.DownArrow) { root.stepped(0, -1, event.modifiers.shift); }
+            else if (event.text == Key.PageUp) { root.paged(1); }
+            else if (event.text == Key.PageDown) { root.paged(-1); }
+            else if (event.text == Key.Home) { root.ended(0); }
+            else if (event.text == Key.End) { root.ended(1); }
+            else { return reject; }
+            return accept;
+        }
+
+        TouchArea {
+            y: -root.reach;
+            height: parent.height + 2 * root.reach;
+            function follow() {
+                root.held(self.mouse-x / max(1px, root.width), (self.mouse-y - root.reach) / max(1px, root.height));
+            }
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                    FocusMode.keyboard = false;
+                    scope.focus();
+                    self.follow();
+                }
+            }
+            moved => {
+                if (self.pressed) { self.follow(); }
+            }
+        }
+    }
+
+    FocusRing {
+        shown: scope.ring;
+        radius: root.border-radius;
+        offset: root.ring-offset;
+    }
+}
+
+// One line for a code, its text in the middle.
+component CodeField inherits Rectangle {
+    in-out property <string> text;
+    in property <string> name;
+    in property <bool> wrong;
+    callback edited();
+    callback accepted();
+    callback left();
+
+    public function select-all() { input.select-all(); }
+
+    forward-focus: input;
+    border-radius: Tokens.radius-control;
+    background: Tokens.pop-tone;
+
+    // Long text scrolls inside the field.
+    Rectangle {
+        // As far on the left as the icon needs on the right: the text stays in the middle.
+        x: 28px;
+        width: parent.width - 56px;
+        clip: true;
+
+        input := TextInput {
+            property <int> number;
+            x: min(0px, max(parent.width - self.width, parent.width - self.text-cursor-width - self.preferred-width - 1px));
+            width: max(parent.width, self.preferred-width + 2px);
+            height: 100%;
+            text <=> root.text;
+            color: Tokens.ink;
+            selection-background-color: Tokens.ink;
+            selection-foreground-color: Tokens.on-ink;
+            font-family: Tokens.font;
+            font-size: Tokens.text-body;
+            font-weight: Tokens.weight-strong;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            accessible-role: text-input;
+            accessible-label: root.name;
+            edited => { root.edited(); }
+            accepted => { root.accepted(); }
+            changed has-focus => {
+                if (self.has-focus) {
+                    self.number = FocusMode.field-took(false);
+                    self.select-all();
+                } else {
+                    FocusMode.field-left(self.number);
+                    root.left();
+                }
+            }
+        }
+    }
+
+    if root.wrong: Icon {
+        x: parent.width - self.width - 9px;
+        size: 15px;
+        glyph: Icons.alert;
+        tint: Tokens.ink;
+    }
+
+    FocusRing {
+        shown: input.has-focus;
+        radius: root.border-radius;
+        offset: 0px;
+    }
+}
+
+// The shades, the hue, the code, and a button that removes the colour.
+export component ColourEditor inherits VerticalLayout {
+    // As the app has it.
+    in property <color> colour;
+    in property <ColourWords> words;
+    in property <bool> has-remove;
+    in property <bool> can-remove;
+    // A code of three digits stands there, which may be half of a longer one: Enter takes it, or leaving. Whoever closes
+    // the editor takes it too.
+    in-out property <bool> short;
+    in-out property <color> short-colour;
+    callback edited(color);
+    callback removed();
+
+    // What is edited. It is not read back from the colour: black has no hue, grey neither, and each reading rounds.
+    property <float> hue;
+    property <float> saturation;
+    property <float> brightness;
+    // The colour they make.
+    property <color> made;
+    property <string> code;
+    property <bool> wrong;
+
+    function show-code() {
+        root.code = ColourCode.of(root.made);
+        root.wrong = false;
+        root.short = false;
+    }
+    // Takes over a colour. What it does not have, a hue or a saturation, stays as it was.
+    function load(colour: color) {
+        let now = colour.to-hsv();
+        if (now.value > 0) {
+            if (now.saturation > 0) { root.hue = now.hue; }
+            root.saturation = now.saturation;
+        }
+        root.brightness = now.value;
+        root.made = colour;
+    }
+    function set(hue: float, saturation: float, brightness: float) {
+        root.hue = max(0, min(360, hue));
+        root.saturation = max(0, min(1, saturation));
+        root.brightness = max(0, min(1, brightness));
+        let colour = hsv(root.hue, root.saturation, root.brightness);
+        let other = colour != root.made;
+        root.made = colour;
+        root.show-code();
+        if (other) { root.edited(colour); }
+    }
+    function take(colour: color) {
+        if (colour != root.made) {
+            root.load(colour);
+            root.edited(colour);
+        }
+    }
+
+    init => {
+        root.load(root.colour);
+        root.show-code();
+    }
+    changed colour => {
+        if (root.colour != root.made) {
+            root.load(root.colour);
+            root.show-code();
+        }
+    }
+
+    padding: 12px;
+    spacing: 12px;
+
+    // Pale to full from left to right, dark at the bottom.
+    shades := Surface {
+        min-height: 40px;
+        preferred-height: 148px;
+        vertical-stretch: 1;
+        border-radius: Tokens.radius-control;
+        ring-offset: 2px;
+        background: @linear-gradient(90deg, #ffffff 0%, hsv(root.hue, 1, 1) 100%);
+        accessible-role: slider;
+        accessible-label: root.words.shade;
+        accessible-value: ColourCode.of(root.made) + ", " + root.words.saturation + " " + round(root.saturation * 100) + "%, "
+            + root.words.brightness + " " + round(root.brightness * 100) + "%";
+        accessible-action-increment => { self.stepped(1, 0, false); }
+        accessible-action-decrement => { self.stepped(-1, 0, false); }
+        held(x, y) => { root.set(root.hue, x, 1 - y); }
+        stepped(x, y, far) => {
+            let step = far ? 0.1 : 0.01;
+            root.set(root.hue, root.saturation + x * step, root.brightness + y * step);
+        }
+        paged(y) => { root.set(root.hue, root.saturation, root.brightness + y * 0.1); }
+        ended(x) => { root.set(root.hue, x, root.brightness); }
+
+        // In here it takes no place in the layout.
+        OnOpened {
+            opened => { shades.take-focus(); }
+        }
+
+        Rectangle {
+            border-radius: parent.border-radius;
+            background: @linear-gradient(180deg, #00000000 0%, #000000 100%);
+        }
+
+        Rectangle {
+            border-radius: parent.border-radius;
+            border-width: 1px;
+            border-color: Tokens.edge;
+        }
+
+        Knob {
+            x: max(12px, min(parent.width - 12px, root.saturation * parent.width)) - self.width / 2;
+            y: max(12px, min(parent.height - 12px, (1 - root.brightness) * parent.height)) - self.height / 2;
+            colour: root.made;
+        }
+    }
+
+    hues := Surface {
+        height: 16px;
+        border-radius: 8px;
+        reach: 6px;
+        background: @linear-gradient(90deg, #ff0000 0%, #ffff00 16.6%, #00ff00 33.3%, #00ffff 50%, #0000ff 66.6%, #ff00ff 83.3%, #ff0000 100%);
+        accessible-role: slider;
+        accessible-label: root.words.hue;
+        accessible-value: round(root.hue);
+        accessible-value-minimum: 0;
+        accessible-value-maximum: 360;
+        accessible-value-step: 1;
+        accessible-action-increment => { self.stepped(1, 0, false); }
+        accessible-action-decrement => { self.stepped(-1, 0, false); }
+        held(x, y) => { root.set(x * 360, root.saturation, root.brightness); }
+        stepped(x, y, far) => { root.set(root.hue + (x + y) * (far ? 10 : 1), root.saturation, root.brightness); }
+        paged(y) => { root.set(root.hue + y * 10, root.saturation, root.brightness); }
+        ended(x) => { root.set(x * 360, root.saturation, root.brightness); }
+
+        Knob {
+            x: max(10px, min(parent.width - 10px, root.hue / 360 * parent.width)) - self.width / 2;
+            y: -2px;
+            colour: hsv(root.hue, 1, 1);
+        }
+    }
+
+    HorizontalLayout {
+        height: 34px;
+        spacing: 6px;
+
+        field := CodeField {
+            horizontal-stretch: 1;
+            text <=> root.code;
+            wrong: root.wrong;
+            name: root.wrong ? root.words.code + ". " + root.words.wrong : root.words.code;
+            // The colour follows while a whole code stands there.
+            edited => {
+                let read = ColourCode.read(root.code);
+                root.wrong = read.digits < 0;
+                root.short = read.digits == 3;
+                root.short-colour = read.colour;
+                if (read.digits == 6) { root.take(read.colour); }
+            }
+            accepted => {
+                if (root.short) { root.take(root.short-colour); }
+                if (ColourCode.read(root.code).digits > 0) {
+                    root.show-code();
+                    self.select-all();
+                } else {
+                    root.wrong = true;
+                }
+            }
+            left => {
+                if (root.short) { root.take(root.short-colour); }
+                root.show-code();
+            }
+
+            // Over the hues: nothing moves for it.
+            if root.wrong: TipCard {
+                x: 0px;
+                y: -self.height - 6px;
+                width: self.preferred-width;
+                height: self.preferred-height;
+                text: root.words.wrong;
+                accessible-role: AccessibleRole.text;
+                accessible-label: self.text;
+                accessible-live-region: AccessibleLiveness.assertive;
+            }
+        }
+
+        if root.has-remove: Button {
+            width: 34px;
+            height: 34px;
+            kind: ButtonKind.quiet;
+            small: true;
+            on: Ground.pop;
+            icon: Icons.trash;
+            name: root.words.remove;
+            tip: root.can-remove ? root.words.remove : root.words.last;
+            enabled: root.can-remove;
+            clicked => { root.removed(); }
+        }
+    }
+}

@@ -1,0 +1,446 @@
+import { Tokens, Curve } from "../tokens.slint";
+import { ColourCode } from "colour-code.slint";
+import { ColourEditor } from "colour-editor.slint";
+import { Ground } from "control.slint";
+import { FocusMode, FocusRing, KeyScope } from "focus.slint";
+import { Icon, Icons } from "icon.slint";
+import { TipCard } from "tip.slint";
+
+component Swatch inherits Rectangle {
+    in property <color> colour;
+    in property <bool> hover;
+    in property <bool> open;
+    // It is dragged away from here.
+    in property <bool> lifted;
+    in property <bool> ring;
+    in property <bool> enabled;
+    in property <color> ground;
+
+    accessible-role: button;
+    accessible-enabled: root.enabled;
+    accessible-expandable: true;
+    accessible-expanded: root.open;
+    background: root.colour;
+
+    Rectangle {
+        border-radius: root.border-radius;
+        background: Tokens.sheet;
+        opacity: root.hover ? 0.14 : 0;
+        animate opacity { duration: Tokens.dur-fast; easing: Curve.ease-out; }
+    }
+
+    // The thin inner line shows a dark colour on a dark ground.
+    Rectangle {
+        border-radius: root.border-radius;
+        border-width: 1px;
+        border-color: Tokens.edge;
+    }
+
+    if root.lifted || !root.enabled: Rectangle {
+        border-radius: root.border-radius;
+        background: root.ground.with-alpha(0.6);
+    }
+
+    if root.open: Rectangle {
+        x: 3px;
+        y: root.height + 4px;
+        width: root.width - 6px;
+        height: 4px;
+        border-radius: 2px;
+        background: Tokens.ink;
+    }
+
+    FocusRing {
+        shown: root.ring;
+        radius: root.border-radius;
+        offset: 2px;
+    }
+}
+
+struct Now {
+    count: int,
+    // The colour whose editor is open.
+    colour: color,
+}
+
+// One colour, or a gradient of as many as one likes: a row of swatches and a plus. A click opens a swatch: its shades,
+// its hue, its code, and a button that removes it. The app holds the colours:
+//
+//     ColourField {
+//         name: "Colours";
+//         colours: App.colours;
+//         edited(i, colour) => { App.colours[i] = colour; }     // or all of it in Rust
+//         added(colour) => { App.colours.push(colour); }
+//         removed(i) => { App.colours.remove(i); }
+//         moved(from, to) => {
+//             let colour = App.colours[from];
+//             App.colours.remove(from);
+//             App.colours.insert(to, colour);
+//         }
+//     }
+//
+// With `most: 1` it is a single swatch without a plus. The height follows from the width and the number of colours.
+export component ColourField inherits Rectangle {
+    // Opaque ones.
+    in property <[color]> colours;
+    in property <string> name;
+    // No plus from this many on. 0: there is no limit.
+    in property <int> most;
+    in property <bool> enabled: true;
+    in property <Ground> on;
+    // This colour changes, also while the pointer drags.
+    callback edited(int, color);
+    // Append this one; it opens then. It is the last one, a step further around the circle of hues.
+    callback added(color);
+    // Never told of the only colour.
+    callback removed(int);
+    // The first goes to where the second is, and those between them make room.
+    callback moved(int, int);
+
+    // Everything it says, to translate it. The code of the colour follows the name of its swatch.
+    pure callback swatch-name(int) -> string;
+    swatch-name(i) => { "Colour " + (i + 1) + " of " + root.count }
+    in property <string> add-text: "Add a colour";
+    in property <string> remove-text: "Remove this colour";
+    // Why the only colour can't be removed.
+    in property <string> last-text: "One colour has to stay";
+    in property <string> shade-text: "Shade";
+    in property <string> saturation-text: "saturation";
+    in property <string> brightness-text: "brightness";
+    in property <string> hue-text: "Hue";
+    in property <string> code-text: "Colour code";
+    in property <string> wrong-text: "Use a code like #FF8800";
+
+    property <int> count: root.colours.length;
+    property <bool> has-plus: root.most <= 0 || root.count < root.most;
+    // The swatches and the plus.
+    property <int> cells: root.count + (root.has-plus ? 1 : 0);
+
+    // They share one row while each gets 48 px, then they stand in columns.
+    property <length> tall: Tokens.low ? 46px : 52px;
+    property <length> gap: 6px;
+    property <length> shared: (root.width - (root.has-plus ? root.tall + root.gap : 0px) - (root.count - 1) * root.gap) / max(1, root.count);
+    property <bool> one-row: root.count == 0 || root.shared >= 48px;
+    property <int> columns: root.one-row ? max(1, root.cells) : max(1, floor((root.width + root.gap) / (48px + root.gap)));
+    property <length> cell-width: max(1, floor((root.one-row ? min(180px, root.shared) : (root.width - (root.columns - 1) * root.gap) / root.columns) / 1px)) * 1px;
+    property <length> cell-height: root.one-row ? root.tall : 40px;
+    property <length> cell-radius: root.one-row ? Tokens.radius-card : Tokens.radius-control;
+    property <length> plus-width: root.one-row ? root.tall : root.cell-width;
+    property <length> step-x: root.cell-width + root.gap;
+    // Between two rows is room for the mark of the open one.
+    property <length> step-y: root.cell-height + 12px;
+
+    pure function cell-x(i: int) -> length { mod(i, root.columns) * root.step-x }
+    pure function cell-y(i: int) -> length { floor(i / root.columns) * root.step-y }
+    // The cell under a point, or -1.
+    pure function hit(x: length, y: length) -> int {
+        let column = floor(x / root.step-x);
+        let row = floor(y / root.step-y);
+        let i = row * root.columns + column;
+        x >= 0px && y >= 0px && column < root.columns && i < root.cells && y - row * root.step-y < root.cell-height
+            && x - column * root.step-x < (i == root.count ? root.plus-width : root.cell-width) ? i : -1
+    }
+    // The swatch nearest to a point.
+    pure function near(x: length, y: length) -> int {
+        let column = max(0, min(root.columns - 1, floor(x / root.step-x)));
+        let row = max(0, min(floor((root.count - 1) / root.columns), floor(y / root.step-y)));
+        min(root.count - 1, row * root.columns + column)
+    }
+
+    // The cell with the focus, as far as there are that many.
+    property <int> at;
+    property <int> stop: max(0, min(root.at, root.cells - 1));
+    // Where the pointer went down, and what it drags where. -1: nothing.
+    property <int> held: -1;
+    property <int> dragged: -1;
+    property <int> target;
+    property <int> open;
+    property <bool> showing: popup.is-open;
+    // The colour the editor shows.
+    property <color> shown;
+    // See `ColourEditor`.
+    property <bool> short;
+    property <color> short-colour;
+
+    function tell(colour: color) {
+        root.shown = colour;
+        root.edited(root.open, colour);
+    }
+    function show(i: int) {
+        root.at = i;
+        root.open = i;
+        root.shown = root.colours[i];
+        root.short = false;
+        popup.show();
+        FocusMode.opened += 1;
+    }
+    function close() {
+        root.short = false;
+        popup.close();
+    }
+    function add() {
+        let place = root.count;
+        let last = (place > 0 ? root.colours[place - 1] : #ffffff).to-hsv();
+        root.added(hsv(mod(last.hue + 40, 360), max(0.5, last.saturation), max(0.5, last.value)));
+        if (root.count > place) { root.show(place); }
+    }
+    function press(i: int) {
+        if (!root.enabled) { return; }
+        if (i < root.count) { root.show(i); } else { root.add(); }
+    }
+    function remove(i: int) {
+        root.removed(i);
+        root.at = min(i, root.count - 1);
+    }
+    function move(from: int, to: int) {
+        root.moved(from, to);
+        root.at = to;
+    }
+    // False: there is no cell that way.
+    function go(to: int) -> bool {
+        if (to < 0 || to >= root.cells) { return false; }
+        root.at = to;
+        return true;
+    }
+
+    property <Now> now: { count: root.count, colour: root.showing ? root.colours[root.open] : transparent };
+    property <int> counted;
+    init => { root.counted = root.count; }
+    changed now => {
+        if (root.now.count != root.counted) {
+            // What the pointer holds may be another one now.
+            root.held = -1;
+            root.dragged = -1;
+        }
+        // A shorter list with another colour in this place: this one went.
+        if (root.showing && (root.open >= root.now.count || (root.now.count < root.counted && root.now.colour != root.shown))) {
+            root.close();
+        }
+        root.counted = root.now.count;
+        root.shown = root.now.colour;
+    }
+    changed enabled => {
+        if (!root.enabled) { root.close(); }
+    }
+    changed showing => {
+        if (root.showing) { return; }
+        // The code went with the editor, without a word.
+        FocusMode.no-field();
+        if (root.short) {
+            root.short = false;
+            if (root.short-colour != root.colours[root.open]) { root.tell(root.short-colour); }
+        }
+    }
+
+    height: floor(max(0, root.cells - 1) / root.columns) * root.step-y + root.cell-height;
+    min-width: root.tall;
+    preferred-width: root.count * (64px + root.gap) + (root.has-plus ? root.tall : -root.gap);
+    horizontal-stretch: 1;
+    vertical-stretch: 0;
+    accessible-role: groupbox;
+    accessible-label: root.name;
+    // By their order: the swatches, then the plus.
+    accessible-delegate-focus: root.stop;
+    forward-focus: scope;
+
+    // One for the whole row: a swatch that moves or goes does not take the focus with it.
+    scope := KeyScope {
+        enabled: root.enabled;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (root.dragged >= 0) {
+                if (event.text == Key.Escape) {
+                    root.held = -1;
+                    root.dragged = -1;
+                }
+                return accept;
+            }
+            if (event.modifiers.alt) { return reject; }
+            if (event.modifiers.control) {
+                if (event.text == Key.LeftArrow && root.stop > 0 && root.stop < root.count) {
+                    root.move(root.stop, root.stop - 1);
+                    return accept;
+                }
+                if (event.text == Key.RightArrow && root.stop + 1 < root.count) {
+                    root.move(root.stop, root.stop + 1);
+                    return accept;
+                }
+                return reject;
+            }
+            if (event.text == Key.LeftArrow) { return root.go(root.stop - 1) ? accept : reject; }
+            if (event.text == Key.RightArrow) { return root.go(root.stop + 1) ? accept : reject; }
+            if (event.text == Key.UpArrow) { return root.go(root.stop - root.columns) ? accept : reject; }
+            if (event.text == Key.DownArrow) {
+                // The last row may be shorter.
+                return floor(root.stop / root.columns) < floor((root.cells - 1) / root.columns)
+                    && root.go(min(root.cells - 1, root.stop + root.columns)) ? accept : reject;
+            }
+            if (event.text == Key.Home) { root.go(0); return accept; }
+            if (event.text == Key.End) { root.go(root.cells - 1); return accept; }
+            if ((event.text == "\n" || event.text == " ") && root.cells > 0) {
+                if (!event.repeat) { root.press(root.stop); }
+                return accept;
+            }
+            if (event.text == Key.Delete) {
+                if (!event.repeat && root.stop < root.count && root.count > 1) {
+                    FocusMode.keyboard = true;
+                    root.remove(root.stop);
+                }
+                return accept;
+            }
+            return reject;
+        }
+        // A page around it shows the swatch, not all rows.
+        key-released => {
+            if (self.has-focus) {
+                FocusMode.focused-y = root.absolute-position.y + root.cell-y(root.stop);
+                FocusMode.focused-height = root.cell-height;
+            }
+            return reject;
+        }
+
+        touch := TouchArea {
+            property <int> over: self.has-hover && root.dragged < 0 ? root.hit(self.mouse-x, self.mouse-y) : -1;
+
+            enabled: root.enabled;
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.down) {
+                    FocusMode.keyboard = false;
+                    scope.focus();
+                    if (event.button == PointerEventButton.left) {
+                        root.held = root.hit(self.mouse-x, self.mouse-y);
+                        if (root.held >= 0) { root.at = root.held; }
+                    }
+                } else if (event.kind == PointerEventKind.cancel) {
+                    root.held = -1;
+                    root.dragged = -1;
+                } else if (event.kind == PointerEventKind.up && event.button == PointerEventButton.left) {
+                    let held = root.held;
+                    let dragged = root.dragged;
+                    root.held = -1;
+                    root.dragged = -1;
+                    if (dragged >= 0) {
+                        if (root.target != dragged) { root.move(dragged, root.target); }
+                    } else if (held >= 0 && held == root.hit(self.mouse-x, self.mouse-y)) {
+                        root.press(held);
+                    }
+                }
+            }
+            moved => {
+                if (self.pressed && root.held >= 0 && root.held < root.count && root.count > 1) {
+                    if (abs(self.mouse-x - self.pressed-x) > 6px || abs(self.mouse-y - self.pressed-y) > 6px) {
+                        root.dragged = root.held;
+                    }
+                    if (root.dragged >= 0) { root.target = root.near(self.mouse-x, self.mouse-y); }
+                }
+            }
+
+            for colour[i] in root.colours: Swatch {
+                x: root.cell-x(i);
+                y: root.cell-y(i);
+                width: root.cell-width;
+                height: root.cell-height;
+                border-radius: root.cell-radius;
+                accessible-label: root.swatch-name(i) + ", " + ColourCode.of(colour);
+                accessible-action-default => { root.press(i); }
+                colour: colour;
+                hover: touch.over == i;
+                open: root.showing && root.open == i;
+                lifted: root.dragged == i && root.target != i;
+                ring: scope.ring && root.stop == i;
+                enabled: root.enabled;
+                ground: root.on == Ground.page ? Tokens.page : root.on == Ground.sheet ? Tokens.sheet : Tokens.pop;
+            }
+
+            if root.has-plus: Rectangle {
+                x: root.cell-x(root.count);
+                y: root.cell-y(root.count);
+                width: root.plus-width;
+                height: root.cell-height;
+                border-radius: root.cell-radius;
+                opacity: root.enabled ? 1 : 0.45;
+                background: touch.over == root.count ? Tokens.tone-2 : root.on == Ground.pop ? Tokens.pop-tone : Tokens.tone;
+                animate background { duration: Tokens.dur-fast; easing: Curve.ease-out; }
+                accessible-role: button;
+                accessible-label: root.add-text;
+                accessible-enabled: root.enabled;
+                accessible-action-default => { root.press(root.count); }
+
+                Icon {
+                    glyph: Icons.plus;
+                    tint: Tokens.ink;
+                }
+
+                Tooltip {
+                    TipCard { text: root.add-text; }
+                }
+
+                FocusRing {
+                    shown: scope.ring && root.stop == root.count;
+                    radius: root.cell-radius;
+                    offset: 2px;
+                }
+            }
+
+            // Where the dragged colour lands. Higher than the swatches, or it would be lost beside a pale one.
+            if root.dragged >= 0 && root.target != root.dragged: Rectangle {
+                x: root.cell-x(root.target) + (root.target > root.dragged ? root.cell-width + (root.gap - self.width) / 2 : -(root.gap + self.width) / 2);
+                y: root.cell-y(root.target) - 4px;
+                width: 2px;
+                height: root.cell-height + 8px;
+                border-radius: 1px;
+                background: Tokens.ink;
+            }
+        }
+    }
+
+    popup := PopupWindow {
+        property <length> left: root.absolute-position.x + root.cell-x(root.open);
+        property <length> top: root.absolute-position.y + root.cell-y(root.open);
+        // Under the mark of the open one, else over the swatch, else where there is room.
+        property <length> under: self.top + root.cell-height + 14px;
+        property <length> lowest: Tokens.window-height - 8px - self.height;
+
+        close-policy: close-on-click-outside;
+        width: min(264px, Tokens.window-width - 16px);
+        height: min(Tokens.window-height - 16px, editor.preferred-height);
+        x: max(8px, min(Tokens.window-width - 8px - self.width, self.left)) - root.absolute-position.x;
+        y: (self.under <= self.lowest ? self.under
+            : self.top - 8px - self.height >= 8px ? min(self.lowest, self.top - 8px - self.height)
+            : max(8px, self.lowest)) - root.absolute-position.y;
+
+        Rectangle {
+            border-radius: Tokens.radius-float;
+            background: Tokens.pop;
+            drop-shadow-offset-y: 10px;
+            drop-shadow-blur: 30px;
+            drop-shadow-color: Tokens.shadow;
+            accessible-role: groupbox;
+            accessible-label: root.swatch-name(root.open);
+
+            editor := ColourEditor {
+                colour: root.colours[root.open];
+                has-remove: root.most != 1;
+                can-remove: root.count > 1;
+                short <=> root.short;
+                short-colour <=> root.short-colour;
+                words: {
+                    remove: root.remove-text,
+                    last: root.last-text,
+                    shade: root.shade-text,
+                    saturation: root.saturation-text,
+                    brightness: root.brightness-text,
+                    hue: root.hue-text,
+                    code: root.code-text,
+                    wrong: root.wrong-text,
+                };
+                edited(colour) => { root.tell(colour); }
+                removed => {
+                    root.short = false;
+                    root.remove(root.open);
+                    root.close();
+                }
+            }
+        }
+    }
+}
