@@ -8,7 +8,7 @@ borders, Hanken Grotesk, dark and light. `docs/DESIGN.md` is the rule for every 
 | Path | What it is |
 |---|---|
 | `crates/nuk/ui/` | The Slint library `@nuk`: tokens, font, widgets (`parts/`), window frame and screens (`shell/`). `nuk.slint` exports all of it. |
-| `crates/nuk/src/` | The Rust side: window frame, theme, reduced motion, messages. Feature `testing`: windows without a screen, input and pictures. |
+| `crates/nuk/src/` | The Rust side: window frame, theme, reduced motion, messages. The look without a window (`look`). Feature `testing`: windows without a screen, input, pictures and a clipboard of its own. |
 | `crates/nuk-build/` | One call for `build.rs` that makes `@nuk` known to the Slint compiler. |
 | `crates/nuk-desktop/` | Tray icon with a menu, start with Windows, one instance. No UI toolkit, so a process without a window can use it. |
 | `gallery/` | Shows every widget in every state. Its tests look at the widgets as an app has them. |

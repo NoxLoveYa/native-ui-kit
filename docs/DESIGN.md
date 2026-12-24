@@ -156,17 +156,20 @@ Delete last. It never chooses the card. While it is open the card keeps its hove
 the wheel (the page scrolls with that same turn) or another screen closes it.
 
 **A long list** (`ListView`) is for rows an app has many of, up to thousands. The rows are the app's own on a `ListRow`. A
-heading is a row too: the title of the rows below it, in the size of a label. The keys and the pointer pass it. A click makes
+heading is a row too: the title of the rows below it, in the size of a label. The keys and the pointer pass it, also many in a row (up to 65,536). A click makes
 a row the current one and uses it; a button in a row does only its own work. A right click opens the menu of the row, as on a
 card. When a row is added above the view, what is in view stays where it is; at the very top the new row shows.
 
 **Choice cards** (`ChoiceCards`) are for one choice out of 2 to about 8 that needs words: an icon, a title, 2 to 4 lines, and
 a badge when there is something to say. Short choices are `Segments` or `Chips`. The cards of a row are equally high, and no
-card stands alone in the last row when one column less gives it company. A disabled card says why in its tooltip.
+card stands alone in the last row when one column less gives it company. A disabled card says why in its tooltip, and
+the arrows pass it.
 
 **Pick several** (`PickList`) is for several out of about 100. What is chosen when it opens stands first, then the rest in
 the order of the app. A check moves no row; the next search sorts them again. Below stand how many are chosen and "Clear", also
 while a search hides them. It stands on a page or in a dialog. Where there is little room, `PickButton` opens it.
+Entries swapped for as many others do not put their chosen ones first until the next search: the list sorts when their
+number changes. The count and the words of a `PickButton` cover the first 512 entries.
 
 **Messages.** One at a time: 5 s, 8 s with a button. An error about lost work stays until it is closed. One message waits
 behind the one on screen; a message without a button never takes the place of a waiting one that has one.
@@ -179,7 +182,8 @@ behind the one on screen; a message without a button never takes the place of a 
 - One idea has one word in the whole app.
 - Names cut with dots have a tooltip with the whole name.
 - The fixed words of the kit are the global `Texts`, English by default; an app sets them, the kit never spells one out
-  elsewhere.
+  elsewhere. A number goes in at "{}" and names at "{names}", so a language has its own word order. There is one text
+  for every number: no plural forms.
 
 ## 6. Keys, focus, accessibility
 
@@ -203,7 +207,7 @@ behind the one on screen; a message without a button never takes the place of a 
 - A new screen puts the focus on its main content (`entered`), with a ring only when keys were used. After a dialog or menu the
   focus is where it was. Tab stays inside a dialog.
 - A held key does a thing once: Enter, Esc and Ctrl+S ignore repeats.
-- With the chosen chip or segment disabled, every item of its row is a Tab stop.
+- With the chosen chip, segment or choice card disabled, every item of its group is a Tab stop.
 - Roles: `radio-group` and `radio-button` for chips, segments and small cards; `checkbox` for toggle chips; `switch`; `slider` and `progress-indicator` with
   their value as words. Messages and bands are polite live regions, errors assertive.
 - A long list and a pick list are one Tab stop with the role `list`; their rows are `list-item`, with a check in a pick list.

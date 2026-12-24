@@ -21,9 +21,9 @@ and "Quit", and one instance: a second start brings the first to the front. Clos
 Then change three lines of its `Cargo.toml`:
 
 ```toml
-nuk = { git = "https://github.com/NoxLoveYa/native-ui-kit", tag = "v2.0.0" }
-nuk-desktop = { git = "https://github.com/NoxLoveYa/native-ui-kit", tag = "v2.0.0" }
-nuk-build = { git = "https://github.com/NoxLoveYa/native-ui-kit", tag = "v2.0.0" }
+nuk = { git = "https://github.com/NoxLoveYa/native-ui-kit", tag = "v2.1.0" }
+nuk-desktop = { git = "https://github.com/NoxLoveYa/native-ui-kit", tag = "v2.1.0" }
+nuk-build = { git = "https://github.com/NoxLoveYa/native-ui-kit", tag = "v2.1.0" }
 ```
 
 The name and the id of the app are two constants at the top of `src/main.rs`. Give the package a name of its own in
@@ -33,12 +33,12 @@ The name and the id of the app are two constants at the top of `src/main.rs`. Gi
 
 ```toml
 [dependencies]
-nuk = { git = "https://github.com/NoxLoveYa/native-ui-kit", tag = "v2.0.0" }
+nuk = { git = "https://github.com/NoxLoveYa/native-ui-kit", tag = "v2.1.0" }
 # The kit picks no renderer: the app turns one on.
 slint = { version = "1.19", features = ["renderer-software"] }
 
 [build-dependencies]
-nuk-build = { git = "https://github.com/NoxLoveYa/native-ui-kit", tag = "v2.0.0" }
+nuk-build = { git = "https://github.com/NoxLoveYa/native-ui-kit", tag = "v2.1.0" }
 ```
 
 `build.rs`:
@@ -86,21 +86,24 @@ use ui::MainWindow;
 
 An app that compiles its `.slint` files with options of its own takes `@nuk` from `nuk_build::library_paths()`.
 
-The fixed English words of the kit ("Undo", "Close" and the rest) are the global `Texts`. An app in another language
-exports it and sets them at the start:
+The fixed English words of the kit ("Undo", "Close", "{} chosen" and the rest) are the global `Texts`. An app in
+another language exports it and sets them at the start:
 
 ```rust
 let texts = window.global::<Texts>();
 texts.set_undo("Annuler".into());
 ```
 
-For tests without a screen, add `nuk` with the feature `testing` to `[dev-dependencies]`.
+For tests without a screen, add `nuk` with the feature `testing` to `[dev-dependencies]`: `nuk::testing` has windows,
+input, pictures and a clipboard of its own.
+
+For what an app draws itself, without a window, `nuk::look` has the colours, sizes, font and icons of the kit.
 
 ## Crates
 
 | Crate | What it is |
 |---|---|
-| `nuk` | The widgets (`.slint`) and their Rust side: window frame, theme, reduced motion, messages. |
+| `nuk` | The widgets (`.slint`) and their Rust side: window frame, theme, reduced motion, messages, the look without a window. |
 | `nuk-build` | One call for `build.rs` that makes `@nuk` known to the Slint compiler. |
 | `nuk-desktop` | Tray icon with a menu, start with Windows, one instance. No UI toolkit. |
 
@@ -113,6 +116,8 @@ For tests without a screen, add `nuk` with the feature `testing` to `[dev-depend
 | Window and screens | `AppWindow`, `Notice`, `Bar`, `Head`, `StageScreen`, `Side`, `SideGroup`, `Dock`, `PageScreen`, `FilterRow`, `PageBody`, `Columns` |
 | Text and icons | `Words`, `Soft`, `Label`, `H1`, `H2`, `H3`, `GroupTitle`, `Link`, `Icon`, `Icons` |
 | Controls | `Button`, `Choice`, `Segments`, `Chip`, `Chips`, `ToggleChips`, `Switch`, `Slider`, `SliderRow`, `Field`, `Search`, `MenuButton`, `Menu` |
+| Text, secrets and keys | `TextBox`, `ReadText`, `SecretField`, `KeyCap`, `KeyField` |
+| Lists and choices | `ListView`, `ListRow`, `PickList`, `PickButton`, `ChoiceCards` |
 | Settings | `SettingGroup`, `SettingRow` |
 | Cards | `Card`, `LargeCard`, `GroupCard`, `CardGrid`, `Picture`, `PictureRing`, `Badge`, `CardMenu`, `MenuArea`, `Covers` |
 | State and messages | `Progress`, `Mark`, `MarkRow`, `MarkPill`, `Band`, `Empty`, `Toast`, `Dialog` |
