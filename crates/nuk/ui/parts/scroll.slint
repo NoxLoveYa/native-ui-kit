@@ -18,18 +18,24 @@ export component ScrollArea inherits Rectangle {
 
     public function reveal(top: length, span: length) {
         if (top < -flick.content-y) {
-            flick.content-y = -max(0px, top);
+            root.jump(-max(0px, top));
         } else if (top + span > flick.height - flick.content-y) {
-            flick.content-y = min(0px, flick.height - top - span);
+            root.jump(min(0px, flick.height - top - span));
         }
+    }
+
+    // Slint glides to what gets the focus too, step by step. Setting `content-y` would leave that running, and both
+    // moves would add up: an instant scroll ends it.
+    function jump(to: length) {
+        flick.scroll-to({ x: -flick.content-x, y: -to }, ScrollBehavior.instant);
     }
 
     // Only a control that is not whole in view moves the content.
     function show-focused() {
         if (FocusMode.focused-y < root.absolute-position.y) {
-            flick.content-y = min(0px, flick.content-y + root.absolute-position.y + root.above - FocusMode.focused-y);
+            root.jump(min(0px, flick.content-y + root.absolute-position.y + root.above - FocusMode.focused-y));
         } else if (FocusMode.focused-y + FocusMode.focused-height > root.absolute-position.y + flick.height) {
-            flick.content-y -= FocusMode.focused-y + FocusMode.focused-height + 8px - root.absolute-position.y - flick.height;
+            root.jump(flick.content-y - (FocusMode.focused-y + FocusMode.focused-height + 8px - root.absolute-position.y - flick.height));
         }
     }
 
