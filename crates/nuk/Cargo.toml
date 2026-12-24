@@ -27,3 +27,8 @@ windows-sys = { workspace = true, features = [
 
 [dev-dependencies]
 slint = { workspace = true, features = ["renderer-software"] }
+
+[[test]]
+name = "kit"
+path = "tests/kit/main.rs"
+required-features = ["testing"]
