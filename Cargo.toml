@@ -17,6 +17,8 @@ log = "0.4"
 slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "accessibility", "unstable-winit-030"] }
 slint-build = "1.19"
 png = "0.18"
+tray-icon = "0.28"
+windows-registry = "0.6"
 windows-sys = "0.61"
 
 [profile.dev]
