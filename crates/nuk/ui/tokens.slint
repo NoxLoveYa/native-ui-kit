@@ -1,6 +1,4 @@
-// Design tokens of the screens: warm neutrals, no accent colour and no borders; the keyboard is the colour.
-// `src/draw/material.rs` holds the same page and text colours for the drawn
-// keyboard (a test compares them).
+// Design tokens: warm neutrals, no accent colour and no borders; what the app shows is the colour.
 
 import "fonts/HankenGrotesk.ttf";
 
@@ -11,8 +9,9 @@ export global Tokens {
     // The size of the window, set by it. Narrow and low windows get smaller titles, margins and cards.
     in-out property <length> window-width: 1100px;
     in-out property <length> window-height: 700px;
-    // What the bands under the bar take of it, set by the window.
+    // What the bands under the bar take of it, and whether it is maximised, set by the window.
     in-out property <length> notices-height;
+    in-out property <bool> maximised;
     out property <bool> narrow: root.window-width <= 1000px;
     out property <bool> low: root.window-height <= 640px;
 
@@ -31,8 +30,7 @@ export global Tokens {
     out property <color> veil: root.dark ? #0a09089e : #28221a61;
     out property <color> shadow: root.dark ? #00000080 : #3c322433;
 
-    // Text. `ink` also fills the main button, with `on-ink` on it. On the light of a keyboard `ink` is readable
-    // everywhere, `soft` from one key away from the case.
+    // Text. `ink` also fills the main button, with `on-ink` on it.
     out property <color> ink: root.dark ? #f6f3ee : #1d1b19;
     out property <color> on-ink: root.dark ? #171614 : #faf8f5;
     out property <color> soft: root.dark ? #bdb7af : #534d46;
@@ -48,7 +46,7 @@ export global Tokens {
     out property <length> text-body: 15px;
     out property <length> text-small: 14px;
     out property <length> text-label: 13px;
-    // Names under tools and blocks, badges. Nothing is smaller.
+    // Names under tools, badges. Nothing is smaller.
     out property <length> text-tiny: 12px;
     out property <int> weight-text: 400;
     out property <int> weight-strong: 500;
@@ -78,11 +76,13 @@ export global Tokens {
     out property <length> head-page: root.head + 16px;
     out property <length> dock: root.low ? 172px : 196px;
     out property <length> dock-pad: root.low ? 14px : 20px;
+    // The column of settings beside the stage, and the space between them.
+    out property <length> side: root.narrow ? 240px : 264px;
+    out property <length> side-gap: root.narrow ? 24px : 36px;
 
-    // Pictures: a card of the strip, of the effect picker, and a large one.
+    // Pictures: a small card and a large one.
     out property <length> card-width: root.narrow ? 144px : 164px;
     out property <length> card-height: root.low ? 74px : 84px;
-    out property <length> effect-height: root.low ? 78px : 92px;
     out property <length> large-height: root.low ? 142px : 172px;
 
     // Focus: a ring of `ink`, this wide and this far off the control.

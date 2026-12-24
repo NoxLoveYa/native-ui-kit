@@ -6,7 +6,7 @@ import { TipCard } from "tip.slint";
 export enum Ground { page, sheet, pop }
 
 // What every control has in common: pointer, Enter and Space, focus with its ring, tooltip. The look goes in as
-// children. Controls inside it (the eye of a layer card) take their own clicks.
+// children. Controls inside it take their own clicks.
 export component Control inherits Rectangle {
     in property <bool> enabled: true;
     // Name for assistive technology; the owner sets the role.

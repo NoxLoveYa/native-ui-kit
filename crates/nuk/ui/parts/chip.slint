@@ -2,7 +2,7 @@ import { Tokens } from "../tokens.slint";
 import { Ground } from "control.slint";
 import { Choice, ChoiceItem } from "choice.slint";
 
-// A filter or a set of keys. Mostly used through `Chips`.
+// A filter, or one of a set. Mostly used through `Chips`.
 export component Chip inherits ChoiceItem {
     in property <Ground> on;
 
@@ -50,7 +50,7 @@ export component Chips inherits HorizontalLayout {
     }
 }
 
-// Sets that can be on together, each a switch of its own ("Letters", "WASD"). One Tab stop, with arrows, like `Chips`.
+// Choices that can be on together, each a switch of its own. One Tab stop, with arrows, like `Chips`.
 // The owner keeps `on-now` bound to its state, one value per choice, and changes the state in `toggled`.
 export component ToggleChips inherits HorizontalLayout {
     in property <[Choice]> choices;

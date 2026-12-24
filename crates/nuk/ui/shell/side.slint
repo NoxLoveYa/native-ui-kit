@@ -1,0 +1,58 @@
+import { Tokens } from "../tokens.slint";
+import { ScrollArea } from "../parts/scroll.slint";
+import { Switch } from "../parts/switch.slint";
+import { H3 } from "../parts/text.slint";
+
+// The column of settings at the right of the stage: `SideGroup`s, one under the other. A child of a `StageScreen` with
+// `side: true`. It scrolls when they are higher than the stage.
+export component Side inherits ScrollArea {
+    // Room for the focus ring at the left, and the bar stands in the gutter.
+    property <length> ring: 6px;
+
+    x: Tokens.window-width - Tokens.gutter - Tokens.side - root.ring;
+    // 12 px off the head.
+    y: Tokens.head + 12px;
+    width: Tokens.side + root.ring + 16px;
+    // Above the dock it leaves as much space as there is in it.
+    height: Tokens.window-height - Tokens.notices-height - Tokens.bar - self.y - Tokens.dock - Tokens.dock-pad;
+    // The title of a group stays in view.
+    above: 40px;
+
+    VerticalLayout {
+        x: root.ring;
+        width: Tokens.side;
+        spacing: Tokens.low ? 14px : 30px;
+        alignment: start;
+
+        @children
+    }
+}
+
+// Settings with one name: rows of 36 px (`SliderRow`, a `SettingRow` without a second line). With `switched` the name has
+// a switch; the owner disables the rows while it is off.
+export component SideGroup inherits VerticalLayout {
+    in property <string> title;
+    in property <bool> switched;
+    in property <bool> checked;
+    callback toggled(bool);
+
+    HorizontalLayout {
+        height: 32px;
+        spacing: 14px;
+
+        H3 {
+            horizontal-stretch: 1;
+            min-width: 0px;
+            text: root.title;
+            overflow: elide;
+        }
+
+        if root.switched: Switch {
+            name: root.title;
+            checked: root.checked;
+            toggled(on) => { root.toggled(on); }
+        }
+    }
+
+    @children
+}

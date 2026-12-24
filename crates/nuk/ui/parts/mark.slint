@@ -1,0 +1,64 @@
+import { Tokens } from "../tokens.slint";
+import { Icon } from "icon.slint";
+import { Label } from "text.slint";
+
+// What something is made of, or the state it is in: an icon with its word.
+export struct Mark {
+    icon: string,
+    text: string,
+}
+
+// Marks with a plus between them, or the icons alone. The words are for the eye: the card they stand on says them in
+// its name.
+export component MarkRow inherits HorizontalLayout {
+    in property <[Mark]> marks;
+    in property <bool> icons-only;
+    in property <color> tint: Tokens.soft;
+
+    horizontal-stretch: 0;
+    spacing: root.icons-only ? 3px : 5px;
+
+    for mark[i] in root.marks: HorizontalLayout {
+        spacing: 4px;
+
+        if i > 0 && !root.icons-only: Label {
+            text: "+";
+            color: root.tint;
+            accessible-role: none;
+        }
+
+        Icon {
+            cross-axis-self-alignment: center;
+            size: 14px;
+            weight: 2;
+            glyph: mark.icon;
+            tint: root.tint;
+        }
+
+        if !root.icons-only: Label {
+            text: mark.text;
+            color: root.tint;
+            accessible-role: none;
+        }
+    }
+}
+
+// Marks on a picture. Of more than three only the icons fit.
+export component MarkPill inherits Rectangle {
+    in property <[Mark]> marks;
+
+    width: row.preferred-width;
+    height: 24px;
+    border-radius: 12px;
+    background: Tokens.page;
+
+    row := HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 10px;
+
+        MarkRow {
+            marks: root.marks;
+            icons-only: root.marks.length > 3;
+        }
+    }
+}

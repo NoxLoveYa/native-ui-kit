@@ -17,9 +17,9 @@ export component Icon inherits Path {
     stroke-line-cap: round;
     stroke-line-join: round;
 }
+
 export global Icons {
     out property <string> sliders: "M4 7h10M18 7h2M4 17h4M12 17h8M14 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0M8 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0";
-    out property <string> kbd: "M4.5 6h15a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2zM6.5 10h1M10.5 10h1M14.5 10h1M8 14h8";
     out property <string> gear: "M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.5-2-3.4-2.3.9a7.6 7.6 0 0 0-2.6-1.5L14 2.5h-4l-.5 2.5a7.6 7.6 0 0 0-2.6 1.5l-2.3-.9-2 3.4 2 1.5a7.6 7.6 0 0 0 0 3l-2 1.5 2 3.4 2.3-.9a7.6 7.6 0 0 0 2.6 1.5l.5 2.5h4l.5-2.5a7.6 7.6 0 0 0 2.6-1.5l2.3.9 2-3.4-2-1.5z";
     out property <string> info: "M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0M12 11v5.5M12 7.6v.1";
     out property <string> check: "M5 12.5l4.5 4.5L19 7.5";
@@ -35,7 +35,7 @@ export global Icons {
     out property <string> eraser: "M8.5 19.5L3.8 14.8a1.5 1.5 0 0 1 0-2.1l8.9-8.9a1.5 1.5 0 0 1 2.1 0l5.4 5.4a1.5 1.5 0 0 1 0 2.1l-8.2 8.2M8.5 19.5H20M7 10l7 7";
     out property <string> chevron-down: "M7 10l5 5 5-5";
     out property <string> layers: "M12 3.5l8.5 4.5-8.5 4.5L3.5 8 12 3.5zM3.5 12.5l8.5 4.5 8.5-4.5M3.5 16.5l8.5 4.5 8.5-4.5";
-    // Two lights that overlap.
+    // Two things that overlap.
     out property <string> mix: "M3 12a6 6 0 1 0 12 0a6 6 0 1 0-12 0M9 12a6 6 0 1 0 12 0a6 6 0 1 0-12 0";
     out property <string> eye: "M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0";
     out property <string> eye-off: "M9.9 5.8A9.7 9.7 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-2.6 3.4M6.4 6.9C3.9 8.6 2.5 12 2.5 12S6 18.5 12 18.5c1.7 0 3.2-.5 4.5-1.2M3.5 3.5l17 17M9.9 9.9a3 3 0 0 0 4.2 4.2";
@@ -56,16 +56,9 @@ export global Icons {
     out property <string> search: "M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13zM15.5 15.5L20 20";
     out property <string> link-out: "M14 4h6v6M20 4l-9 9M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10";
     out property <string> bookmark: "M7.5 4.5h9a1 1 0 0 1 1 1V20L12 16l-5.5 4V5.5a1 1 0 0 1 1-1z";
-
-    // The roles of a layer (`role.slint`): the ground, what moves over it, a colour on it, a pressed key. Painted: `brush`.
-    out property <string> role-base: "M12 6l9 6-9 6-9-6 9-6z";
-    out property <string> role-animated: "M3 9.5c2-3.4 4-3.4 6 0s4 3.4 6 0 4-3.4 6 0M3 16.5c2-3.4 4-3.4 6 0s4 3.4 6 0 4-3.4 6 0";
-    out property <string> role-colour: "M12 3.5c3.4 4 5.8 7 5.8 10.4a5.8 5.8 0 0 1-11.6 0C6.2 10.500 8.600 7.500 12 3.5z";
-    out property <string> role-reactive: "M8 11.500h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2v-4.500a2 2 0 0 1 2-2zM12 3v4.500M4.500 5l2.300 3.500M19.500 5l-2.300 3.500";
     out property <string> dots: "M4.2 12a.8.8 0 1 0 1.6 0a.8.8 0 1 0-1.6 0M11.2 12a.8.8 0 1 0 1.6 0a.8.8 0 1 0-1.6 0M18.2 12a.8.8 0 1 0 1.6 0a.8.8 0 1 0-1.6 0";
     out property <string> minimise: "M4 12h16";
     out property <string> maximise: "M5 5h14v14H5z";
     out property <string> restore: "M4.5 8.5h11v11h-11zM8.5 8.5v-4h11v11h-4";
     out property <string> clock: "M12 7v5l3 2M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0";
-
 }

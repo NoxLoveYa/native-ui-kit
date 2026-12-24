@@ -1,9 +1,10 @@
 import { Tokens, Curve } from "../tokens.slint";
+import { CardMenu } from "../parts/card-menu.slint";
 import { FocusMode } from "../parts/focus.slint";
 import { ScrollArea } from "../parts/scroll.slint";
 import { Shell } from "state.slint";
 
-// A screen without the keyboard: `Head { page: true; }`, a `FilterRow` when it has one, and a `PageBody`, one under
+// A screen that is a list or a form: `Head { page: true; }`, a `FilterRow` when it has one, and a `PageBody`, one under
 // the other. It fades in.
 export component PageScreen inherits Rectangle {
     // The screen is there: put the focus on its main content here. An `init` of the view runs before the one below,
@@ -16,7 +17,13 @@ export component PageScreen inherits Rectangle {
         root.entered();
     }
 
+    y: Tokens.notices-height;
+    height: Tokens.window-height - Tokens.notices-height;
+
     init => {
+        // The field that had the focus went with the screen before, without a word.
+        FocusMode.typing = false;
+        CardMenu.close();
         Shell.docked = false;
         rest.focus();
         root.here = true;
@@ -74,4 +81,18 @@ export component PageBody inherits ScrollArea {
 
         @children
     }
+}
+
+// Two columns of a page beside each other, on a narrow window one under the other: settings. The owner makes them, gives
+// them their place and size from here, and tells their heights.
+export component Columns inherits Rectangle {
+    in property <length> left-height;
+    in property <length> right-height;
+    out property <bool> two: !Tokens.narrow;
+    out property <length> left-width: root.two ? round((min(1120px, root.width) - 64px) * 0.57 / 1px) * 1px : root.width;
+    out property <length> right-x: root.two ? root.left-width + 64px : 0px;
+    out property <length> right-y: root.two ? 0px : root.left-height + 20px;
+    out property <length> right-width: root.two ? min(1120px, root.width) - root.right-x : root.left-width;
+
+    height: root.two ? max(root.left-height, root.right-height) : root.right-y + root.right-height;
 }
