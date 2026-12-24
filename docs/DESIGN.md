@@ -95,7 +95,7 @@ All values are in `ui/tokens.slint`. An app uses them and has no colour or text 
 | `KeyCap` | 24 high, pad 7, r 6, label 500 | the name of one key, in a line of text or in a `KeyField` |
 | `KeyField` | as `Field` | key caps, 4 between them, and a cross at the right that empties it. See below |
 | `Search` | 200 wide (narrow 150) | filters while typing; Esc empties it. It stands in the head |
-| `Menu`, `MenuButton` | 224 to 330 wide, rows 38, r 14, pad 6 | icon or picture, text, second line 13; check on the chosen row; 6 px gap instead of a line; keys that do the same at the right |
+| `Menu`, `MenuButton` | 224 to 330 wide, rows 38, r 14, pad 6 | icon or picture, text, second line 13; check on the chosen row; 6 px gap instead of a line; keys that do the same at the right. Hangs from the left edge of its button, or with `align-right` from the right one; it stays in the window |
 | `Card` | 164x84 (narrow 144, low 74), name row 26 | hover: 7 % `ink` over the picture. **Chosen: 2 px `ink` ring, 3 px off, check icon, name 600** |
 | `LargeCard` | 172 high (low 142), r 18; words 54 | the picture opens it, the button uses it, "..." has the rest |
 | `CardGrid` | 3 columns or more | only cards near the view exist |

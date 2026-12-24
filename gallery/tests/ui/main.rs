@@ -4,6 +4,7 @@ mod colours;
 mod entry;
 mod errors;
 mod lists;
+mod menus;
 mod notices;
 mod reference;
 mod screens;
