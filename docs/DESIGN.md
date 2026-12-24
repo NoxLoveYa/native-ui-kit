@@ -111,7 +111,7 @@ All values are in `ui/tokens.slint`. An app uses them and has no colour or text 
 | `SideGroup` | title 32 high, rows 36 | groups stand 30 apart (low 14). `switched` puts a switch beside the title; its rows are disabled while that is off |
 | `Progress` | bar 8 high, r 4 | see below |
 | `Dialog` | 400 or 500 wide, pad 24, r 18, on `veil` | h2, text, content; Cancel, then main at the right, a third quiet one at the left. See below |
-| `Toast` | 42 high, r 14, `ink` fill | 10 above the dock, 24 from the bottom on pages; above other controls an app has there (`toast-bottom` of `AppWindow`). Clicks pass through except on its button |
+| `Toast` | 42 high, r 14, `ink` fill | 10 above the dock, 24 from the bottom on pages; above other controls an app has there (`toast-bottom` of `AppWindow`), beside a `Side` (`toast-right`). Clicks pass through except on its button |
 | `Band` | 48 high, r 12, `tone` | icon, sentence, one action. Offline, loading, a file that could not be read |
 | `Empty` | centred h2, sentence, one or two buttons | says what will be here and how to get it |
 | `ScrollArea` | bar 4 wide, 6 under the pointer | what gets the focus by a key comes into view; after Tab, a move that would stop less than 48 from the edge it goes towards goes all the way there, unless that cuts the control |

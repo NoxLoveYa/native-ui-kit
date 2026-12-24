@@ -40,6 +40,8 @@ export component AppWindow inherits Window {
     callback notice-other-clicked(int);
     // From the bottom edge up to the message. Set it when a screen has controls of its own there that are no `Dock`.
     in property <length> toast-bottom: Shell.docked ? Tokens.dock + 10px : 24px;
+    // What the message leaves free at the right of the window, such as a `Side` it would cover.
+    in property <length> toast-right;
 
     property <bool> dialog-open: FocusMode.dialogs > 0;
     changed dialog-open => { Shell.veiled(self.dialog-open); }
@@ -130,9 +132,9 @@ export component AppWindow inherits Window {
         @children
 
         Toast {
-            x: (root.width - self.width) / 2;
+            x: (root.width - root.toast-right - self.width) / 2;
             y: root.height - self.height - root.toast-bottom;
-            most: root.width - 2 * Tokens.gutter;
+            most: root.width - root.toast-right - 2 * Tokens.gutter;
             open: Shell.toast-open;
             text: Shell.toast-text;
             action: Shell.toast-action;
