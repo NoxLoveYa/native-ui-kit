@@ -6,6 +6,7 @@ import { FocusMode, OnOpened } from "focus.slint";
 import { Icon, Icons } from "icon.slint";
 import { ListBase, ListLook, ListRow } from "list.slint";
 import { Label, Soft, Words } from "text.slint";
+import { Texts } from "../texts.slint";
 
 // One entry of a `PickList`.
 export struct Pick {
@@ -20,10 +21,11 @@ component Sum inherits Rectangle {
     out property <int> count: root.count-64(0) + root.count-64(64) + root.count-64(128) + root.count-64(192)
         + root.count-64(256) + root.count-64(320) + root.count-64(384) + root.count-64(448);
     // "English", "English, French", "English, French and 3 more".
-    out property <string> text: root.count == 0 ? ""
+    out property <string> text: root.count <= 2 ? root.names : Texts.and-more.replace-all("{}", root.count - 2).replace-all("{names}", root.names);
+    // The first two. They go in last: a name may hold "{}" itself.
+    property <string> names: root.count == 0 ? ""
         : root.entries[root.one].text
-            + (root.count == 1 ? "" : ", " + root.entries[root.first(root.one)].text)
-            + (root.count <= 2 ? "" : " and " + (root.count - 2) + " more");
+            + (root.count == 1 ? "" : Texts.list-separator + root.entries[root.first(root.one)].text);
     property <int> one: root.first(-1);
     property <int> none: 100000;
 
@@ -123,7 +125,8 @@ component PickRow inherits Rectangle {
 //     }
 //
 // The app holds the entries in their own order. Those that are chosen when it opens stand first. A check moves no row;
-// the next search sorts them again.
+// the next search sorts them again. So does another number of entries, but not other entries of the same number.
+// The count and the words of a `PickButton` cover the first 512 entries.
 export component PickList inherits Rectangle {
     in property <[Pick]> entries;
     in property <string> name;
@@ -265,7 +268,7 @@ export component PickList inherits Rectangle {
 
             if list.count == 0: Soft {
                 horizontal-alignment: center;
-                text: "Nothing found";
+                text: Texts.nothing-found;
                 accessible-live-region: AccessibleLiveness.polite;
             }
         }
@@ -276,12 +279,12 @@ export component PickList inherits Rectangle {
 
             Label {
                 horizontal-stretch: 1;
-                text: sum.count == 0 ? "None chosen" : sum.count + " chosen";
+                text: sum.count == 0 ? Texts.none-chosen : Texts.chosen.replace-all("{}", sum.count);
                 accessible-live-region: AccessibleLiveness.polite;
             }
 
             Button {
-                text: "Clear";
+                text: Texts.clear;
                 kind: ButtonKind.quiet;
                 on: root.on;
                 enabled: sum.count > 0;
@@ -302,7 +305,7 @@ export component PickButton inherits Rectangle {
     // What is picked here, for the list and for assistive technology.
     in property <string> name;
     // What it says when nothing is chosen.
-    in property <string> none: "None";
+    in property <string> none: Texts.none;
     in property <bool> small;
     in property <bool> enabled: true;
     in property <Ground> on;

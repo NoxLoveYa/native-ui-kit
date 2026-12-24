@@ -4,6 +4,7 @@ mod entry;
 mod lists;
 mod reference;
 mod screens;
+mod texts;
 mod together;
 mod window;
 

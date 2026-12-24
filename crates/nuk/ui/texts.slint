@@ -16,4 +16,22 @@ export global Texts {
     in-out property <string> cancel: "Cancel";
     in-out property <string> search: "Search";
     in-out property <string> back: "Back";
+    // The eye of a `SecretField`.
+    in-out property <string> show: "Show";
+    in-out property <string> hide: "Hide";
+    // The defaults of `KeyField.hint` and `waiting-hint`.
+    in-out property <string> not-set: "Not set";
+    in-out property <string> press-keys: "Press the keys";
+    // Empties: the cross of a `KeyField`, the button of a `PickList`.
+    in-out property <string> clear: "Clear";
+    // The default of `PickButton.none`.
+    in-out property <string> none: "None";
+    // Under a `PickList`; "{}" is the number.
+    in-out property <string> none-chosen: "None chosen";
+    in-out property <string> chosen: "{} chosen";
+    in-out property <string> nothing-found: "Nothing found";
+    // What a `PickButton` says: "English, French and 3 more". `and-more` is all of it from three on: "{names}" is the
+    // first two, "{}" how many follow.
+    in-out property <string> list-separator: ", ";
+    in-out property <string> and-more: "{names} and {} more";
 }

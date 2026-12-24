@@ -5,6 +5,7 @@ import { FieldError } from "field.slint";
 import { FocusMode, FocusRing } from "focus.slint";
 import { Icons } from "icon.slint";
 import { Label, Words } from "text.slint";
+import { Texts } from "../texts.slint";
 
 // The name of a key, as on the key: alone in a line of text, or in a `KeyField`.
 export component KeyCap inherits Rectangle {
@@ -44,8 +45,8 @@ export component KeyField inherits VerticalLayout {
     in-out property <bool> waiting;
     in property <string> name;
     // Without keys.
-    in property <string> hint: "Not set";
-    in property <string> waiting-hint: "Press the keys";
+    in property <string> hint: Texts.not-set;
+    in property <string> waiting-hint: Texts.press-keys;
     in property <string> error;
     in property <bool> tall;
     in property <Ground> on;
@@ -147,7 +148,7 @@ export component KeyField inherits VerticalLayout {
                 kind: ButtonKind.quiet;
                 on: Ground.sheet;
                 icon: Icons.close;
-                tip: "Clear";
+                tip: Texts.clear;
                 clicked => {
                     // It goes with the keys.
                     root.focus();
