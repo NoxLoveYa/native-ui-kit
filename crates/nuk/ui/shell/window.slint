@@ -38,6 +38,8 @@ export component AppWindow inherits Window {
     in property <[Notice]> notices;
     callback notice-clicked(int);
     callback notice-other-clicked(int);
+    // From the bottom edge up to the message. Set it when a screen has controls of its own there that are no `Dock`.
+    in property <length> toast-bottom: Shell.docked ? Tokens.dock + 10px : 24px;
 
     property <bool> dialog-open: FocusMode.dialogs > 0;
     changed dialog-open => { Shell.veiled(self.dialog-open); }
@@ -129,7 +131,7 @@ export component AppWindow inherits Window {
 
         Toast {
             x: (root.width - self.width) / 2;
-            y: root.height - self.height - (Shell.docked ? Tokens.dock + 10px : 24px);
+            y: root.height - self.height - root.toast-bottom;
             most: root.width - 2 * Tokens.gutter;
             open: Shell.toast-open;
             text: Shell.toast-text;
