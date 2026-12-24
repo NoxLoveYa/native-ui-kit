@@ -103,6 +103,50 @@ input, pictures and a clipboard of its own.
 
 For what an app draws itself, without a window, `nuk::look` has the colours, sizes, font and icons of the kit.
 
+## An installer
+
+`installer/` is a setup made of the kit: a small window that installs, updates and removes an app, with
+[Inno Setup 6](https://jrsoftware.org/isdl.php) at work behind it. It installs for one user, without administrator
+rights, on 64-bit Windows from version 1809. One file, `Lumen-Setup-1.4.0.exe`, holds the window and the package.
+
+```
+installer\build.ps1        # the sample app "Lumen", into target\setup
+installer\test.ps1         # installs, updates and removes a test app for real, on a desktop of its own
+```
+
+For an app of your own:
+
+1. Copy the folder and add it to `members` of your workspace. In its `Cargo.toml` give the package a name, and turn the
+   three lines with `workspace = true` into git dependencies as above. Delete `sample/` and `examples/`, with the line of
+   `png` in `Cargo.toml`.
+2. Fill in `app.iss`: names, version, icon (an `.ico` that exists before the build), folders, up to two switches and the
+   sentences of the app. The window reads the same file, so nothing is said twice. Never change `AppId` later. For an app
+   that is out already, take the `AppId` it has: the new setup then updates it.
+3. `setup.iss` is a plain script of Inno Setup. Add what else the app needs: a task for each switch, registry entries, code of
+   its own. Keep the last line, `#include "window.iss"`, which does the rest: it closes the running app, stops before anything
+   is changed when a file is in use, tells the window how far it is, and makes "Uninstall" in Windows open the window.
+4. The app needs an argument that ends the running one and may take a while (`QuitArgument`). Without one, people are asked
+   to close it.
+5. `build.ps1 -Stage <folder with exactly the files to install>`, and `-Version`, `-Icon`, `-Out` or `-Sign` when you need them.
+
+In the code of `setup.iss`, `SayWhy('...')` before a failure of your own is the sentence the window shows, and
+`DeletesData := False` in an uninstall event keeps the data. The other sentences of the window are in `src/words.rs`.
+
+Scripts and winget run the setup without a window:
+
+| Argument | What it does |
+|---|---|
+| `/SILENT` (also `/VERYSILENT`) | No window. It returns when it is done. |
+| `/TASKS=a,b` | The switches that are on, by the name of their task. Without it they stay as they were. |
+| `/REMOVE` | Removes the app. Its data stays. |
+| `/DELETEDATA` | With `/REMOVE`: the data goes too. |
+| `/LOG=file` | Writes a log. Without it there is one only after a failure, in the temporary folder. |
+
+It returns 0 when it is done, 1 when it failed, 2 for an argument it does not know, 3 when the window for this app is open, and
+4 when the app is removed but some of its data is still there. `uninstall.exe` in the folder of the app hands over to a copy
+of itself and returns at once; scripts take `QuietUninstallString` from the uninstall entry (`unins000.exe /VERYSILENT`, with
+`/DELETEDATA` when the data is to go).
+
 ## Crates
 
 | Crate | What it is |
@@ -111,13 +155,13 @@ For what an app draws itself, without a window, `nuk::look` has the colours, siz
 | `nuk-build` | One call for `build.rs` that makes `@nuk` known to the Slint compiler. |
 | `nuk-desktop` | Tray icon with a menu, start with Windows, one instance. No UI toolkit. |
 
-`gallery/` and `template/` are apps of this repository, not libraries.
+`gallery/`, `template/` and `installer/` are apps of this repository, not libraries.
 
 ## Widgets
 
 | Kind | Names |
 |---|---|
-| Window and screens | `AppWindow`, `Notice`, `Bar`, `Head`, `StageScreen`, `Side`, `SideGroup`, `Dock`, `PageScreen`, `FilterRow`, `PageBody`, `Columns` |
+| Window and screens | `AppWindow`, `SmallWindow`, `Notice`, `Bar`, `Head`, `StageScreen`, `Side`, `SideGroup`, `Dock`, `PageScreen`, `FilterRow`, `PageBody`, `Columns` |
 | Text and icons | `Words`, `Soft`, `Label`, `H1`, `H2`, `H3`, `GroupTitle`, `Link`, `Icon`, `Icons` |
 | Controls | `Button`, `Choice`, `Segments`, `Chip`, `Chips`, `ToggleChips`, `Switch`, `Slider`, `SliderRow`, `Field`, `Search`, `MenuButton`, `Menu` |
 | Text, secrets and keys | `TextBox`, `ReadText`, `SecretField`, `KeyCap`, `KeyField` |

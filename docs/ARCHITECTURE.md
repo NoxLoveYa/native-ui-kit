@@ -13,6 +13,7 @@ borders, Hanken Grotesk, dark and light. `docs/DESIGN.md` is the rule for every 
 | `crates/nuk-desktop/` | Tray icon with a menu, start with Windows, one instance. No UI toolkit, so a process without a window can use it. |
 | `gallery/` | Shows every widget in every state. Its tests look at the widgets as an app has them. |
 | `template/` | The smallest app. Copy it to start a new one. |
+| `installer/` | A window that installs, updates and removes an app. Copy it into an app; `README.md` has the steps. |
 
 An app compiles the `.slint` files of the kit together with its own, so each app has its own generated types. The kit
 therefore never names a generated type: `nuk::glue!(MainWindow)` writes the few lines that connect them.
@@ -81,6 +82,28 @@ list `LEFT_OUT`.
 | `toast`, `toast_with`, `toast_undo`, `drop_undo` | A short message, with a button, with "Undo". |
 | `error`, `dismiss_error` | What went wrong, for a while. |
 | `show_lasting`, `end_lasting` | An error that stays until it is closed or ended. |
+
+## The installer
+
+Inno Setup does the work, the window shows it. `app.iss` says everything about the app, and both read it: Inno Setup as a
+part of the script, `build.rs` as constants for the window.
+
+- **One program, two uses.** `build.ps1` builds the window once. Without a package it is `{app}\uninstall.exe`. The setup is the
+  same exe with the package of Inno Setup added as a resource, so a signature made after that covers both.
+- **What happens** goes one way: `window.iss` adds lines to a file the window made for it (`step copy`, `progress 420`,
+  `held C:\...`), and `src/engine.rs` reads them until Inno Setup ends. The exit code says whether an installation worked, the
+  uninstall entry whether a removal did. No pipe and no window message: whatever happens to the window, Inno Setup goes on to
+  the end.
+- **The package** is written to a new folder in the temporary folder with a random name, which only the user and the system
+  may open, and is deleted after the run.
+- **Removal** can't run from the folder that is to go, so `uninstall.exe` starts a copy of itself from the temporary folder.
+  Windows deletes no program that runs. The copy therefore passes the handle that deletes it to a program of Windows that ends
+  two seconds later. The uninstaller of Inno Setup leaves a copy of itself in its temporary folder, so it gets the folder above
+  for that.
+- **Libraries** come from System32 only, also those the loader brings in before `main` (`/DEPENDENTLOADFLAG:0x800` in `build.rs`):
+  a setup runs from the folder of downloads, where anything may lie beside it. The C runtime is linked in.
+- `src/window.rs` decides what the buttons and keys do and `src/words.rs` what is said. The tests of both need no screen;
+  `test.ps1` does the real thing.
 
 ## Known limits
 
