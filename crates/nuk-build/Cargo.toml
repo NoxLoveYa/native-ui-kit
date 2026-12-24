@@ -1,0 +1,12 @@
+[package]
+name = "nuk-build"
+description = "Makes the Slint library of nuk known in a build script"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+slint-build.workspace = true

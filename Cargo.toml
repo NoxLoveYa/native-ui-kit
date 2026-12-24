@@ -1,0 +1,26 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "gallery", "template"]
+
+[workspace.package]
+version = "2.0.0"
+edition = "2024"
+rust-version = "1.88"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/NoxLoveYa/native-ui-kit"
+publish = false
+
+[workspace.dependencies]
+nuk = { path = "crates/nuk" }
+nuk-build = { path = "crates/nuk-build" }
+log = "0.4"
+slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "accessibility", "unstable-winit-030"] }
+slint-build = "1.19"
+png = "0.18"
+windows-sys = "0.61"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false

@@ -1,0 +1,22 @@
+[package]
+name = "nuk"
+description = "One look and one set of widgets for desktop apps in Rust and Slint"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+links = "nuk"
+
+[features]
+# Windows without a screen, input and pictures, for tests.
+testing = ["dep:png", "slint/renderer-software"]
+
+[dependencies]
+log.workspace = true
+png = { workspace = true, optional = true }
+slint.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = ["Win32_UI_WindowsAndMessaging"] }
