@@ -136,8 +136,8 @@ why a row is disabled. It takes the place of the line and is not dimmed, since d
 A line is cut with dots; with `wrap` it breaks into several, the row grows and the link stands under them.
 
 **A dialog always exists** and only its `open` changes: never put a `Dialog` under an `if`. Slint tells nothing when an
-element is destroyed, so one destroyed while open stays counted, and one made with `open` already true never shows. So also close a `PickButton` or a colour editor before you
-remove it: disabled, either closes itself, a moment later.
+element is destroyed, so one destroyed while open stays counted, and one made with `open` already true never shows. So also
+close a `PickButton` or a colour editor before you remove it: disabled, either closes itself, a moment later.
 
 **Marks as pictures.** A `Mark` or a `Choice` with a `picture` shows it instead of its icon, pixel for pixel, in the tint
 of the icon. The app draws it once at 14 (a `Choice`: 16) logical px times the scale of the window; only its alpha counts.
@@ -161,10 +161,10 @@ Delete last. It never chooses the card. While it is open the card keeps its hove
 the wheel (the page scrolls with that same turn) or another screen closes it.
 
 **A long list** (`ListView`) is for rows an app has many of, up to thousands. The rows are the app's own on a `ListRow`. A
-heading is a row too: the title of the rows below it, in the size of a label. The keys and the pointer pass it, also many in a row (up to 65,536). A click makes
-a row the current one and uses it; a button in a row does only its own work. A right click opens the menu of the row, as on a
-card. When a row is added above the view, what is in view stays where it is; at the very top the new row shows. A list first made while a dialog is
-open counts as inside it until that dialog closes.
+heading is a row too: the title of the rows below it, in the size of a label. The keys and the pointer pass it, also many in a
+row (up to 65,536). A click makes a row the current one and uses it; a button in a row does only its own work. A right click
+opens the menu of the row, as on a card. When a row is added above the view, what is in view stays where it is; at the very top
+the new row shows. A list first made while a dialog is open counts as inside it until that dialog closes.
 
 **Choice cards** (`ChoiceCards`) are for one choice out of 2 to about 8 that needs words: an icon, a title, 2 to 4 lines, and
 a badge when there is something to say. Short choices are `Segments` or `Chips`. The cards of a row are equally high, and no

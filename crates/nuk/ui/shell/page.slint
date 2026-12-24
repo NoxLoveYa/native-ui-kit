@@ -36,6 +36,8 @@ export component PageScreen inherits Rectangle {
         y: Tokens.bar;
         height: parent.height - Tokens.bar;
         focus-on-tab-navigation: false;
+        // A `KeyField` that waited may have gone without a word.
+        focus-gained => { FocusMode.waiting = false; }
     }
 
     VerticalLayout {

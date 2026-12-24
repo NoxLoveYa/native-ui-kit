@@ -34,8 +34,8 @@ The name and the id of the app are two constants at the top of `src/main.rs`. Gi
 ```toml
 [dependencies]
 nuk = { git = "https://github.com/NoxLoveYa/native-ui-kit", tag = "v2.1.0" }
-# The kit picks no renderer: the app turns one on.
-slint = { version = "1.19", features = ["renderer-software"] }
+# The kit picks no renderer: the app turns one on. With Slint's default features it would draw with FemtoVG.
+slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "renderer-software"] }
 
 [build-dependencies]
 nuk-build = { git = "https://github.com/NoxLoveYa/native-ui-kit", tag = "v2.1.0" }
@@ -81,6 +81,7 @@ mod ui {
     slint::include_modules!();
     nuk::glue!(MainWindow);
 }
+use slint::ComponentHandle; // for `window.run()`
 use ui::MainWindow;
 ```
 

@@ -170,14 +170,14 @@ export component ListBase inherits Rectangle {
     changed pushes => {
         if (RowTold.list == root.id) { area.content-y -= RowTold.by * root.row-height; }
     }
-    // The row whose button has the focus may go, and then no key would reach anything.
-    // Whether that control is in here. Asked when it gets the focus: later the page may have moved.
+    // Whether the control with the focus is in here. Asked when it gets the focus: later the page may have moved.
     property <bool> holds-it;
     property <int> holds: FocusMode.holds;
     changed holds => {
         root.holds-it = FocusMode.held-x >= area.absolute-position.x && FocusMode.held-x < area.absolute-position.x + area.width
             && FocusMode.held-y >= area.absolute-position.y && FocusMode.held-y < area.absolute-position.y + area.height;
     }
+    // The row whose button has the focus may go, and then no key would reach anything.
     changed first => {
         if (root.holds-it && FocusMode.held && !FocusMode.picking && FocusMode.dialogs <= root.dialogs && !scope.has-focus) {
             scope.focus();

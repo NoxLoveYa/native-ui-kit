@@ -457,6 +457,16 @@ fn a_key_field_that_goes_while_it_waits_leaves_ctrl_s_alive() {
     click((60.0, top + 250.0));
     save();
     assert_eq!(saves.get(), 2);
+
+    // Or the empty page.
+    window.set_there(true);
+    settle();
+    click((140.0, top + 100.0));
+    window.set_there(false);
+    settle();
+    click((600.0, top + 100.0));
+    save();
+    assert_eq!(saves.get(), 3);
 }
 
 #[test]
