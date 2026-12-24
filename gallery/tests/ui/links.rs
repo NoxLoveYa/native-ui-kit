@@ -232,6 +232,29 @@ fn a_link_stands_alone_without_help_and_works_in_a_field_turned_off() {
 }
 
 #[test]
+fn a_long_line_makes_room_for_the_link() {
+    const LONG: &str =
+        "A line so long that it can't stand beside the link in a field of this width.";
+    let window = links();
+    let fits = |line: &str| {
+        let (left, _, width, height) = place(&window, line);
+        let link = place(&window, "Open the site");
+        assert!(link.0 >= left + width, "after the line");
+        assert!(link.0 + link.2 <= 480.0, "inside the field");
+        height
+    };
+    window.set_help(LONG.into());
+    settle();
+    let cut = fits(LONG);
+    // An error must not lose words: it breaks.
+    window.set_error(LONG.into());
+    settle();
+    shot(SHOTS, "field-links-long");
+    let broken = fits(LONG);
+    assert!(broken > 1.5 * cut, "{broken} {cut}");
+}
+
+#[test]
 fn without_a_link_there_is_no_stop_and_no_line() {
     let window = links();
     window.set_linked(false);

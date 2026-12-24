@@ -78,6 +78,8 @@ component Input inherits Rectangle {
 // What is wrong with a field, in words below it.
 export component FieldError inherits HorizontalLayout {
     in property <string> text;
+    // Breaks into as many lines as it needs, so that a link beside it stays in the field.
+    in property <bool> wrap;
 
     spacing: 6px;
     alignment: start;
@@ -90,6 +92,8 @@ export component FieldError inherits HorizontalLayout {
     }
 
     Label {
+        min-width: root.wrap ? 0px : self.preferred-width;
+        wrap: root.wrap ? word-wrap : no-wrap;
         text: root.text;
         color: Tokens.ink;
         accessible-role: AccessibleRole.text;
@@ -108,7 +112,10 @@ export component FieldLine inherits HorizontalLayout {
     alignment: start;
     spacing: root.help == "" && root.error == "" ? 0px : 5px;
 
-    if root.error != "": FieldError { text: root.error; }
+    if root.error != "": FieldError {
+        text: root.error;
+        wrap: root.link != "";
+    }
 
     // Also when empty: it holds the height of a line for a link that stands alone.
     if root.error == "": Label {

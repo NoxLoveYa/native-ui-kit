@@ -136,8 +136,9 @@ why a row is disabled. It takes the place of the line and is not dimmed, since d
 A line is cut with dots; with `wrap` it breaks into several, the row grows and the link stands under them.
 
 **Help below a field.** `Field`, `SecretField` and `TextBox` have `help`, a line below them in `soft`, and `link` at its end, as
-in a setting. The error takes the place of the help and the link stays. Tab reaches the link after the field (after the eye of a
-secret). A disabled field dims the help; its link works.
+in a setting. A long help is cut with dots. The error takes the place of the help and the link stays; beside a link a long error
+breaks into lines. Tab reaches the link after the field (after the eye of a secret). A disabled field dims the help; its link
+works.
 
 **A dialog always exists** and only its `open` changes: never put a `Dialog` under an `if`. Slint tells nothing when an
 element is destroyed, so one destroyed while open stays counted, and one made with `open` already true never shows. So also
