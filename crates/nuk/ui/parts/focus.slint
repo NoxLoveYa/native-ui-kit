@@ -48,8 +48,8 @@ export global FocusMode {
         self.breaks = false;
         self.waiting = false;
     }
-    // A control has the focus, and where it was in the window when it got it. A list reads it: the row of that control
-    // may go.
+    // A control has the focus, and where it was when it got it, from the corner of its window or popup. A list reads
+    // it: the row of that control may go. A menu row does not count.
     in-out property <bool> held;
     in-out property <length> held-x;
     in-out property <length> held-y;

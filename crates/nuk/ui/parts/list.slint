@@ -94,6 +94,9 @@ export component ListBase inherits Rectangle {
     property <int> id;
     // The dialogs open when it was made: with more, one lies over it.
     property <int> dialogs;
+    // One made under a dialog counted it: forget that once it closes, or the next one would lose its focus too.
+    property <int> open-dialogs: FocusMode.dialogs;
+    changed open-dialogs => { root.dialogs = min(root.dialogs, root.open-dialogs); }
     property <int> first: floor(-root.content-y / root.row-height);
     // The row with the ring: the current one, else the first.
     property <int> at: root.current >= 0 && root.current < root.count ? root.current : root.next(0, 1);
@@ -102,9 +105,39 @@ export component ListBase inherits Rectangle {
     property <int> meant: root.group != "" && CardMenu.showing && CardMenu.group == root.group ? CardMenu.index : -1;
 
     pure function can(i: int) -> bool { i >= 0 && i < root.count && !root.heading(i) }
-    // The first row from `i` on, up or down, that is no heading (at most two follow each other). -1: there is none.
+    // Past the headings from `i` on, up or down. Slint has no loops and refuses recursion, so each step is four of the
+    // one before; one that stands on a row or off the end does nothing.
+    // shortcut: 65,536 headings in a row, one more step for more.
+    pure function stops(i: int) -> bool { i < 0 || i >= root.count || !root.heading(i) }
+    pure function skip-1(i: int, by: int) -> int { root.stops(i) ? i : i + by }
+    pure function skip-4(i: int, by: int) -> int {
+        root.stops(i) ? i : root.skip-1(root.skip-1(root.skip-1(root.skip-1(i, by), by), by), by)
+    }
+    pure function skip-16(i: int, by: int) -> int {
+        root.stops(i) ? i : root.skip-4(root.skip-4(root.skip-4(root.skip-4(i, by), by), by), by)
+    }
+    pure function skip-64(i: int, by: int) -> int {
+        root.stops(i) ? i : root.skip-16(root.skip-16(root.skip-16(root.skip-16(i, by), by), by), by)
+    }
+    pure function skip-256(i: int, by: int) -> int {
+        root.stops(i) ? i : root.skip-64(root.skip-64(root.skip-64(root.skip-64(i, by), by), by), by)
+    }
+    pure function skip-1024(i: int, by: int) -> int {
+        root.stops(i) ? i : root.skip-256(root.skip-256(root.skip-256(root.skip-256(i, by), by), by), by)
+    }
+    pure function skip-4096(i: int, by: int) -> int {
+        root.stops(i) ? i : root.skip-1024(root.skip-1024(root.skip-1024(root.skip-1024(i, by), by), by), by)
+    }
+    pure function skip-16384(i: int, by: int) -> int {
+        root.stops(i) ? i : root.skip-4096(root.skip-4096(root.skip-4096(root.skip-4096(i, by), by), by), by)
+    }
+    pure function skip-65536(i: int, by: int) -> int {
+        root.stops(i) ? i : root.skip-16384(root.skip-16384(root.skip-16384(root.skip-16384(i, by), by), by), by)
+    }
+    // The first row from `i` on that is no heading. -1: there is none.
     pure function next(i: int, by: int) -> int {
-        root.can(i) ? i : root.can(i + by) ? i + by : root.can(i + 2 * by) ? i + 2 * by : -1
+        let to = root.skip-65536(i, by);
+        return root.can(to) ? to : -1;
     }
     // The row at this height of the view, but no heading.
     pure function row-at(y: length) -> int {
@@ -255,6 +288,9 @@ export component ListBase inherits Rectangle {
 // make another row the current one and pass the headings. Add and remove rows in the model that is there
 // (`VecModel::insert`), and move `current` with its row: then the view stays where it is. Another model in its place
 // keeps the pixels, not the rows. Slint knows the component by its name: import it as `ListView`.
+// When the row whose button had the focus scrolls away, the list takes the focus, but not from a dialog over it. Slint
+// can't tell a list in a dialog from one under it: a list first made while a dialog is open counts as inside it until
+// that dialog closes.
 export component ListView inherits ListBase {
     // By this, its name and the sizes of the base Slint knows a list whose rows it makes only near the view. It writes
     // the function.

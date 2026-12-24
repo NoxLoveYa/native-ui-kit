@@ -22,6 +22,8 @@ component ChoiceCardItem inherits Control {
     in property <bool> chosen;
     in property <bool> called;
     callback arrived();
+    // Called while it is disabled: the group calls the next one.
+    callback passed();
 
     accessible-role: radio-button;
     accessible-checkable: true;
@@ -38,9 +40,11 @@ component ChoiceCardItem inherits Control {
     ring-offset: -6px;
 
     function answer() {
-        if (root.called) {
+        if (root.called && root.enabled) {
             root.focus();
             root.arrived();
+        } else if (root.called) {
+            root.passed();
         }
     }
     changed called => { root.answer(); }
@@ -118,35 +122,36 @@ component ChoiceCardItem inherits Control {
 }
 
 // Cards in words, one of them chosen (-1: none): an icon, a title and what it means. 2 to 4 beside each other by the
-// width; those of a row are equally high. One Tab stop; the arrows move, Enter and Space choose. The owner keeps
-// `current` bound to its state and changes the state in `picked`.
+// width; those of a row are equally high. One Tab stop; the arrows move past what is disabled, Enter and Space choose.
+// The owner keeps `current` bound to its state and changes the state in `picked`.
 export component ChoiceCards inherits Rectangle {
     in property <[ChoiceCard]> cards;
     in property <int> current;
     in property <string> name;
     callback picked(int);
 
+    // The card a key calls, and which way the call goes on past a disabled one.
     property <int> called: -1;
+    property <int> by: 1;
     // The one with the focus, or -1.
     property <int> focused: -1;
+    function call(i: int, by: int) {
+        root.by = by;
+        root.called = i >= 0 && i < root.length ? i : -1;
+    }
     // The chosen card gets the focus.
-    public function focus-chosen() { root.called = root.stop; }
+    public function focus-chosen() { root.call(root.all-stop ? 0 : root.stop, 1); }
 
     property <int> length: root.cards.length;
     property <int> most: max(2, min(4, root.length, floor((root.width + Tokens.gap-card) / (200px + Tokens.gap-card))));
     // No card is left alone in the last row where one column less gives it company.
     out property <int> columns: root.most > 2 && mod(root.length, root.most) == 1 && mod(root.length, root.most - 1) != 1 ? root.most - 1 : root.most;
-    // The card Tab goes to.
-    property <int> stop: root.can(root.current) ? root.current : root.next(-1, 1);
+    // The card Tab goes to. With that one disabled every card is a Tab stop: the group would be out of reach.
+    property <int> stop: max(0, root.current);
+    property <bool> all-stop: root.stop >= root.length || root.cards[root.stop].disabled;
     // The cards change places; the focus stays with its card.
     changed columns => {
         if (root.focused >= 0) { root.called = root.focused; }
-    }
-
-    pure function can(i: int) -> bool { i >= 0 && i < root.length && !root.cards[i].disabled }
-    // The next card that can be chosen (at most two in a row can't), or -1.
-    pure function next(from: int, by: int) -> int {
-        root.can(from + by) ? from + by : root.can(from + 2 * by) ? from + 2 * by : root.can(from + 3 * by) ? from + 3 * by : -1
     }
 
     height: flow.preferred-height;
@@ -166,20 +171,21 @@ export component ChoiceCards inherits Rectangle {
             width: floor((root.width - (root.columns - 1) * Tokens.gap-card) / root.columns / 1px) * 1px;
             card: card;
             chosen: i == root.current;
-            tab-stop: i == root.stop;
+            tab-stop: root.all-stop || i == root.stop;
             called: i == root.called;
             arrived => { root.called = -1; }
+            passed => { root.call(i + root.by, root.by); }
             clicked => { root.picked(i); }
             changed has-focus => {
                 if (self.has-focus) { root.focused = i; } else if (root.focused == i) { root.focused = -1; }
             }
             key(event) => {
-                if (event.text == Key.LeftArrow) { root.called = root.next(i, -1); return accept; }
-                if (event.text == Key.RightArrow) { root.called = root.next(i, 1); return accept; }
-                if (event.text == Key.UpArrow) { root.called = root.next(i, -root.columns); return accept; }
-                if (event.text == Key.DownArrow) { root.called = root.next(i, root.columns); return accept; }
-                if (event.text == Key.Home) { root.called = root.next(-1, 1); return accept; }
-                if (event.text == Key.End) { root.called = root.next(root.length, -1); return accept; }
+                if (event.text == Key.LeftArrow) { root.call(i - 1, -1); return accept; }
+                if (event.text == Key.RightArrow) { root.call(i + 1, 1); return accept; }
+                if (event.text == Key.UpArrow) { root.call(i - root.columns, -root.columns); return accept; }
+                if (event.text == Key.DownArrow) { root.call(i + root.columns, root.columns); return accept; }
+                if (event.text == Key.Home) { root.call(0, 1); return accept; }
+                if (event.text == Key.End) { root.call(root.length - 1, -1); return accept; }
                 return reject;
             }
         }

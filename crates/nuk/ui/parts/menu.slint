@@ -49,6 +49,11 @@ component MenuItem inherits Control {
     border-radius: 9px;
     background: root.hover || root.ring ? Tokens.pop-tone : transparent;
 
+    // No list may take the focus from a menu for a row of its own that goes. `held` says where the focus is, but in a
+    // popup that counts from the popup's corner, so it could seem to be in a list.
+    changed has-focus => {
+        if (self.has-focus) { FocusMode.held = false; }
+    }
     changed called => {
         // A disabled row does not arrive: the menu calls the next one.
         if (self.called && self.enabled) {

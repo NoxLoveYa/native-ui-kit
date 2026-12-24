@@ -4,8 +4,8 @@
 use std::{cell::RefCell, rc::Rc};
 
 use gallery::Entry;
-use nuk::testing::{click, press, settle, wheel};
-use slint::{ComponentHandle as _, platform::Key};
+use nuk::testing::{click, press, right_click, settle, wheel};
+use slint::{ComponentHandle as _, ModelRc, platform::Key};
 
 use crate::{log, open};
 
@@ -13,10 +13,11 @@ slint::slint! {
     #[edition = "1.19"]
 
     import {
-        AppWindow, Button, Dialog, Field, FocusMode, ListRow, ListView, PageBody, PageScreen, Pick, PickButton, Search, Shell, Words
+        AppWindow, Button, CardMenu, Dialog, Field, FocusMode, ListRow, ListView, PageBody, PageScreen, Pick, PickButton,
+        Search, Shell, Words
     } from "../../../crates/nuk/ui/nuk.slint";
 
-    export { FocusMode, Shell }
+    export { CardMenu, FocusMode, Shell }
 
     export component Together inherits AppWindow {
         in property <[Pick]> entries;
@@ -35,6 +36,9 @@ slint::slint! {
         in property <bool> chooses;
         in-out property <int> choice;
         in-out property <length> choices-at;
+        // A second list over the first, made when the app says so.
+        in property <bool> late;
+        in-out property <length> late-at;
 
         PageScreen {
             body := PageBody {
@@ -73,6 +77,19 @@ slint::slint! {
                                     tab-stop: i == root.current;
                                     clicked => { root.opened(); }
                                 }
+                            }
+                        }
+
+                        if root.late: more := ListView {
+                            name: "Late rows";
+                            count: 100;
+                            row-height: 40px;
+                            content-y <=> root.late-at;
+
+                            for i in 100: ListRow {
+                                index: i;
+                                look: more.look;
+                                name: "Late row " + i;
                             }
                         }
                     }
@@ -127,6 +144,27 @@ slint::slint! {
                         }
                     }
                 }
+            }
+        }
+    }
+
+    // A list that reaches the left edge of the window: a place in a popup, counted from its corner, falls into it.
+    export component Edge inherits AppWindow {
+        in-out property <length> list-at <=> list.content-y;
+
+        list := ListView {
+            x: 0px;
+            y: 0px;
+            width: 100%;
+            height: 100%;
+            name: "Rows";
+            count: 100;
+            group: "rows";
+
+            for i in 100: ListRow {
+                index: i;
+                look: list.look;
+                name: "Row " + i;
             }
         }
     }
@@ -276,6 +314,51 @@ fn rows_that_move_under_a_dialog_do_not_take_its_focus() {
     assert_eq!(*accepted.borrow(), 1);
 }
 
+/// Slint can't tell it from a list in that dialog while the dialog is open, but it must once it has closed.
+#[test]
+fn a_list_made_under_a_dialog_leaves_the_next_one_its_focus() {
+    let (window, _) = page();
+    let accepted = Rc::new(RefCell::new(0));
+    window.on_accepted({
+        let accepted = accepted.clone();
+        move || *accepted.borrow_mut() += 1
+    });
+    window.set_rows_high(450.0);
+    window.set_asks(true);
+    settle();
+    window.set_late(true);
+    settle();
+    window.set_asks(false);
+    settle();
+    window.set_asks(true);
+    settle();
+    window.set_late_at(-400.0);
+    settle();
+    press(Key::Return);
+    assert_eq!(*accepted.borrow(), 1);
+}
+
+#[test]
+fn rows_that_move_under_a_menu_do_not_take_its_focus() {
+    let window = nuk::testing::open(Edge::new, 900, 600);
+    let menu = window.global::<CardMenu>();
+    menu.set_rows(ModelRc::from([MenuRow {
+        text: "Delete".into(),
+        ..Default::default()
+    }]));
+    menu.on_asked(|_, _| true);
+    let picked = Rc::new(RefCell::new(0));
+    menu.on_picked({
+        let picked = picked.clone();
+        move |_| *picked.borrow_mut() += 1
+    });
+    right_click((300.0, 129.0));
+    assert!(menu.get_showing());
+    window.set_list_at(-400.0);
+    settle();
+    press(Key::Return);
+    assert_eq!(*picked.borrow(), 1);
+}
 #[test]
 fn a_list_in_a_dialog_takes_the_focus_back_from_a_row_that_goes() {
     let (window, _) = page();

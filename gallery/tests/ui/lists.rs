@@ -14,7 +14,22 @@ use crate::{SHOTS, log, open};
 slint::slint! {
     #[edition = "1.19"]
 
-    import { ListRow, ListView, Words } from "../../../crates/nuk/ui/nuk.slint";
+    import { ChoiceCard, ChoiceCards, ListRow, ListView, Words } from "../../../crates/nuk/ui/nuk.slint";
+
+    export component Cards inherits Window {
+        in property <[ChoiceCard]> cards;
+        in-out property <int> current;
+        // The last card chosen.
+        in-out property <int> picked: -1;
+        public function focus-chosen() { ways.focus-chosen(); }
+
+        ways := ChoiceCards {
+            name: "Ways";
+            cards: root.cards;
+            current: root.current;
+            picked(i) => { root.picked = i; }
+        }
+    }
 
     export struct Line {
         text: string,
@@ -206,6 +221,50 @@ fn no_row_stays_when_the_rows_change() {
     assert_eq!(long.exist() - 2, 2, "the new model holds two as well");
 }
 
+#[test]
+fn any_number_of_headings_is_passed() {
+    let long = Long::open(20);
+    // Rows 5, 6 and 5,000 can be chosen.
+    let rows = |can: &[usize]| {
+        let lines = (0..6000).map(|i| Line {
+            heading: !can.contains(&i),
+            ..long.line(i)
+        });
+        long.lines.set_vec(lines.collect::<Vec<_>>());
+        long.window.set_current(-1);
+        settle();
+    };
+    let current = |key: Key| {
+        press(key);
+        long.window.get_current()
+    };
+    rows(&[5, 6, 5000]);
+    assert_eq!(current(Key::DownArrow), 5, "the one with the ring");
+    assert_eq!(current(Key::DownArrow), 6);
+    assert_eq!(current(Key::DownArrow), 5000);
+    assert_eq!(current(Key::DownArrow), 5000);
+    assert_eq!(current(Key::UpArrow), 6);
+    assert_eq!(current(Key::UpArrow), 5);
+    assert_eq!(current(Key::UpArrow), 5);
+    assert_eq!(current(Key::End), 5000);
+    assert_eq!(current(Key::Home), 5);
+    assert_eq!(current(Key::PageDown), 5000, "none near: the next one");
+    assert_eq!(current(Key::PageUp), 6);
+    // Nothing to choose: every search ends.
+    rows(&[]);
+    for key in [
+        Key::DownArrow,
+        Key::UpArrow,
+        Key::PageDown,
+        Key::PageUp,
+        Key::End,
+        Key::Home,
+        Key::Return,
+    ] {
+        assert_eq!(current(key), -1);
+    }
+}
+
 /// The place of a row of the long list in the high window, unscrolled.
 const fn row(i: u16) -> (f32, f32) {
     (300.0, 423.0 + 52.0 * i as f32 + 26.0)
@@ -377,6 +436,77 @@ fn choice_cards_of_a_row_are_equally_high_and_move_with_the_width() {
     press(Key::DownArrow);
     press(Key::Return);
     assert_eq!(log(&window), "way2;");
+}
+
+/// Ten cards, of which these can be chosen, and `current` chosen.
+fn cards(can: &[usize], current: i32) -> Cards {
+    let window = nuk::testing::open(Cards::new, 900, 900);
+    let cards: Vec<_> = (0..10)
+        .map(|i| ChoiceCard {
+            title: format!("Way {i}").into(),
+            disabled: !can.contains(&i),
+            ..Default::default()
+        })
+        .collect();
+    window.set_cards(ModelRc::from(cards.as_slice()));
+    window.set_current(current);
+    settle();
+    window
+}
+
+/// The card that a key leads to; Enter tells which one has the focus.
+fn chosen(window: &Cards, key: Key) -> i32 {
+    press(key);
+    window.set_picked(-1);
+    press(Key::Return);
+    window.get_picked()
+}
+
+#[test]
+fn the_arrows_pass_any_number_of_disabled_cards() {
+    // Four in a row: 0 1 2 3, then 4 5 6 7, then 8 9.
+    let window = cards(&[0, 5, 9], 0);
+    window.invoke_focus_chosen();
+    settle();
+    assert_eq!(chosen(&window, Key::RightArrow), 5);
+    assert_eq!(chosen(&window, Key::RightArrow), 9);
+    assert_eq!(chosen(&window, Key::RightArrow), 9, "there is none further");
+    assert_eq!(chosen(&window, Key::LeftArrow), 5);
+    assert_eq!(chosen(&window, Key::LeftArrow), 0);
+    assert_eq!(chosen(&window, Key::End), 9);
+    assert_eq!(chosen(&window, Key::Home), 0);
+    // Down a column: 1, 5, 9.
+    assert_eq!(chosen(&window, Key::RightArrow), 5);
+    assert_eq!(chosen(&window, Key::DownArrow), 9);
+    assert_eq!(chosen(&window, Key::UpArrow), 5);
+    assert_eq!(chosen(&window, Key::UpArrow), 5, "1 is disabled");
+
+    let window = cards(&[4], 4);
+    window.invoke_focus_chosen();
+    settle();
+    for key in [Key::Home, Key::End, Key::LeftArrow, Key::RightArrow] {
+        assert_eq!(chosen(&window, key), 4);
+    }
+}
+
+#[test]
+fn with_the_chosen_card_disabled_tab_still_reaches_the_others() {
+    // The chosen one, and with none chosen the first, are disabled.
+    for current in [1, -1] {
+        let window = cards(&[5, 7], current);
+        assert_eq!(chosen(&window, Key::Tab), 5);
+        assert_eq!(chosen(&window, Key::Tab), 7);
+        window.invoke_focus_chosen();
+        settle();
+        window.set_picked(-1);
+        press(Key::Return);
+        assert_eq!(window.get_picked(), 5);
+    }
+    let window = cards(&[], 3);
+    window.invoke_focus_chosen();
+    settle();
+    assert_eq!(chosen(&window, Key::Tab), -1);
+    assert_eq!(chosen(&window, Key::DownArrow), -1);
 }
 
 // ---- Pick several ----
