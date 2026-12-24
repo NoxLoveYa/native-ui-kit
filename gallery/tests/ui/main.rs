@@ -10,6 +10,7 @@ mod notices;
 mod reference;
 mod screens;
 mod settings;
+mod sizes;
 mod texts;
 mod together;
 mod window;

@@ -16,6 +16,23 @@ export struct Notice {
     other: string,
 }
 
+// Gives `Tokens` the sizes of the window in the step in which they change. A `changed` handler comes one later, and a
+// resize brings the focused control into view before it does. (A `height` bound on the window itself, also two-way,
+// would fix its size.)
+component Measure inherits Rectangle {
+    in-out property <length> window-width <=> Tokens.window-width;
+    in-out property <length> window-height <=> Tokens.window-height;
+    in-out property <length> notices-height <=> Tokens.notices-height;
+
+    width: 0px;
+    height: 0px;
+
+    // Empty, but needed: without them Slint makes each pair one property of `Tokens` and drops what is bound at the use.
+    changed window-width => { }
+    changed window-height => { }
+    changed notices-height => { }
+}
+
 // The window of an app. Its children are a `Bar`, one screen at a time (`if` over the app's own places) and the
 // dialogs. The window has the rest: notices, the message, the menu of the cards, the keys of every screen, and the frame.
 export component AppWindow inherits Window {
@@ -39,15 +56,6 @@ export component AppWindow inherits Window {
     property <bool> menu-showing: card-menu.showing;
     changed menu-showing => { CardMenu.showing = self.menu-showing; }
 
-    function set-size() {
-        Tokens.window-width = root.width;
-        Tokens.window-height = root.height;
-        Tokens.notices-height = bands.height;
-        Tokens.maximised = root.maximized;
-    }
-    property <length> bands-height: bands.height;
-    changed bands-height => { root.set-size(); }
-
     no-frame: Frame.custom;
     background: Tokens.page;
     default-font-family: Tokens.font;
@@ -55,10 +63,14 @@ export component AppWindow inherits Window {
     min-height: 600px;
     preferred-width: 1100px;
     preferred-height: 700px;
-    init => { root.set-size(); }
-    changed width => { root.set-size(); }
-    changed height => { root.set-size(); }
-    changed maximized => { root.set-size(); }
+    init => { Tokens.maximised = root.maximized; }
+    changed maximized => { Tokens.maximised = root.maximized; }
+
+    Measure {
+        window-width: root.width;
+        window-height: root.height;
+        notices-height: bands.height;
+    }
 
     // Keys that work on every screen. What a screen, its controls or its text fields use never gets here, but
     // Ctrl+S does before them.
