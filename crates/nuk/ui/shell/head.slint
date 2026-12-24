@@ -123,6 +123,11 @@ export component Head inherits Rectangle {
     in property <bool> sub-leads;
     // The one thing to do about what the line says, a small button after it: "Try again".
     in property <string> sub-action;
+    // Room above the line, for a `sub-action` that stands too close under the title. With 6px the button ends inside
+    // `Tokens.head-page` on a page, also in a low window. On a stage screen it ends 9 below `Tokens.head` (without the
+    // gap: 3), short of the 12 that a picture or a `Side` keeps off the head; in a low window 16 below it, so use
+    // 2px or less there.
+    in property <length> sub-gap;
     // A screen without a dock has a little more room.
     in property <bool> page;
     callback menu-opening();
@@ -197,7 +202,8 @@ export component Head inherits Rectangle {
             }
 
             if root.sub != "" || root.sub-action != "": HorizontalLayout {
-                height: 24px;
+                height: 24px + root.sub-gap;
+                padding-top: root.sub-gap;
                 spacing: 5px;
 
                 if root.sub-icon != "": Icon {

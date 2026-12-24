@@ -151,6 +151,8 @@ export component Menu inherits Rectangle {
     in property <length> picture-height: 20px;
     // The widest it gets for its texts.
     in property <length> most: 330px;
+    // It hangs from the right edge of the anchor; from the left one where there is no room for that.
+    in property <bool> align-right;
     out property <bool> showing: popup.is-open;
     callback picked(int);
     // The row under the pointer or the focus of the keyboard, to show what it would do; -1 when the menu closes.
@@ -190,7 +192,9 @@ export component Menu inherits Rectangle {
         close-policy: close-on-click-outside;
         width: max(224px, min(root.most, content.preferred-width + 12px));
         height: min(self.room, content.preferred-height + 12px);
-        x: root.left + self.width > Tokens.window-width - 8px ? root.anchor-width - self.width : 0px;
+        x: !root.align-right ? (root.left + self.width > Tokens.window-width - 8px ? root.anchor-width - self.width : 0px)
+            : root.left + root.anchor-width - self.width < 8px ? 0px
+            : min(root.anchor-width - self.width, Tokens.window-width - 8px - self.width - root.left);
         y: root.top + root.anchor-height + root.apart + self.height <= Tokens.window-height - 8px ? root.anchor-height + root.apart
             : max(8px, root.top - root.apart - self.height) - root.top;
 
@@ -263,7 +267,8 @@ export component Menu inherits Rectangle {
     }
 }
 
-// A button that opens a menu: with text and a chevron, or a square one with only `icon` (then give it a `tip`).
+// A button that opens a menu: with text and a chevron, or a square one with only `icon` (then give it a `tip`). Given a
+// `max-width` too small for its text, it cuts that with dots and keeps the chevron.
 export component MenuButton inherits Rectangle {
     in property <string> text;
     in property <string> icon;
@@ -275,11 +280,12 @@ export component MenuButton inherits Rectangle {
     in property <bool> tab-stop: true;
     in property <Ground> on;
     in property <[MenuRow]> rows;
-    // These four are the menu's.
+    // These five are the menu's.
     in property <int> start: -1;
     in property <length> picture-width: 44px;
     in property <length> picture-height: 20px;
     in property <length> most: 330px;
+    in property <bool> align-right;
     callback pointed(int);
     callback picked(int);
     // Before it opens: the time to fill `rows`.
@@ -323,6 +329,7 @@ export component MenuButton inherits Rectangle {
         picture-width: root.picture-width;
         picture-height: root.picture-height;
         most: root.most;
+        align-right: root.align-right;
         pointed(i) => { root.pointed(i); }
         picked(i) => { root.picked(i); }
     }

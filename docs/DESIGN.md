@@ -72,7 +72,8 @@ All values are in `ui/tokens.slint`. An app uses them and has no colour or text 
 - **Pages** (`PageScreen`) are lists and forms: `Head { page: true; }`, a `FilterRow` when there is one, a `PageBody` that
   scrolls.
 - A dock is plain, or a sheet (`sheet: true`) when it has settings. `bare` gives its content the whole width.
-- A head has at most one main button. The back button leads out of a task inside the screen, else to the parent.
+- A head has at most one main button. The back button leads out of a task inside the screen, else to the parent. `sub-gap`
+  moves the line under the title down, where its `sub-action` needs room.
 - A page of settings has two `Columns`, one under the other in a narrow window.
 
 ## 4. Widgets
@@ -95,7 +96,7 @@ All values are in `ui/tokens.slint`. An app uses them and has no colour or text 
 | `KeyCap` | 24 high, pad 7, r 6, label 500 | the name of one key, in a line of text or in a `KeyField` |
 | `KeyField` | as `Field` | key caps, 4 between them, and a cross at the right that empties it. See below |
 | `Search` | 200 wide (narrow 150) | filters while typing; Esc empties it. It stands in the head |
-| `Menu`, `MenuButton` | 224 to 330 wide, rows 38, r 14, pad 6 | icon or picture, text, second line 13; check on the chosen row; 6 px gap instead of a line; keys that do the same at the right |
+| `Menu`, `MenuButton` | 224 to 330 wide, rows 38, r 14, pad 6 | icon or picture, text, second line 13; check on the chosen row; 6 px gap instead of a line; keys that do the same at the right. Hangs from the left edge of its button, or with `align-right` from the right one; it stays in the window |
 | `Card` | 164x84 (narrow 144, low 74), name row 26 | hover: 7 % `ink` over the picture. **Chosen: 2 px `ink` ring, 3 px off, check icon, name 600** |
 | `LargeCard` | 172 high (low 142), r 18; words 54 | the picture opens it, the button uses it, "..." has the rest |
 | `CardGrid` | 3 columns or more | only cards near the view exist |
@@ -132,6 +133,7 @@ says "Not set". A screen that goes away while its field waits does not say `end`
 
 **Help in a setting.** The line of a `SettingRow` may end with a `link`, which also works when the row is disabled. `reason` says
 why a row is disabled. It takes the place of the line and is not dimmed, since dimmed text has a contrast of only 2:1 to 3:1.
+A line is cut with dots; with `wrap` it breaks into several, the row grows and the link stands under them.
 
 **A dialog always exists** and only its `open` changes: never put a `Dialog` under an `if`. Slint tells nothing when an
 element is destroyed, so one destroyed while open stays counted, and one made with `open` already true never shows. So also close a `PickButton` or a colour editor before you
@@ -183,7 +185,8 @@ colour can't be removed, and the tooltip of the button says why. Grey and black 
 #F80, in any case. A wrong one changes nothing: an icon and a note over the hues say so, and nothing moves.
 
 **Messages.** One at a time: 5 s, 8 s with a button. An error about lost work stays until it is closed. One message waits
-behind the one on screen; a message without a button never takes the place of a waiting one that has one.
+behind the one on screen; a message without a button never takes the place of a waiting one that has one. An error may have
+a button too, "Try again"; a newer error replaces it, button and all.
 
 ## 5. Words
 

@@ -2,9 +2,14 @@
 
 mod colours;
 mod entry;
+mod errors;
+mod heads;
 mod lists;
+mod menus;
+mod notices;
 mod reference;
 mod screens;
+mod settings;
 mod texts;
 mod together;
 mod window;

@@ -21,10 +21,10 @@ use windows_sys::{
                 RemoveWindowSubclass, SetWindowSubclass,
             },
             WindowsAndMessaging::{
-                CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetMessageW,
-                HWND_MESSAGE, KillTimer, MSG, PostMessageW, RegisterClassExW, SetTimer,
-                TranslateMessage, WM_APP, WM_ENTERMENULOOP, WM_EXITMENULOOP, WM_NCDESTROY,
-                WM_TIMER, WNDCLASSEXW,
+                CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, EndMenu,
+                GetMessageW, HWND_MESSAGE, KillTimer, MSG, PostMessageW, RegisterClassExW,
+                SetTimer, TranslateMessage, WM_APP, WM_ENTERMENULOOP, WM_EXITMENULOOP,
+                WM_NCDESTROY, WM_TIMER, WNDCLASSEXW,
             },
         },
     },
@@ -41,6 +41,9 @@ const WM_BALLOON: u32 = WM_APP + 2;
 const WM_EVENT: u32 = WM_APP + 3;
 /// The menu needs other items.
 const WM_REBUILD: u32 = WM_APP + 4;
+/// [`Shared::quit`] was set. Not [`WM_CHANGED`]: in a loop of the app the flag stays, and every later change would
+/// close the menu.
+const WM_QUIT_ASKED: u32 = WM_APP + 5;
 
 /// The timer that tries again what the shell did not take.
 const RETRY: usize = 1;
@@ -235,6 +238,14 @@ unsafe extern "system" fn window_proc(
             with_state(State::refresh);
             0
         }
+        // The menu runs a loop of its own: `pump` reads the flag only once that is over.
+        WM_QUIT_ASKED => {
+            if MENU_OPEN.get() {
+                // SAFETY: no arguments; it ends the menu of this thread, if there is one.
+                unsafe { EndMenu() };
+            }
+            0
+        }
         WM_BALLOON => {
             on_balloon(window, (lparam as u32) & 0xFFFF);
             0
@@ -332,12 +343,20 @@ impl Drop for ControlWindow {
     }
 }
 
-pub fn wake(shared: &Shared) {
+fn tell(shared: &Shared, message: u32) {
     let window = shared.window.load(Ordering::Acquire);
     if window != 0 {
         // SAFETY: PostMessageW takes any handle value; a destroyed window makes it fail, which is ignored.
-        unsafe { PostMessageW(window as HWND, WM_CHANGED, 0, 0) };
+        unsafe { PostMessageW(window as HWND, message, 0, 0) };
     }
+}
+
+pub fn wake(shared: &Shared) {
+    tell(shared, WM_CHANGED);
+}
+
+pub fn wake_to_quit(shared: &Shared) {
+    tell(shared, WM_QUIT_ASKED);
 }
 
 fn pump(shared: &Shared) -> io::Result<()> {
@@ -465,11 +484,20 @@ mod tests {
     use std::{sync::mpsc, thread, time::Duration, time::Instant};
 
     use tray_icon::menu::{ContextMenu, MenuItemKind};
-    use windows_sys::Win32::UI::{
-        Shell::{NIM_DELETE, NOTIFYICONDATAW, Shell_NotifyIconW},
-        WindowsAndMessaging::{
-            GetMenuItemID, PM_REMOVE, PeekMessageW, RegisterWindowMessageW, SendMessageW,
-            WM_COMMAND, WM_LBUTTONUP,
+    use windows_sys::Win32::{
+        Foundation::GENERIC_ALL,
+        System::{
+            DataExchange::COPYDATASTRUCT,
+            StationsAndDesktops::{CreateDesktopW, SetThreadDesktop},
+        },
+        UI::{
+            Shell::{NIM_DELETE, NOTIFYICONDATAW, Shell_NotifyIconW},
+            WindowsAndMessaging::{
+                AppendMenuW, CreatePopupMenu, FindWindowW, GetMenuItemID, HMENU, MF_STRING,
+                PM_REMOVE, PeekMessageW, RegisterWindowMessageW, SendMessageW, TPM_BOTTOMALIGN,
+                TPM_LEFTALIGN, TrackPopupMenu, WM_COMMAND, WM_COPYDATA, WM_ENTERIDLE, WM_LBUTTONUP,
+                WS_POPUP,
+            },
         },
     };
 
@@ -586,6 +614,209 @@ mod tests {
         });
         rx.recv_timeout(Duration::from_secs(60))
             .expect("the loop ends");
+    }
+
+    /// Runs `test` on a thread of a desktop of its own, which is never on screen: what that thread opens and asks
+    /// the shell for stays there.
+    fn off_screen(desktop: &str, test: impl FnOnce() + Send + 'static) {
+        let name: Vec<u16> = desktop.encode_utf16().chain([0]).collect();
+        let (done, waiting) = mpsc::channel();
+        let thread = thread::spawn(move || {
+            // SAFETY: `name` ends with NUL; the thread has no window yet. The desktop goes with the process.
+            unsafe {
+                let desktop = CreateDesktopW(
+                    name.as_ptr(),
+                    ptr::null(),
+                    ptr::null(),
+                    0,
+                    GENERIC_ALL,
+                    ptr::null(),
+                );
+                assert!(!desktop.is_null(), "{}", io::Error::last_os_error());
+                assert_ne!(SetThreadDesktop(desktop), 0, "never on the user's desktop");
+            }
+            test();
+            done.send(()).unwrap();
+        });
+        match waiting.recv_timeout(Duration::from_secs(60)) {
+            Err(mpsc::RecvTimeoutError::Timeout) => panic!("the thread hangs"),
+            _ => thread
+                .join()
+                .unwrap_or_else(|e| std::panic::resume_unwind(e)),
+        }
+    }
+
+    /// A window that is never shown.
+    fn hidden_window(class: *const u16) -> HWND {
+        // SAFETY: `class` is a static string of a registered class.
+        let window = unsafe {
+            CreateWindowExW(
+                0,
+                class,
+                class,
+                WS_POPUP,
+                0,
+                0,
+                0,
+                0,
+                ptr::null_mut(),
+                ptr::null_mut(),
+                ptr::null_mut(),
+                ptr::null(),
+            )
+        };
+        assert!(!window.is_null(), "{}", io::Error::last_os_error());
+        window
+    }
+
+    /// Asks the owner to open the menu in `lparam`.
+    const OPEN_MENU: u32 = WM_APP;
+
+    thread_local! {
+        static MENU_WAITS: RefCell<Option<mpsc::Sender<bool>>> = const { RefCell::new(None) };
+        static SHELL_TOLD: RefCell<Vec<Vec<u8>>> = const { RefCell::new(Vec::new()) };
+    }
+
+    /// The window that owns the menu, as that of `tray-icon` does: it opens it from inside its procedure, and tells
+    /// when the loop of the menu has nothing to do.
+    unsafe extern "system" fn menu_owner(
+        window: HWND,
+        message: u32,
+        wparam: WPARAM,
+        lparam: LPARAM,
+        _: usize,
+        _: usize,
+    ) -> LRESULT {
+        if message == OPEN_MENU {
+            // SAFETY: the menu lives as long as the thread; no rectangle.
+            unsafe {
+                TrackPopupMenu(
+                    lparam as HMENU,
+                    TPM_BOTTOMALIGN | TPM_LEFTALIGN,
+                    0,
+                    0,
+                    0,
+                    window,
+                    ptr::null(),
+                )
+            };
+            return 0;
+        }
+        if message == WM_ENTERIDLE
+            && let Some(waits) = MENU_WAITS.take()
+        {
+            let _ = waits.send(MENU_OPEN.get());
+        }
+        // SAFETY: forwards the arguments this procedure received.
+        unsafe { DefSubclassProc(window, message, wparam, lparam) }
+    }
+
+    #[test]
+    fn quit_ends_the_loop_while_the_menu_is_open() {
+        off_screen("nuk-desktop-test-menu", || {
+            let handle = TrayHandle::new();
+            let control = ControlWindow::new().unwrap();
+            handle
+                .shared
+                .window
+                .store(control.0 as isize, Ordering::Release);
+            let owner = hidden_window(w!("STATIC"));
+            // SAFETY: a window and a menu of this thread; static text.
+            let menu = unsafe {
+                SetWindowSubclass(owner, Some(menu_watch), 1, control.0 as usize);
+                SetWindowSubclass(owner, Some(menu_owner), 2, 0);
+                let menu = CreatePopupMenu();
+                AppendMenuW(menu, MF_STRING, 1, w!("Record"));
+                menu
+            };
+            // Twice: the second loop is not ended by what was asked of the first.
+            for _ in 0..2 {
+                let (waits, waiting) = mpsc::channel();
+                MENU_WAITS.set(Some(waits));
+                let other = handle.clone();
+                let quitter = thread::spawn(move || {
+                    let open = waiting.recv().unwrap();
+                    other.quit();
+                    open
+                });
+                post(owner, OPEN_MENU, 0, menu as LPARAM);
+                pump(&handle.shared).unwrap();
+                assert!(quitter.join().unwrap(), "the menu was up");
+                assert!(!MENU_OPEN.get(), "and is closed");
+            }
+        });
+    }
+
+    /// Takes what `Shell_NotifyIconW` sends to the taskbar.
+    unsafe extern "system" fn taskbar(
+        window: HWND,
+        message: u32,
+        wparam: WPARAM,
+        lparam: LPARAM,
+    ) -> LRESULT {
+        if message == WM_COPYDATA {
+            // SAFETY: WM_COPYDATA carries a COPYDATASTRUCT with `cbData` bytes, alive for this call.
+            let bytes = unsafe {
+                let data = &*(lparam as *const COPYDATASTRUCT);
+                std::slice::from_raw_parts(data.lpData.cast::<u8>(), data.cbData as usize).to_vec()
+            };
+            SHELL_TOLD.with_borrow_mut(|told| told.push(bytes));
+            return 1;
+        }
+        // SAFETY: forwards the arguments this procedure received.
+        unsafe { DefWindowProcW(window, message, wparam, lparam) }
+    }
+
+    /// How often the shell was given `text`.
+    fn shell_was_told(text: &str) -> usize {
+        let text: Vec<u8> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        SHELL_TOLD.with_borrow(|told| {
+            told.iter()
+                .filter(|bytes| bytes.windows(text.len()).any(|part| part == text))
+                .count()
+        })
+    }
+
+    #[test]
+    fn a_notification_waits_for_the_tray_and_a_newer_one_replaces_it() {
+        off_screen("nuk-desktop-test-notice", || {
+            let _handler = menu_handler();
+            let class = w!("Shell_TrayWnd");
+            // SAFETY: plain data with a static name and a procedure of this module.
+            unsafe {
+                RegisterClassExW(&WNDCLASSEXW {
+                    cbSize: mem::size_of::<WNDCLASSEXW>() as u32,
+                    lpfnWndProc: Some(taskbar),
+                    lpszClassName: class,
+                    ..mem::zeroed()
+                })
+            };
+            let shell = hidden_window(class);
+            // SAFETY: a static string.
+            let found = unsafe { FindWindowW(class, ptr::null()) };
+            assert_eq!(found, shell, "the real taskbar is out of reach");
+
+            let handle = TrayHandle::new();
+            handle.notify("old", "Old title", "old text");
+            handle.notify("new", "New title", "new text");
+            assert_eq!(shell_was_told("title"), 0, "nothing without a tray");
+
+            let events = Rc::new(RefCell::new(Vec::new()));
+            let tray = Tray::new(&handle, square([0, 0, 0, 255]), {
+                let events = Rc::clone(&events);
+                move |event| events.borrow_mut().push(event)
+            })
+            .unwrap();
+            assert_eq!(shell_was_told("New title"), 1);
+            assert_eq!(shell_was_told("new text"), 1);
+            assert_eq!(shell_was_told("Old title"), 0);
+            // It is the newer one that a click is about.
+            let control = with_state(|state| state.window).unwrap();
+            send(control, WM_BALLOON, 0, NIN_BALLOONUSERCLICK as LPARAM);
+            pump_all();
+            assert_eq!(*events.borrow(), [TrayEvent::NoticeClicked("new".into())]);
+            drop(tray);
+        });
     }
 
     fn square(colour: [u8; 4]) -> IconImage {

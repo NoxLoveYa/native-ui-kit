@@ -82,7 +82,18 @@ impl Kit {
         self.show_toast(text, None, true, false);
     }
 
-    /// Ends the [`Kit::error`] on screen, for example because a later try worked.
+    /// The same with a button: `kit.error_with("Not saved", "Try again", move || save(work))`. It is an error like
+    /// that of [`Kit::error`] in all else.
+    pub fn error_with(&self, text: &str, button: &str, action: impl FnOnce() + 'static) {
+        self.show_toast(
+            text,
+            Some((Some(button.to_owned()), Box::new(action))),
+            true,
+            false,
+        );
+    }
+
+    /// Ends the error on screen ([`Kit::error`] or [`Kit::error_with`]), for example because a later try worked.
     pub fn dismiss_error(&self) {
         let error = self
             .0
@@ -151,8 +162,11 @@ impl Kit {
                         Some(old) if new.undo && !old.error && old.button.is_none() => {
                             queue.wait(old)
                         }
-                        // An error must not take an Undo away.
-                        Some(old) if new.error && old.button.is_some() => queue.wait(old),
+                        // An error must not take an Undo away. An older error gives way, with its button: waiting,
+                        // it would take the place of the Undo behind it.
+                        Some(old) if new.error && !old.error && old.button.is_some() => {
+                            queue.wait(old)
+                        }
                         old => old,
                     };
                     queue.toast = Some(new);

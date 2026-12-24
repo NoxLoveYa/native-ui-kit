@@ -31,7 +31,10 @@ export component PageScreen inherits Rectangle {
     }
 
     // Has the focus until something on the screen takes it, so that Esc and Ctrl+S always work.
+    // Under the bar: higher, it would lie over the bands and take their first click with the focus.
     rest := FocusScope {
+        y: Tokens.bar;
+        height: parent.height - Tokens.bar;
         focus-on-tab-navigation: false;
     }
 

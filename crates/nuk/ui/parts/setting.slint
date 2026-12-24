@@ -11,19 +11,25 @@ export component SettingRow inherits Rectangle {
     in property <string> link;
     // Dims the words; the control has its own `enabled`.
     in property <bool> enabled: true;
-    // Why it is disabled: stands in place of the line then, not dimmed.
+    // Why it is disabled: stands in place of the line then, not dimmed. A row without `text` grows from 36 to 60 px
+    // when the reason shows.
     in property <string> reason;
+    // The line, or the reason, breaks into as many lines as it needs; the row grows and the link stands under them.
+    in property <bool> wrap;
     callback link-clicked();
 
     property <bool> tells-why: !root.enabled && root.reason != "";
     property <string> line: root.tells-why ? root.reason : root.text;
+    property <bool> second: root.line != "" || root.link != "";
+    property <bool> wraps: root.wrap && root.line != "";
 
-    height: root.line != "" ? 60px : 36px;
+    // 22 px of air around the words, as around a name with one line.
+    height: root.wraps ? max(60px, words.preferred-height + 22px) : root.second ? 60px : 36px;
 
     HorizontalLayout {
-        spacing: root.line != "" ? 24px : 14px;
+        spacing: root.second ? 24px : 14px;
 
-        VerticalLayout {
+        words := VerticalLayout {
             horizontal-stretch: 1;
             alignment: center;
             spacing: 1px;
@@ -36,13 +42,23 @@ export component SettingRow inherits Rectangle {
                 opacity: root.enabled ? 1 : 0.45;
             }
 
-            if root.line != "": HorizontalLayout {
-                alignment: start;
-                spacing: 5px;
+            if root.wraps: Label {
+                min-width: 0px;
+                text: root.line;
+                wrap: word-wrap;
+                opacity: root.enabled || root.tells-why ? 1 : 0.45;
+            }
 
+            if root.second && (!root.wraps || root.link != ""): HorizontalLayout {
+                alignment: start;
+                spacing: root.line == "" || root.wraps ? 0px : 5px;
+
+                // Also when empty: it holds the height of a line for a link that stands alone.
                 Label {
                     min-width: 0px;
-                    text: root.line;
+                    // An empty text still has a little width.
+                    max-width: self.text == "" ? 0px : 100000px;
+                    text: root.wraps ? "" : root.line;
                     overflow: elide;
                     opacity: root.enabled || root.tells-why ? 1 : 0.45;
                 }
