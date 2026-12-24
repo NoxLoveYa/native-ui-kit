@@ -79,6 +79,15 @@ export component Picture inherits Rectangle {
     changed px-width => { root.size(); }
     changed px-height => { root.size(); }
     changed seen => { root.tell-seen(); }
+    // The card stands for another place now: a list that gained or lost one above it.
+    changed index => {
+        root.size();
+        root.tell-seen();
+    }
+    changed group => {
+        root.size();
+        root.tell-seen();
+    }
     changed hover => {
         if (root.group != "") { Covers.hovered(root.group, root.index, root.hover); }
     }

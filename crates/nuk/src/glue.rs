@@ -18,6 +18,8 @@ pub trait Glue {
     fn set_toast(&self, message: Option<Message<'_>>);
     /// The stock "Undo" and "Close" of a message, `Shell.undo-text` and `Shell.close-text`.
     fn button_texts(&self) -> [slint::SharedString; 2];
+    /// Counts `Shell.wheels` up.
+    fn wheel(&self);
 }
 
 /// A callback of the window.
@@ -124,6 +126,12 @@ macro_rules! glue {
                 use $crate::slint::ComponentHandle as _;
                 let shell = self.global::<Shell>();
                 [shell.get_undo_text(), shell.get_close_text()]
+            }
+
+            fn wheel(&self) {
+                use $crate::slint::ComponentHandle as _;
+                let shell = self.global::<Shell>();
+                shell.set_wheels(shell.get_wheels().wrapping_add(1));
             }
         }
     };

@@ -146,6 +146,7 @@ impl Kit {
                 let kit = self.clone();
                 slint::Timer::single_shot(Duration::ZERO, move || kit.check_visible());
             }
+            WindowEvent::MouseWheel { .. } => self.with(|glue, _| glue.wheel()),
             _ => {}
         }
         // Not borrowed during the call: it may set another handler.

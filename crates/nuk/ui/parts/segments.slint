@@ -13,10 +13,17 @@ export component Segments inherits Rectangle {
     in property <Ground> on;
     callback picked(int);
 
-    // The item Tab goes to, and the one an arrow calls.
+    // The item an arrow calls, and which way the call goes on past a disabled one.
     property <int> called: -1;
+    property <int> by: 1;
+    // With the chosen one disabled every item is a Tab stop: the row would be out of reach.
+    property <bool> all-stop: root.choices[max(0, root.current)].disabled;
+    function call(i: int, by: int) {
+        root.by = by;
+        root.called = i >= 0 && i < root.choices.length ? i : -1;
+    }
     // The chosen item gets the focus.
-    public function focus-chosen() { root.called = max(0, root.current); }
+    public function focus-chosen() { root.call(root.all-stop ? 0 : max(0, root.current), 1); }
 
     accessible-role: radio-group;
     accessible-label: root.name;
@@ -34,16 +41,17 @@ export component Segments inherits Rectangle {
         for choice[i] in root.choices: ChoiceItem {
             choice: choice;
             chosen: i == root.current;
-            tab-stop: i == max(0, root.current);
+            tab-stop: root.all-stop || i == max(0, root.current);
             pad: root.low ? 8px : 13px;
             min-width: root.low ? 40px : 36px;
             border-radius: 9px;
             called: i == root.called;
             arrived => { root.called = -1; }
+            passed => { root.call(i + root.by, root.by); }
             clicked => { root.picked(i); }
             key(event) => {
-                if (event.text == Key.LeftArrow && i > 0) { root.called = i - 1; return accept; }
-                if (event.text == Key.RightArrow && i + 1 < root.choices.length) { root.called = i + 1; return accept; }
+                if (event.text == Key.LeftArrow && i > 0) { root.call(i - 1, -1); return accept; }
+                if (event.text == Key.RightArrow && i + 1 < root.choices.length) { root.call(i + 1, 1); return accept; }
                 return reject;
             }
         }

@@ -2,4 +2,5 @@
 
 mod support;
 mod toast;
+mod widgets;
 mod window;

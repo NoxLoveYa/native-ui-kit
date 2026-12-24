@@ -6,6 +6,29 @@ import { Label } from "text.slint";
 export struct Mark {
     icon: string,
     text: string,
+    // Instead of the icon: see `MarkImage`, 14 px.
+    picture: image,
+}
+
+// A mark the app drew once into an image, for a filled one, or over moving pictures: a `Path` is rasterised at every
+// repaint, an image only copied. It is shown pixel for pixel in `tint`, only its alpha counting, so the app draws it
+// `size` logical pixels wide at the scale of the window.
+export component MarkImage inherits Rectangle {
+    in property <image> picture;
+    in property <color> tint;
+    in property <length> size;
+
+    width: root.size;
+    height: root.size;
+
+    Image {
+        x: 0px;
+        y: 0px;
+        width: self.source.width * 1phx;
+        height: self.source.height * 1phx;
+        source: root.picture;
+        colorize: root.tint;
+    }
 }
 
 // Marks with a plus between them, or the icons alone. The words are for the eye: the card they stand on says them in
@@ -27,11 +50,18 @@ export component MarkRow inherits HorizontalLayout {
             accessible-role: none;
         }
 
-        Icon {
+        if mark.picture.width == 0: Icon {
             cross-axis-self-alignment: center;
             size: 14px;
             weight: 2;
             glyph: mark.icon;
+            tint: root.tint;
+        }
+
+        if mark.picture.width > 0: MarkImage {
+            cross-axis-self-alignment: center;
+            size: 14px;
+            picture: mark.picture;
             tint: root.tint;
         }
 
