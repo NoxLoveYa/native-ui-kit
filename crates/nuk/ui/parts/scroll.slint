@@ -15,13 +15,22 @@ export component ScrollArea inherits Rectangle {
     in property <color> tint: Tokens.tone-2;
     // What stays in view above a control that Tab leads to: the title of its group.
     in property <length> above: 8px;
+    // A move by a key that would stop closer than this to the edge it goes towards goes all the way there.
+    in property <length> edge: 48px;
 
     public function reveal(top: length, span: length) {
         if (top < -flick.content-y) {
-            root.jump(-max(0px, top));
+            root.jump(root.to-edge(-max(0px, top), top, span));
         } else if (top + span > flick.height - flick.content-y) {
-            root.jump(min(0px, flick.height - top - span));
+            root.jump(root.to-edge(min(0px, flick.height - top - span), top, span));
         }
+    }
+
+    // Where a move to `to` ends, for a control `span` high at `top` of the content: at the edge, unless that cuts it.
+    pure function to-edge(to: length, top: length, span: length) -> length {
+        if (to > flick.content-y && to > -root.edge && top + span <= flick.height) { return 0px; }
+        if (to < flick.content-y && to < root.lowest + root.edge && top >= -root.lowest) { return root.lowest; }
+        return to;
     }
 
     // Slint glides to what gets the focus too, step by step. Setting `content-y` would leave that running, and both
@@ -34,12 +43,17 @@ export component ScrollArea inherits Rectangle {
         flick.scroll-to({ x: -flick.content-x, y: -to }, Tokens.reduced-motion ? ScrollBehavior.instant : ScrollBehavior.smooth);
     }
 
-    // Only a control that is not whole in view moves the content.
+    // A control that is not whole in view moves the content, and so does one right at an edge of the view: Slint moves
+    // to what gets the focus too, and may have put it there before the key went up.
     function show-focused() {
-        if (FocusMode.focused-y < root.absolute-position.y) {
-            root.glide(min(0px, flick.content-y + root.absolute-position.y + root.above - FocusMode.focused-y));
-        } else if (FocusMode.focused-y + FocusMode.focused-height > root.absolute-position.y + flick.height) {
-            root.glide(flick.content-y - (FocusMode.focused-y + FocusMode.focused-height + 8px - root.absolute-position.y - flick.height));
+        let y = FocusMode.focused-y - root.absolute-position.y;
+        let span = FocusMode.focused-height;
+        // How far off an edge it may stand and stay whole.
+        let room = max(0px, flick.height - span);
+        if (y < 0.5px) {
+            root.glide(root.to-edge(min(0px, flick.content-y - y + min(root.above, room)), y - flick.content-y, span));
+        } else if (y + span > flick.height - 0.5px) {
+            root.glide(root.to-edge(flick.content-y - (y + span + min(8px, room) - flick.height), y - flick.content-y, span));
         }
     }
 

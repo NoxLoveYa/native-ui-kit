@@ -260,6 +260,8 @@ export component ListBase inherits Rectangle {
 
             area := ScrollArea {
                 tint: root.on == Ground.pop ? Tokens.pop-tone : Tokens.tone-2;
+                // Rows stay exact: they are lower than that, so near an end it would go a row further.
+                edge: 0px;
 
                 @children
             }

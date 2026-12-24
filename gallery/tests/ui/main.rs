@@ -11,6 +11,7 @@ mod menus;
 mod notices;
 mod reference;
 mod screens;
+mod scroll;
 mod settings;
 mod sizes;
 mod texts;
