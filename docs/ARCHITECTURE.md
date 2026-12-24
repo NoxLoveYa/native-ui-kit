@@ -11,7 +11,7 @@ borders, Hanken Grotesk, dark and light. `docs/DESIGN.md` is the rule for every 
 | `crates/nuk/src/` | The Rust side: window frame, theme, reduced motion, messages. Feature `testing`: windows without a screen, input and pictures. |
 | `crates/nuk-build/` | One call for `build.rs` that makes `@nuk` known to the Slint compiler. |
 | `crates/nuk-desktop/` | Tray icon with a menu, start with Windows, one instance. No UI toolkit, so a process without a window can use it. |
-| `gallery/` | Shows every widget in every state. Its tests are the kit's tests. |
+| `gallery/` | Shows every widget in every state. Its tests look at the widgets as an app has them. |
 | `template/` | The smallest app. Copy it to start a new one. |
 
 An app compiles the `.slint` files of the kit together with its own, so each app has its own generated types. The kit
@@ -30,13 +30,15 @@ in as children, as text, or as an image. A widget only one app uses stays in tha
 
 ## The contract between Slint and Rust
 
-Rust reaches the kit only through these globals. The main `.slint` file of an app exports them.
+Rust reaches the kit only through these globals. The main `.slint` file of an app exports them; `Texts` only when Rust
+sets the words. The tests of `crates/nuk/tests/kit` (feature `testing`) hold the contract.
 
 | Global | For Rust |
 |---|---|
 | `Tokens` | `dark`, `reduced-motion` |
 | `Frame` | `custom` (the app draws its frame), callbacks `drag`, `menu(x, y)`, `resize(ResizeEdge)`, `minimise`, `toggle-maximise`, `close` |
-| `Shell` | `toast-open`, `toast-text`, `toast-action`, `toast-error`, callback `toast-clicked`; for the app: callbacks `back`, `escape`, `save`, `veiled(bool)`, `theme-changed` |
+| `Shell` | `toast-open`, `toast-text`, `toast-action`, `toast-error`, callback `toast-clicked`; `undo-text` and `close-text` (read), `wheels` (counted up at every turn of the wheel); for the app: callbacks `back`, `escape`, `save`, `veiled(bool)`, `theme-changed` |
+| `Texts` | For the app: the fixed words, when it sets them from Rust |
 | `CardMenu`, `Covers` | For the app, not for the kit's Rust |
 
 ```rust
@@ -52,7 +54,8 @@ fn main() -> Result<(), slint::PlatformError> {
 }
 ```
 
-`README.md` has the lines of `Cargo.toml`, `build.rs` and the main `.slint` file.
+`README.md` has the lines of `Cargo.toml`, `build.rs` and the main `.slint` file. An app with a `Frame`, `Shell` or
+`Tokens` type of its own puts the first two lines in a module of their own.
 
 ## The `Kit`
 
