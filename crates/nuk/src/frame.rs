@@ -22,34 +22,38 @@ static CUSTOM: AtomicBool = AtomicBool::new(false);
 
 /// Asks the winit backend for a frameless window that keeps its shadow and rounded corners. Call before the
 /// first window exists. Returns false when the platform keeps its native frame or the backend can't be picked.
-#[cfg(windows)]
 pub fn install_backend() -> bool {
-    use slint::winit_030::winit::platform::windows::{
-        CornerPreference, WindowAttributesExtWindows,
-    };
+    if cfg!(windows) {
+        install_backend_with(|selector| selector)
+    } else {
+        false
+    }
+}
 
-    let selected = slint::BackendSelector::new()
-        .backend_name("winit".into())
-        .with_winit_window_attributes_hook(|attributes| {
-            attributes
-                .with_undecorated_shadow(true)
-                .with_corner_preference(CornerPreference::Round)
-        })
-        .select();
+/// [`install_backend`] for an app that asks more of the backend, such as wgpu to show textures of its own:
+/// `install_backend_with(|selector| selector.require_wgpu_30(configuration))`. After false on Windows nothing is
+/// picked yet, and the app may try again with less.
+pub fn install_backend_with(
+    more: impl FnOnce(slint::BackendSelector) -> slint::BackendSelector,
+) -> bool {
+    let selector = slint::BackendSelector::new().backend_name("winit".into());
+    #[cfg(windows)]
+    let selector = selector.with_winit_window_attributes_hook(|attributes| {
+        use slint::winit_030::winit::platform::windows::{
+            CornerPreference, WindowAttributesExtWindows,
+        };
+        attributes
+            .with_undecorated_shadow(true)
+            .with_corner_preference(CornerPreference::Round)
+    });
+    let selected = more(selector).select();
     if let Err(e) = &selected {
         log::warn!("custom window frame unavailable, using the native one: {e}");
     }
-    CUSTOM.store(selected.is_ok(), Ordering::Relaxed);
-    selected.is_ok()
+    let custom = cfg!(windows) && selected.is_ok();
+    CUSTOM.store(custom, Ordering::Relaxed);
+    custom
 }
-
-/// Asks the winit backend for a frameless window that keeps its shadow and rounded corners. Call before the
-/// first window exists. Returns false when the platform keeps its native frame or the backend can't be picked.
-#[cfg(not(windows))]
-pub fn install_backend() -> bool {
-    false
-}
-
 pub(crate) fn is_custom() -> bool {
     CUSTOM.load(Ordering::Relaxed)
 }

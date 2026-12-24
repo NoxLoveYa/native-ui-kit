@@ -27,7 +27,7 @@ in as children, as text, or as an image. A widget only one app uses stays in tha
 - Pictures on cards belong to a `group`, a string the app chooses. The kit tells the app size and visibility through
   the global `Covers`; the app draws.
 - The kit picks no renderer. An app turns on `renderer-software` or another one of Slint in its own `Cargo.toml`
-  (`cargo build -p nuk` on its own therefore fails).
+  (`cargo build -p nuk` on its own therefore fails). `install_backend_with` lets it ask the backend for more, such as wgpu.
 
 ## The contract between Slint and Rust
 

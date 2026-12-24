@@ -77,6 +77,10 @@ fn main() -> Result<(), slint::PlatformError> {
 }
 ```
 
+An app that shows wgpu textures of its own turns on `renderer-femtovg-wgpu` and `unstable-wgpu-30` of `slint` (pinned to
+`~1.19`) and starts with `nuk::install_backend_with(|selector| selector.require_wgpu_30(WGPUConfiguration::default()))`.
+It returns false without a GPU; `install_backend` can still follow. Nothing is drawn while other windows cover this one.
+
 An app with a `Frame`, `Shell` or `Tokens` type of its own puts `include_modules!` and `glue!` in a module of their own:
 
 ```rust
