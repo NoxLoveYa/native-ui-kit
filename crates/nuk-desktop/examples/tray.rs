@@ -69,6 +69,7 @@ fn main() -> std::io::Result<()> {
             TrayEvent::Click => "left click",
             TrayEvent::NoticeClicked(id) => id,
             TrayEvent::Chosen(id) => id,
+            _ => return,
         };
         match &event {
             TrayEvent::Chosen(id) if id == "quit" => changes.quit(),
