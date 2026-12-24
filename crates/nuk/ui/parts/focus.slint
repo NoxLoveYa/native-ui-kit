@@ -17,6 +17,11 @@ export global FocusMode {
     // Where the control with the focus is in the window, told when a key goes up: a `ScrollArea` shows it then.
     in-out property <length> focused-y;
     in-out property <length> focused-height;
+    // A control has the focus, and where it was in the window when it got it. A list reads it: the row of that control
+    // may go.
+    in-out property <bool> held;
+    in-out property <length> held-x;
+    in-out property <length> held-y;
 }
 
 // A focus scope that knows whether to show its ring. Every control draws its ring from `ring`, never from
@@ -30,7 +35,11 @@ export component KeyScope inherits FocusScope {
         } else if (reason == FocusReason.tab-navigation) {
             FocusMode.keyboard = true;
         }
+        FocusMode.held = true;
+        FocusMode.held-x = self.absolute-position.x;
+        FocusMode.held-y = self.absolute-position.y;
     }
+    focus-lost => { FocusMode.held = false; }
     capture-key-pressed(event) => {
         if (event.text == Key.UpArrow || event.text == Key.DownArrow || event.text == Key.LeftArrow || event.text == Key.RightArrow) {
             FocusMode.keyboard = true;
