@@ -114,6 +114,7 @@ All values are in `ui/tokens.slint`. An app uses them and has no colour or text 
 | `ChoiceCards` | 2 to 4 columns, 200 wide or more, pad 16, r 12, 14 apart | `tone`, hover `tone-2`. Chosen: the ring of a `Card` and a check beside the title |
 | `PickList` | rows 38, box 18 r 5; search 40, foot 32 | box checked = `ink` fill with a check, else `soft` at 32 % |
 | `PickButton` | a `Button`, at most 280 wide; its list 300, r 14, pad 10 | says what is chosen: "English, French and 3 more" |
+| `ColourField` | swatches 52 high (`low`: 46), 48 to 180 wide, r 12; on several rows 40 high, r 8; its editor 264, r 14, pad 12 | hover 14 % `sheet`; open: an `ink` bar 4 high below it. See below |
 
 **Text of several lines.** `TextBox` keeps spaces and line breaks. Enter breaks the line, also in a dialog, and Tab leaves. The
 cursor stays in view while typing, and only whole lines show. `ReadText` is for text of any length: what is around it scrolls. A
@@ -161,6 +162,13 @@ card stands alone in the last row when one column less gives it company. A disab
 the order of the app. A check moves no row; the next search sorts them again. Below stand how many are chosen and "Clear", also
 while a search hides them. It stands on a page or in a dialog. Where there is little room, `PickButton` opens it.
 
+**Colours** (`ColourField`) are one colour (`most: 1`), or a gradient of any number of them in their order. A preview of the
+gradient is the app's own, below the field. A swatch opens its editor: the shades, the hue, the code and a button that removes it.
+Each change counts at once, so there is no "OK", and Esc takes nothing back. The plus continues with a colour a step further round
+the circle of hues and opens it. A swatch is dragged to its place; an `ink` bar shows where it lands, and Esc gives up. The last
+colour can't be removed, and the tooltip of the button says why. Grey and black keep the hue they had. A code is #FF8800, FF8800 or
+#F80, in any case. A wrong one changes nothing: an icon and a note over the hues say so, and nothing moves.
+
 **Messages.** One at a time: 5 s, 8 s with a button. An error about lost work stays until it is closed.
 
 ## 5. Words
@@ -179,6 +187,9 @@ while a search hides them. It stands on a page or in a dialog. Where there is li
 | Arrows | cards, chips, segments, menus | move |
 | Arrows, Page Up/Down | slider | a small step, a large one |
 | Arrows, Page Up/Down, Home, End | long list | another row becomes the current one; headings are passed |
+| Arrows, Home, End | colours | another swatch, or the plus; Up and Down go between the rows |
+| Ctrl+Left, Ctrl+Right; Delete | colours | move the colour; remove it |
+| Arrows, Page Up/Down, Home, End | shades of a colour | 1 %, with Shift 10 %; brightness by 10 %; pale, full |
 | Down, Up | search of a pick list, its first row | into the list, back to the search |
 | Home, End | cards, menus, slider | the first, the last; the ends of the line |
 | Enter, Space | card, button, row of a menu | use it |
@@ -197,6 +208,8 @@ while a search hides them. It stands on a page or in a dialog. Where there is li
   their value as words. Messages and bands are polite live regions, errors assertive.
 - A long list and a pick list are one Tab stop with the role `list`; their rows are `list-item`, with a check in a pick list.
   Choice cards are a `radio-group`.
+- The swatches of a colour field and its plus are one Tab stop: a `groupbox` of buttons. The app names the swatches ("Colour 2 of
+  3"), the code follows. The shades and the hue are sliders.
 - Text has a contrast of at least 4.5:1 on every surface. Targets are at least 28 high.
 
 ## 7. Redraw
