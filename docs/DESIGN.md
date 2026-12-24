@@ -180,7 +180,8 @@ colour can't be removed, and the tooltip of the button says why. Grey and black 
 #F80, in any case. A wrong one changes nothing: an icon and a note over the hues say so, and nothing moves.
 
 **Messages.** One at a time: 5 s, 8 s with a button. An error about lost work stays until it is closed. One message waits
-behind the one on screen; a message without a button never takes the place of a waiting one that has one.
+behind the one on screen; a message without a button never takes the place of a waiting one that has one. An error may have
+a button too, "Try again"; a newer error replaces it, button and all.
 
 ## 5. Words
 
