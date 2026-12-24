@@ -2,6 +2,7 @@ import {
     Button, ButtonKind, ChoiceCards, Columns, Dialog, Ground, GroupTitle, Head, Icons, Label, ListRow, ListView, PageBody,
     PageScreen, Pick, PickButton, PickList, Picture, Tokens, Words
 } from "@nuk/nuk.slint";
+import { ColoursSection } from "colours.slint";
 import { Gallery } from "state.slint";
 
 component Section inherits VerticalLayout {
@@ -26,7 +27,7 @@ component Row inherits HorizontalLayout {
     cross-axis-alignment: center;
 }
 
-// The long list, the choice cards and the lists to pick several from.
+// The long list, the choice cards, the lists to pick several from, and lists of colours.
 export component ListsScreen inherits PageScreen {
     property <int> way;
     property <int> time: -1;
@@ -212,6 +213,8 @@ export component ListsScreen inherits PageScreen {
                     picked(i) => { root.time = i; }
                 }
             }
+
+            ColoursSection { }
         }
     }
 

@@ -1,0 +1,119 @@
+import { ColourField, Columns, GroupTitle, Soft, Tokens } from "@nuk/nuk.slint";
+import { Gallery } from "state.slint";
+
+export global Colours {
+    in-out property <[color]> one: [#d9623b];
+    in-out property <[color]> three: [#2f4b8f, #d98a9b, #f6d9a8];
+    in-out property <[color]> many: [
+        #d9623b, #e07f3c, #e69d42, #e8b84e, #d8c25a, #b3bd5c, #86b065, #5aa172, #3b9183, #2f8094,
+        #356d9e, #4559a0, #5e4c9c, #7b4694, #994587, #b34a76, #c65563, #8c5a4a, #6d5a50, #4d4a48, #2c2b2a, #f3efe8,
+    ];
+    in-out property <bool> enabled: true;
+}
+
+component Part inherits VerticalLayout {
+    in property <string> title;
+
+    spacing: 12px;
+    alignment: start;
+
+    Soft { text: root.title; }
+
+    @children
+}
+
+// A gradient through any number of colours: one piece between every two of them.
+component Preview inherits Rectangle {
+    in property <[color]> colours;
+    property <int> pieces: max(1, root.colours.length - 1);
+    property <float> wide: root.width / root.pieces / 1px;
+
+    height: 52px;
+
+    for colour[i] in root.colours: Rectangle {
+        x: round(i * root.wide) * 1px;
+        width: i < root.pieces ? (round((i + 1) * root.wide) - round(i * root.wide)) * 1px : 0px;
+        border-top-left-radius: i == 0 ? Tokens.radius-card : 0px;
+        border-bottom-left-radius: self.border-top-left-radius;
+        border-top-right-radius: i == root.pieces - 1 ? Tokens.radius-card : 0px;
+        border-bottom-right-radius: self.border-top-right-radius;
+        background: @linear-gradient(90deg, colour 0%, root.colours[min(i + 1, root.colours.length - 1)] 100%);
+    }
+}
+
+// One colour, a gradient, and a row that wraps.
+export component ColoursSection inherits VerticalLayout {
+    spacing: 14px;
+
+    GroupTitle { text: "Colours"; }
+
+    VerticalLayout {
+        spacing: 28px;
+
+        columns := Columns {
+            left-height: first.preferred-height;
+            right-height: second.preferred-height;
+
+            first := Part {
+                x: 0px;
+                y: 0px;
+                width: columns.left-width;
+                height: self.preferred-height;
+                title: "A gradient";
+
+                ColourField {
+                    name: "Gradient";
+                    colours: Colours.three;
+                    enabled: Colours.enabled;
+                    edited(i, colour) => { Colours.three[i] = colour; Gallery.say("edited" + i); }
+                    added(colour) => { Colours.three.push(colour); Gallery.say("added"); }
+                    removed(i) => { Colours.three.remove(i); Gallery.say("removed" + i); }
+                    moved(from, to) => {
+                        let colour = Colours.three[from];
+                        Colours.three.remove(from);
+                        Colours.three.insert(to, colour);
+                        Gallery.say("moved" + from + "-" + to);
+                    }
+                }
+
+                Preview { colours: Colours.three; }
+            }
+
+            second := Part {
+                x: columns.right-x;
+                y: columns.right-y;
+                width: columns.right-width;
+                height: self.preferred-height;
+                title: "One colour";
+
+                ColourField {
+                    name: "Label";
+                    most: 1;
+                    colours: Colours.one;
+                    enabled: Colours.enabled;
+                    swatch-name(i) => { "Colour of the label" }
+                    edited(i, colour) => { Colours.one[i] = colour; Gallery.say("one"); }
+                }
+            }
+        }
+
+        Part {
+            title: "As many as you like";
+
+            ColourField {
+                name: "Palette";
+                colours: Colours.many;
+                enabled: Colours.enabled;
+                edited(i, colour) => { Colours.many[i] = colour; Gallery.say("many" + i); }
+                added(colour) => { Colours.many.push(colour); Gallery.say("added"); }
+                removed(i) => { Colours.many.remove(i); Gallery.say("removed" + i); }
+                moved(from, to) => {
+                    let colour = Colours.many[from];
+                    Colours.many.remove(from);
+                    Colours.many.insert(to, colour);
+                    Gallery.say("moved" + from + "-" + to);
+                }
+            }
+        }
+    }
+}
