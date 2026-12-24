@@ -24,7 +24,7 @@ impl Theme {
         }
     }
 
-    /// What the OS window is told, for its system menu.
+    /// What the OS window is told, for a native title bar. The system menu stays light: docs/ARCHITECTURE.md.
     pub(crate) fn of_window(self) -> Option<SystemTheme> {
         match self {
             Theme::System => None,

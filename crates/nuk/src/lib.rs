@@ -161,8 +161,6 @@ impl Kit {
     fn request(&self, request: Request) {
         match request {
             Request::ToastClicked => return self.toast_clicked(),
-            // The system menu takes the theme of the window.
-            Request::Menu(..) => self.apply_theme(),
             _ => {}
         }
         self.with(|_, window| frame::request(window, request));
