@@ -1,4 +1,4 @@
-import { Icons, MenuRow, Notice } from "@nuk/nuk.slint";
+import { Icons, MenuRow, Notice, Tokens } from "@nuk/nuk.slint";
 
 export global Gallery {
     in-out property <int> place;
@@ -8,9 +8,23 @@ export global Gallery {
     in-out property <float> done: 0.42;
     // Where the page was scrolled to.
     in-out property <length> cards-at;
-    // What the widgets told, for the tests.
+    // What the widgets told, for the tests, and for Rust to answer with a message.
     in-out property <string> log;
-    public function say(what: string) { self.log += what + ";"; }
+    callback said(string);
+    public function say(what: string) {
+        self.log += what + ";";
+        self.said(what);
+    }
+
+    // 0 follows the system, 1 is light, 2 dark.
+    in-out property <int> theme;
+    callback theme-picked(int);
+    public function pick-theme(theme: int) {
+        self.theme = theme;
+        // Also without Rust behind it, as in the tests.
+        if (theme > 0) { Tokens.dark = theme == 2; }
+        self.theme-picked(theme);
+    }
 
     out property <[MenuRow]> rows: [
         { text: "Rename", icon: Icons.edit },

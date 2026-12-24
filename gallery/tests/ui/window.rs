@@ -181,6 +181,30 @@ fn a_card_asks_for_its_menu() {
 }
 
 #[test]
+fn the_kit_answers_the_samples() {
+    let window = open(1, 1100, 700);
+    let kit = nuk::attach(&window);
+    gallery::connect(&window, &kit);
+    let gallery = window.global::<Gallery>();
+    let shell = window.global::<Shell>();
+    for (what, message) in [
+        ("done", "Saved"),
+        ("delete", "Deleted Harbour"),
+        ("stop", "Export stopped"),
+        ("accepted", "Renamed"),
+    ] {
+        gallery.invoke_say(what.into());
+        assert_eq!(shell.get_toast_text(), message);
+    }
+    let dark = || window.global::<gallery::Tokens>().get_dark();
+    let system = dark();
+    for (theme, is_dark) in [(1, false), (2, true), (0, system)] {
+        gallery.invoke_pick_theme(theme);
+        assert_eq!(dark(), is_dark, "{theme}");
+    }
+}
+
+#[test]
 fn a_dialog_veils_the_window_and_gives_the_focus_back() {
     let window = open(3, 1100, 700);
     let told = Told::of(&window);

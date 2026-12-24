@@ -1,10 +1,30 @@
 //! Every widget of the kit in every state, and one screen of each kind, in one window.
 
-// Its build script is what `@nuk` comes from.
-use nuk as _;
 use slint::{ComponentHandle, Image, ModelRc, Rgb8Pixel, SharedPixelBuffer};
 
 slint::include_modules!();
+nuk::glue!(MainWindow);
+
+/// Has the Kit do what the samples ask for: their theme and their messages.
+pub fn connect(window: &MainWindow, kit: &nuk::Kit) {
+    let gallery = window.global::<Gallery>();
+    let themed = kit.clone();
+    gallery.on_theme_picked(move |theme| {
+        themed.set_theme(match theme {
+            1 => nuk::Theme::Light,
+            2 => nuk::Theme::Dark,
+            _ => nuk::Theme::System,
+        });
+    });
+    let kit = kit.clone();
+    gallery.on_said(move |what| match what.as_str() {
+        "delete" => kit.toast_undo("Deleted Harbour", || {}),
+        "done" => kit.toast("Saved"),
+        "stop" => kit.toast("Export stopped"),
+        "accepted" => kit.toast("Renamed"),
+        _ => {}
+    });
+}
 
 /// Gives the window its pictures.
 pub fn dress(window: &MainWindow) {

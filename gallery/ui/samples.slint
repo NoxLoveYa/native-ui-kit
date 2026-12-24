@@ -252,13 +252,13 @@ export component SettingsSample inherits PageScreen {
 
                     SettingRow {
                         title: "Theme";
-                        text: "Dark is the default.";
+                        text: "System follows Windows.";
 
                         Segments {
                             name: "Theme";
-                            choices: [{ text: "Dark" }, { text: "Light" }];
-                            current: Tokens.dark ? 0 : 1;
-                            picked(i) => { Tokens.dark = i == 0; }
+                            choices: [{ text: "System" }, { text: "Light" }, { text: "Dark" }];
+                            current: Gallery.theme;
+                            picked(i) => { Gallery.pick-theme(i); }
                         }
                     }
 

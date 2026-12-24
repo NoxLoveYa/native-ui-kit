@@ -20,7 +20,7 @@ export component MainWindow inherits AppWindow {
         Button {
             kind: ButtonKind.quiet;
             text: Tokens.dark ? "Light" : "Dark";
-            clicked => { Tokens.dark = !Tokens.dark; }
+            clicked => { Gallery.pick-theme(Tokens.dark ? 1 : 2); }
         }
     }
 
