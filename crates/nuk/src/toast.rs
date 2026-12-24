@@ -49,12 +49,7 @@ impl Kit {
     /// A message with "Undo" for an edit, which [`Kit::drop_undo`] ends. It goes before a plain message that is on
     /// screen (what the edit itself said), which then waits behind it.
     pub fn toast_undo(&self, text: &str, undo: impl FnOnce() + 'static) {
-        self.show_toast(
-            text,
-            Some(("Undo".to_owned(), Box::new(undo))),
-            false,
-            true,
-        );
+        self.show_toast(text, Some(("Undo".to_owned(), Box::new(undo))), false, true);
     }
 
     /// There is nothing left to undo: what [`Kit::toast_undo`] showed goes.
