@@ -132,6 +132,7 @@ says "Not set". A screen that goes away while its field waits does not say `end`
 
 **Help in a setting.** The line of a `SettingRow` may end with a `link`, which also works when the row is disabled. `reason` says
 why a row is disabled. It takes the place of the line and is not dimmed, since dimmed text has a contrast of only 2:1 to 3:1.
+A line is cut with dots; with `wrap` it breaks into several, the row grows and the link stands under them.
 
 **A dialog always exists** and only its `open` changes: never put a `Dialog` under an `if`. Slint tells nothing when an
 element is destroyed, so one destroyed while open stays counted, and one made with `open` already true never shows.

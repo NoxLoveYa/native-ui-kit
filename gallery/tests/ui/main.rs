@@ -9,6 +9,7 @@ mod menus;
 mod notices;
 mod reference;
 mod screens;
+mod settings;
 mod texts;
 mod together;
 mod window;
