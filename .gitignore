@@ -1,20 +1,2 @@
 target/
-spikes/common/measure/bin/
-
-# raw per-frame spike data (kept on disk, too big for git)
-spikes/results/**/*frames*.csv
-spikes/results/discarded/
-__pycache__/
-# screenshots capture the owner's desktop; keep local
-docs/design/phase-2-shots/
-# S-D screenshots: keep only the hero shots in git
-spikes/results/glass/*.png
-!spikes/results/glass/hero-*.png
-# Phase 3 gallery pictures capture the owner's desktop backdrop; keep local
-docs/design/phase-3-shots/
-# Phase 4 gallery pictures capture the owner's desktop backdrop; keep local
-docs/design/phase-4-shots/
-# Phase 5 template-check pictures capture the owner's desktop backdrop; keep local
-docs/design/phase-5-shots/
-# HIG redesign gallery pictures capture the owner's desktop backdrop; keep local
-docs/design/phase-hig-shots/
+target-shots/

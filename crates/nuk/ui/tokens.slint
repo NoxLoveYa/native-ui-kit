@@ -1,354 +1,101 @@
-// Design tokens. The ONLY file every kit widget imports. Values: resolved Liquid Dark (the live preview shows it).
-// Do not edit field names without the same change in nuk::theme::SlintKit (the parity test enforces it).
-//
-// Every struct derives serde::Deserialize through @rust-attr, so the struct Slint generates in the app crate
-// deserializes straight from the JSON that nuk builds. Field names are matched by name, never by position.
+// Design tokens of the screens: warm neutrals, no accent colour and no borders; the keyboard is the colour.
+// `src/draw/material.rs` holds the same page and text colours for the drawn
+// keyboard (a test compares them).
 
-// The bundled UI font (fonts/README.md: JetBrainsMono Nerd Font, SIL OFL 1.1). Every kit file imports this one, so every
-// app built against the kit embeds and registers it, and `font.family` of the built-in themes names it. Regular is the
-// 400 weight, SemiBold the 600 one and Bold the 700 one: Slint takes the nearest face for the other weights (500 gets
-// Regular), so `font.weight-semibold` is really semibold.
-import "fonts/JetBrainsMonoNerdFont-Regular.ttf";
-import "fonts/JetBrainsMonoNerdFont-SemiBold.ttf";
-import "fonts/JetBrainsMonoNerdFont-Bold.ttf";
+import "fonts/HankenGrotesk.ttf";
 
-@rust-attr(derive(nuk::__private::serde::Deserialize))
-@rust-attr(serde(crate = "nuk::__private::serde", rename_all = "kebab-case", deny_unknown_fields))
-export struct KitShadow { color: color, blur: length, offset-y: length, spread: length }
+export global Tokens {
+    in-out property <bool> dark: true;
+    // The OS asks for no animation: every duration below is 0.
+    in-out property <bool> reduced-motion: false;
+    // The size of the window, set by it. Narrow and low windows get smaller titles, margins and cards.
+    in-out property <length> window-width: 1100px;
+    in-out property <length> window-height: 700px;
+    // What the bands under the bar take of it, set by the window.
+    in-out property <length> notices-height;
+    out property <bool> narrow: root.window-width <= 1000px;
+    out property <bool> low: root.window-height <= 640px;
 
-@rust-attr(derive(nuk::__private::serde::Deserialize))
-@rust-attr(serde(crate = "nuk::__private::serde", rename_all = "kebab-case", deny_unknown_fields))
-export struct KitRim { width: length, inner: color, mid: color, end: color, outer: color }
+    // Surfaces. `tone` is a control or a chosen row on the page or a sheet, `tone-2` the same under the pointer.
+    out property <color> page: root.dark ? #171614 : #f1eee9;
+    out property <color> sheet: root.dark ? #201e1c : #faf8f5;
+    out property <color> tone: root.dark ? #2b2926 : #e9e5de;
+    out property <color> tone-2: root.dark ? #3a3733 : #d8d3ca;
+    // A card that lies on `tone`, and the same under the pointer.
+    out property <color> lifted: root.dark ? #3a3733 : #ffffff;
+    out property <color> lifted-2: root.dark ? #484540 : #f4f1ec;
+    // Menus and popovers.
+    out property <color> pop: root.dark ? #2b2926 : #ffffff;
+    out property <color> pop-tone: root.dark ? #3a3733 : #f0ede8;
+    // Behind a dialog, and under what floats.
+    out property <color> veil: root.dark ? #0a09089e : #28221a61;
+    out property <color> shadow: root.dark ? #00000080 : #3c322433;
 
-// `angle` and `spread` are float degrees, not `angle`, to keep serde plain: write `<level>.specular.angle * 1deg`.
-@rust-attr(derive(nuk::__private::serde::Deserialize))
-@rust-attr(serde(crate = "nuk::__private::serde", rename_all = "kebab-case", deny_unknown_fields))
-export struct KitSpecular { intensity: float, angle: float, spread: float, back: float, color: color }
+    // Text. `ink` also fills the main button, with `on-ink` on it. On the light of a keyboard `ink` is readable
+    // everywhere, `soft` from one key away from the case.
+    out property <color> ink: root.dark ? #f6f3ee : #1d1b19;
+    out property <color> on-ink: root.dark ? #171614 : #faf8f5;
+    out property <color> soft: root.dark ? #bdb7af : #534d46;
 
-@rust-attr(derive(nuk::__private::serde::Deserialize))
-@rust-attr(serde(crate = "nuk::__private::serde", rename_all = "kebab-case", deny_unknown_fields))
-export struct KitGlassLevel { blur: length, tint: color, sheen: float, rim: KitRim, specular: KitSpecular, shadow: KitShadow, glow: KitShadow }
+    // Type: Hanken Grotesk, embedded above. Characters it lacks come from the fonts of the system.
+    out property <string> font: "Hanken Grotesk";
+    out property <length> text-h1: root.low ? 36px : root.narrow ? 38px : 44px;
+    out property <length> text-h2: 24px;
+    // A group of rows on a page.
+    out property <length> text-group: 19px;
+    out property <length> text-h3: 17px;
+    out property <length> text-sub: 16px;
+    out property <length> text-body: 15px;
+    out property <length> text-small: 14px;
+    out property <length> text-label: 13px;
+    // Names under tools and blocks, badges. Nothing is smaller.
+    out property <length> text-tiny: 12px;
+    out property <int> weight-text: 400;
+    out property <int> weight-strong: 500;
+    out property <int> weight-title: 600;
+    // Letter spacing of h1, h2 and h3.
+    out property <length> track-h1: root.text-h1 * -0.035;
+    out property <length> track-h2: root.text-h2 * -0.02;
+    out property <length> track-h3: root.text-h3 * -0.01;
 
-@rust-attr(derive(nuk::__private::serde::Deserialize))
-@rust-attr(serde(crate = "nuk::__private::serde", rename_all = "kebab-case", deny_unknown_fields))
-export struct KitGlass { noise: float, scrim: color, scroll-edge: length, page: color, regular: KitGlassLevel, thick: KitGlassLevel, lite: KitGlassLevel, clear: KitGlassLevel, solid: KitGlassLevel }
+    // Shape.
+    out property <length> radius-control: 8px;
+    out property <length> radius-card: 12px;
+    out property <length> radius-float: 14px;
+    out property <length> radius-sheet: 18px;
+    // The one line around a thing: the inner edge of a swatch.
+    out property <color> edge: #80786e4d;
 
-@rust-attr(derive(nuk::__private::serde::Deserialize))
-@rust-attr(serde(crate = "nuk::__private::serde", rename_all = "kebab-case", deny_unknown_fields))
-export struct KitRadius { control: length, inner: length, group: length, surface: length, sheet: length, capsule-from: length }
+    // Space: left and right of a screen, between controls, between small and large cards.
+    out property <length> gutter: root.narrow ? 32px : 40px;
+    out property <length> gap: 8px;
+    out property <length> gap-card: 14px;
+    out property <length> gap-large: 20px;
 
-@rust-attr(derive(nuk::__private::serde::Deserialize))
-@rust-attr(serde(crate = "nuk::__private::serde", rename_all = "kebab-case", deny_unknown_fields))
-export struct KitSpace { xxs: length, xs: length, s: length, m: length, l: length, xl: length, xxl: length }
+    // Frame: the bar, the head of a stage screen and of a page, the dock.
+    out property <length> bar: 52px;
+    out property <length> head: root.low ? 64px : 80px;
+    out property <length> head-page: root.head + 16px;
+    out property <length> dock: root.low ? 172px : 196px;
+    out property <length> dock-pad: root.low ? 14px : 20px;
 
-@rust-attr(derive(nuk::__private::serde::Deserialize))
-@rust-attr(serde(crate = "nuk::__private::serde", rename_all = "kebab-case", deny_unknown_fields))
-export struct KitSize {
-    control-mini: length, control-small: length, control: length, control-large: length, control-xl: length,
-    row: length, form-row: length, titlebar: length, caption-button: length, sidebar: length,
-    icon: length, icon-small: length, icon-large: length,
+    // Pictures: a card of the strip, of the effect picker, and a large one.
+    out property <length> card-width: root.narrow ? 144px : 164px;
+    out property <length> card-height: root.low ? 74px : 84px;
+    out property <length> effect-height: root.low ? 78px : 92px;
+    out property <length> large-height: root.low ? 142px : 172px;
+
+    // Focus: a ring of `ink`, this wide and this far off the control.
+    out property <length> focus-width: 2px;
+    out property <length> focus-offset: 3px;
+
+    // Motion.
+    out property <duration> dur-fast: root.reduced-motion ? 0ms : 120ms;
+    out property <duration> dur: root.reduced-motion ? 0ms : 200ms;
+    out property <duration> dur-slow: root.reduced-motion ? 0ms : 280ms;
 }
 
-@rust-attr(derive(nuk::__private::serde::Deserialize))
-@rust-attr(serde(crate = "nuk::__private::serde", rename_all = "kebab-case", deny_unknown_fields))
-export struct KitFont {
-    family: string,
-    footnote: length, subheadline: length, callout: length, body: length, title3: length, title2: length, title1: length,
-    large-title: length,
-    weight-regular: int, weight-medium: int, weight-semibold: int, weight-bold: int,
-    leading: float, leading-loose: float,
-    // The text-size factor of content text (resolver output, 1 to 2): `KitText` multiplies its size by it.
-    scale: float,
-}
-
-@rust-attr(derive(nuk::__private::serde::Deserialize))
-@rust-attr(serde(crate = "nuk::__private::serde", rename_all = "kebab-case", deny_unknown_fields))
-export struct KitMotion { fast: duration, normal: duration, slow: duration, spring: bool }
-
-@rust-attr(derive(nuk::__private::serde::Deserialize))
-@rust-attr(serde(crate = "nuk::__private::serde", rename_all = "kebab-case", deny_unknown_fields))
-export struct KitFocusRing { width: length, offset: length }
-
-@rust-attr(derive(nuk::__private::serde::Deserialize))
-@rust-attr(serde(crate = "nuk::__private::serde", rename_all = "kebab-case", deny_unknown_fields))
-export struct KitTokens {
-    // Backgrounds and fills.
-    window-background: color, grouped-background: color, fill: color, fill-hover: color, fill-pressed: color,
-    selected-content-background: color, text-background: color, track: color, thumb: color, knob: color,
-    // Lines.
-    separator: color, border: color,
-    // Labels (the HIG colour roles).
-    label: color, label-secondary: color, label-tertiary: color, label-on-glass: color, label-secondary-on-glass: color,
-    // Accent and state.
-    accent: color, accent-soft: color, on-accent: color,
-    system-red: color, on-system-red: color, system-orange: color, system-green: color, focus-indicator: color,
-    scrollbar-thumb: color, scrollbar-thumb-hover: color,
-    radius: KitRadius, space: KitSpace, size: KitSize, font: KitFont, motion: KitMotion,
-    focus-ring: KitFocusRing, glass: KitGlass,
-}
-
-export global Theme {
-    // Default = resolved liquid-dark.json, written out in full between the markers. After a change of that file,
-    // rewrite the block with
-    //   cargo test -p nuk -- --ignored write_tokens_slint_default
-    // The unit test tokens_slint_literal_is_current (nuk) and the parity probe P1 (nuk-tests) fail when the block and
-    // liquid-dark.json differ.
-    // BEGIN GENERATED: Theme.t default (cargo test -p nuk -- --ignored write_tokens_slint_default)
-    in property <KitTokens> t: {
-        accent: #2ee6d6ff,
-        accent-soft: #2ee6d61f,
-        border: #ffffff5c,
-        fill: #ffffff1f,
-        fill-hover: #ffffff0f,
-        fill-pressed: #ffffff17,
-        focus-indicator: #2ee6d6ff,
-        focus-ring: {
-            offset: 2px,
-            width: 2px,
-        },
-        font: {
-            body: 13px,
-            callout: 12px,
-            family: "JetBrainsMono Nerd Font",
-            footnote: 10px,
-            large-title: 26px,
-            leading: 0.93,
-            leading-loose: 1,
-            scale: 1,
-            subheadline: 11px,
-            title1: 22px,
-            title2: 17px,
-            title3: 15px,
-            weight-bold: 700,
-            weight-medium: 500,
-            weight-regular: 400,
-            weight-semibold: 600,
-        },
-        glass: {
-            clear: {
-                blur: 1px,
-                glow: {
-                    blur: 0px,
-                    color: #00000000,
-                    offset-y: 0px,
-                    spread: 0px,
-                },
-                rim: {
-                    end: #ffffff00,
-                    inner: #ffffff40,
-                    mid: #ffffff1f,
-                    outer: #00000059,
-                    width: 1.5px,
-                },
-                shadow: {
-                    blur: 24px,
-                    color: #00000073,
-                    offset-y: 8px,
-                    spread: 0px,
-                },
-                sheen: 0.08,
-                specular: {
-                    angle: 315,
-                    back: 0.4,
-                    color: #ffffffff,
-                    intensity: 0.49,
-                    spread: 50,
-                },
-                tint: #0a0d12ba,
-            },
-            lite: {
-                blur: 0px,
-                glow: {
-                    blur: 0px,
-                    color: #00000000,
-                    offset-y: 0px,
-                    spread: 0px,
-                },
-                rim: {
-                    end: #ffffff00,
-                    inner: #ffffff40,
-                    mid: #ffffff1f,
-                    outer: #00000000,
-                    width: 1.5px,
-                },
-                shadow: {
-                    blur: 24px,
-                    color: #00000073,
-                    offset-y: 8px,
-                    spread: 0px,
-                },
-                sheen: 0.04,
-                specular: {
-                    angle: 315,
-                    back: 0.4,
-                    color: #ffffffff,
-                    intensity: 0.14,
-                    spread: 50,
-                },
-                tint: #ffffff0a,
-            },
-            noise: 0.02,
-            page: #141517ff,
-            regular: {
-                blur: 8px,
-                glow: {
-                    blur: 0px,
-                    color: #00000000,
-                    offset-y: 0px,
-                    spread: 0px,
-                },
-                rim: {
-                    end: #ffffff00,
-                    inner: #ffffff40,
-                    mid: #ffffff1f,
-                    outer: #00000059,
-                    width: 1.5px,
-                },
-                shadow: {
-                    blur: 24px,
-                    color: #00000073,
-                    offset-y: 8px,
-                    spread: 0px,
-                },
-                sheen: 0.05,
-                specular: {
-                    angle: 315,
-                    back: 0.4,
-                    color: #ffffffff,
-                    intensity: 0.35,
-                    spread: 50,
-                },
-                tint: #121821c7,
-            },
-            scrim: #00000073,
-            scroll-edge: 24px,
-            solid: {
-                blur: 0px,
-                glow: {
-                    blur: 0px,
-                    color: #00000000,
-                    offset-y: 0px,
-                    spread: 0px,
-                },
-                rim: {
-                    end: #ffffff00,
-                    inner: #ffffff40,
-                    mid: #ffffff1f,
-                    outer: #00000059,
-                    width: 1.5px,
-                },
-                shadow: {
-                    blur: 24px,
-                    color: #00000073,
-                    offset-y: 8px,
-                    spread: 0px,
-                },
-                sheen: 0,
-                specular: {
-                    angle: 315,
-                    back: 0.4,
-                    color: #ffffffff,
-                    intensity: 0,
-                    spread: 50,
-                },
-                tint: #161b22ff,
-            },
-            thick: {
-                blur: 12px,
-                glow: {
-                    blur: 0px,
-                    color: #00000000,
-                    offset-y: 0px,
-                    spread: 0px,
-                },
-                rim: {
-                    end: #ffffff00,
-                    inner: #ffffff40,
-                    mid: #ffffff1f,
-                    outer: #00000059,
-                    width: 1.5px,
-                },
-                shadow: {
-                    blur: 24px,
-                    color: #00000073,
-                    offset-y: 8px,
-                    spread: 0px,
-                },
-                sheen: 0.04,
-                specular: {
-                    angle: 315,
-                    back: 0.4,
-                    color: #ffffffff,
-                    intensity: 0.25,
-                    spread: 50,
-                },
-                tint: #121821d9,
-            },
-        },
-        grouped-background: #ffffff0d,
-        knob: #f5f7faff,
-        label: #eceff3ff,
-        label-on-glass: #eef1f5ff,
-        label-secondary: #98a2b0ff,
-        label-secondary-on-glass: #b8c0ccff,
-        label-tertiary: #86909fff,
-        motion: {
-            fast: 120ms,
-            normal: 200ms,
-            slow: 300ms,
-            spring: true,
-        },
-        on-accent: #041311ff,
-        on-system-red: #1a0306ff,
-        radius: {
-            capsule-from: 34px,
-            control: 7px,
-            group: 10px,
-            inner: 6px,
-            sheet: 16px,
-            surface: 12px,
-        },
-        scrollbar-thumb: #ffffff5c,
-        scrollbar-thumb-hover: #ffffff8c,
-        selected-content-background: #ffffff1a,
-        separator: #ffffff12,
-        size: {
-            caption-button: 46px,
-            control: 28px,
-            control-large: 34px,
-            control-mini: 20px,
-            control-small: 24px,
-            control-xl: 44px,
-            form-row: 40px,
-            icon: 16px,
-            icon-large: 20px,
-            icon-small: 12px,
-            row: 28px,
-            sidebar: 220px,
-            titlebar: 48px,
-        },
-        space: {
-            l: 16px,
-            m: 12px,
-            s: 8px,
-            xl: 20px,
-            xs: 4px,
-            xxl: 24px,
-            xxs: 2px,
-        },
-        system-green: #4cd97bff,
-        system-orange: #ffb84dff,
-        system-red: #ff5c6cff,
-        text-background: #00000038,
-        thumb: #ffffff14,
-        track: #ffffff1f,
-        window-background: #090b0e80,
-    };
-    // END GENERATED
-
-    // The radius of a control that is `h` tall: a capsule from `radius.capsule-from` up (HIG: large and extra large controls),
-    // else the rounded rectangle of `radius.control` scaled to the height (the regular control is `size.control` tall).
-    pure public function radius-for(h: length) -> length {
-        return h >= root.t.radius.capsule-from ? h / 2 : min(h / 2, root.t.radius.control * h / root.t.size.control);
-    }
+// The one easing of every animation. Not in Tokens, which Rust sees: an easing can't be exposed.
+export global Curve {
+    out property <easing> ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }

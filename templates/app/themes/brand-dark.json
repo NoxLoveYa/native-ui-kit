@@ -1,8 +1,0 @@
-{
-  "$schema": "./schema.json",
-  "schema-version": 1,
-  "name": "{{display_name}} Dark",
-  "mode": "dark",
-  "extends": "builtin:liquid-dark",
-  "kit": { "accent": "{{accent}}", "accent-soft": "{{accent}}1f", "focus": "{{accent}}" }
-}
