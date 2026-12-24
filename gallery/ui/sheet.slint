@@ -1,23 +1,10 @@
-// Every shared widget in every state it can be in without a pointer. `sheet.rs` takes pictures of it.
-
-import { Tokens } from "../../ui/tokens.slint";
-import { Band } from "../../ui/parts/band.slint";
-import { Button, ButtonKind, Link } from "../../ui/parts/button.slint";
-import { Badge, Card, LargeCard } from "../../ui/parts/card.slint";
-import { Chips } from "../../ui/parts/chip.slint";
-import { Ground } from "../../ui/parts/control.slint";
-import { CoverGroup } from "../../ui/parts/covers.slint";
-import { Dialog } from "../../ui/parts/dialog.slint";
-import { Empty } from "../../ui/parts/empty.slint";
-import { Field, Search } from "../../ui/parts/field.slint";
-import { Icon, Icons } from "../../ui/parts/icon.slint";
-import { Menu, MenuButton, MenuRow } from "../../ui/parts/menu.slint";
-import { ScrollArea } from "../../ui/parts/scroll.slint";
-import { Segments } from "../../ui/parts/segments.slint";
-import { Slider, SliderRow } from "../../ui/parts/slider.slint";
-import { Switch } from "../../ui/parts/switch.slint";
-import { Words, Soft, Label, H1, H2, GroupTitle, H3 } from "../../ui/parts/text.slint";
-import { Toast } from "../../ui/parts/toast.slint";
+import {
+    Badge, Band, Button, ButtonKind, Card, Chip, Chips, Columns, Empty, Field, FocusRing, Ground, GroupTitle, H1, H2, H3,
+    Head, Icon, Icons, Label, LargeCard, Link, MarkPill, MarkRow, MenuButton, PageBody, PageScreen, PictureRing, Progress,
+    ScrollArea, Search, Segments, SettingGroup, SettingRow, SideGroup, Slider, SliderRow, Soft, Switch, TipCard, Toast,
+    ToggleChips, Tokens, Words
+} from "@nuk/nuk.slint";
+import { Gallery } from "state.slint";
 
 component Row inherits HorizontalLayout {
     spacing: 8px;
@@ -25,13 +12,24 @@ component Row inherits HorizontalLayout {
     cross-axis-alignment: center;
 }
 
+component Section inherits VerticalLayout {
+    in property <string> title;
+
+    spacing: 14px;
+
+    GroupTitle { text: root.title; }
+
+    @children
+}
+
 component Buttons inherits VerticalLayout {
     in property <Ground> on;
+    property <[bool]> sets: [true, false, true];
     spacing: 12px;
 
     Row {
         Button { text: "Save changes"; kind: ButtonKind.main; }
-        Button { text: "Customise"; icon: Icons.sliders; on: root.on; }
+        Button { text: "Adjust"; icon: Icons.sliders; on: root.on; }
         Button { icon: Icons.trash; tip: "Delete"; on: root.on; }
         Button { text: "Discard"; kind: ButtonKind.quiet; on: root.on; }
         Button { icon: Icons.close; tip: "Close"; kind: ButtonKind.quiet; on: root.on; }
@@ -41,231 +39,335 @@ component Buttons inherits VerticalLayout {
         Button { text: "Use"; kind: ButtonKind.main; small: true; }
         Button { text: "Try again"; small: true; on: root.on; }
         Button { icon: Icons.dots; tip: "More"; small: true; on: root.on; }
-        Button { text: "Save changes"; kind: ButtonKind.main; enabled: false; }
-        Button { text: "Customise"; icon: Icons.sliders; enabled: false; on: root.on; }
+        Button { text: "Save"; kind: ButtonKind.main; enabled: false; }
+        Button { text: "Adjust"; icon: Icons.sliders; enabled: false; on: root.on; }
     }
 
     Row {
         Segments {
-            name: "Theme";
+            name: "Size";
             on: root.on;
             current: 1;
-            choices: [{ text: "Windows" }, { text: "Light" }, { text: "Dark" }];
+            choices: [{ text: "Small" }, { text: "Middle" }, { text: "Large" }];
         }
         Segments {
             name: "Direction";
             low: true;
             on: root.on;
-            choices: [{ text: "Right", icon: Icons.right }, { text: "Left", icon: Icons.left }, { text: "Up", icon: Icons.up }];
+            choices: [{ text: "Right", icon: Icons.right }, { text: "Left", icon: Icons.left }];
         }
     }
 
-    Chips {
-        name: "Show";
-        on: root.on;
-        choices: [{ text: "All" }, { text: "Calm" }, { text: "Bright" }, { text: "Reacts to keys", disabled: true }];
+    Row {
+        Chips {
+            name: "Show";
+            on: root.on;
+            choices: [{ text: "All" }, { text: "Shared", mark: Icons.link-out }, { text: "Gone", disabled: true }];
+        }
+
+        Rectangle { width: 12px; }
+
+        ToggleChips {
+            name: "Overlays";
+            on: root.on;
+            choices: [{ text: "Grid" }, { text: "Names" }];
+            on-now: root.sets;
+            toggled(i) => { root.sets[i] = !root.sets[i]; }
+        }
     }
 }
 
-export component Sheet inherits Window {
-    in-out property <bool> dark <=> Tokens.dark;
-    in property <image> cover;
-    in property <image> large;
-    property <image> none;
-    in property <bool> error;
-    in-out property <bool> dialog-open;
-    in-out property <string> log;
+component OnGround inherits Rectangle {
+    in property <Ground> on;
+    border-radius: Tokens.radius-sheet;
+    background: root.on == Ground.pop ? Tokens.pop : Tokens.sheet;
 
-    property <[MenuRow]> rows: [
-        { text: "Rename", icon: Icons.edit },
-        { text: "Duplicate", icon: Icons.copy },
-        { text: "Export as a file", icon: Icons.upload, sub: "To share it or keep a copy" },
-        { text: "Delete", icon: Icons.trash, gap: true, disabled: true },
-    ];
+    VerticalLayout {
+        padding: 16px;
+        Buttons { on: root.on; }
+    }
+}
+
+// Every widget in every state it can be in without a pointer.
+export component SheetScreen inherits PageScreen {
+    property <int> chosen;
     property <int> called: -1;
     property <int> large-called: -1;
     property <int> stop;
 
-    title: "Widgets";
-    background: Tokens.page;
-    changed width => { Tokens.window-width = self.width; }
-    changed height => { Tokens.window-height = self.height; }
-    init => {
-        Tokens.window-width = self.width;
-        Tokens.window-height = self.height;
+    Head {
+        page: true;
+        title: "Widgets";
+        sub: "Every widget in every state.";
+        sub-icon: Icons.info;
+        sub-action: "Rename";
+        sub-action-clicked => { Gallery.asks = true; }
     }
 
-    HorizontalLayout {
-        padding: 32px;
-        spacing: 40px;
+    PageBody {
+        columns := Columns {
+            left-height: first.preferred-height;
+            right-height: second.preferred-height;
 
-        VerticalLayout {
-            width: 520px;
-            alignment: start;
-            spacing: 24px;
+            first := VerticalLayout {
+                x: 0px;
+                y: 0px;
+                width: columns.left-width;
+                height: self.preferred-height;
+                spacing: 36px;
 
-            VerticalLayout {
-                H1 { text: "Midnight rain"; }
-                H2 { text: "Save this look?"; }
-                GroupTitle { text: "This computer"; }
-                H3 { text: "Colours of the layer"; }
-                Words { text: "Words say what happens."; }
-                Soft { text: "Soft words say more about it."; }
-                Label { text: "Label of a group"; }
-                HorizontalLayout {
-                    alignment: start;
-                    spacing: 6px;
-                    Soft { text: "Made by Tomas."; }
-                    Link { text: "Show the original"; }
-                }
-            }
+                Section {
+                    title: "Words";
 
-            Buttons { }
-
-            Rectangle {
-                border-radius: Tokens.radius-sheet;
-                background: Tokens.sheet;
-                VerticalLayout { padding: 16px; Buttons { on: Ground.sheet; } }
-            }
-
-            Rectangle {
-                border-radius: Tokens.radius-sheet;
-                background: Tokens.pop;
-                VerticalLayout { padding: 16px; Buttons { on: Ground.pop; } }
-            }
-        }
-
-        VerticalLayout {
-            width: 560px;
-            alignment: start;
-            spacing: 24px;
-
-            Row {
-                MenuButton {
-                    text: "60HE+";
-                    icon: Icons.kbd;
-                    strong: true;
-                    rows: root.rows;
-                    picked(i) => { root.log += "menu" + i + ";"; }
-                }
-                Search { edited(t) => { root.log += "search=" + t + ";"; } }
-                Button { text: "Delete"; clicked => { root.dialog-open = true; } }
-            }
-
-            VerticalLayout {
-                SliderRow { label: "Speed"; value: 0.4; text: "0.4x"; }
-                SliderRow { label: "Warmth"; value: 0.5; both: true; text: "0"; }
-                SliderRow { label: "Fade"; value: 1; text: "100%"; }
-                SliderRow { label: "Scale"; text: "0%"; enabled: false; }
-            }
-
-            Row {
-                spacing: 24px;
-                Switch { text: "Both ways"; checked: true; toggled(on) => { self.checked = on; } }
-                Switch { text: "Move"; toggled(on) => { self.checked = on; } }
-                Switch { name: "Start with Windows"; checked: true; enabled: false; }
-            }
-
-            HorizontalLayout {
-                spacing: 16px;
-                VerticalLayout { alignment: start; Field { name: "Name"; text: "Midnight rain"; } }
-                VerticalLayout { alignment: start; Field { name: "Name"; tall: true; hint: "Name of the look"; error: "A look has this name already."; } }
-            }
-
-            Row {
-                spacing: Tokens.gap-card;
-                for name[i] in ["Midnight rain", "A look with a name that is too long", "Tide"]: Card {
-                    width: Tokens.card-width;
-                    index: i;
-                    count: 3;
-                    text: name;
-                    note: i == 0 ? "Not saved" : "";
-                    chosen: i == 0;
-                    picture: i < 2 ? root.cover : root.none;
-                    called <=> root.called;
-                    clicked => { root.log += "card" + i + ";"; }
-                }
-            }
-
-            HorizontalLayout {
-                spacing: Tokens.gap-large;
-                for name[i] in ["Aurora", "Embers"]: LargeCard {
-                    width: 270px;
-                    group: CoverGroup.presets;
-                    index: i;
-                    count: 2;
-                    columns: 2;
-                    text: name;
-                    line: i == 0 ? "Northern lights over dark keys" : "On your keyboard now";
-                    line-icon: i == 1 ? Icons.check : "";
-                    badge: i == 0 ? "In My looks" : "";
-                    chosen: i == 1;
-                    action: "Use";
-                    rows: root.rows;
-                    picture: root.large;
-                    called <=> root.large-called;
-                    stop <=> root.stop;
-                    opened => { root.log += "open" + i + ";"; }
-                    used => { root.log += "use" + i + ";"; }
-                }
-            }
-
-            Band { icon: Icons.alert; text: "Can't reach the presets. These are the ones from your last visit."; action: "Try again"; }
-            Band { icon: Icons.clock; text: "Loading presets"; }
-
-            Row {
-                Toast { open: true; text: "Deleted Midnight rain"; action: "Undo"; clicked => { root.log += "undo;"; } }
-                Toast { open: true; text: "Can't write to the disk"; error: true; }
-            }
-        }
-
-        VerticalLayout {
-            width: 360px;
-            alignment: start;
-            spacing: 24px;
-
-            Rectangle {
-                height: 260px;
-                border-radius: Tokens.radius-sheet;
-                background: Tokens.sheet;
-                ScrollArea {
                     VerticalLayout {
-                        padding: 16px;
-                        for i in 14: Soft { height: 32px; text: "Row " + (i + 1); }
+                        H1 { text: "Name of a page"; }
+                        H2 { text: "Title of a dialog"; }
+                        GroupTitle { text: "Group of settings"; }
+                        H3 { text: "Name of a card"; }
+                        Words { text: "Words say what happens."; }
+                        Soft { text: "Soft words say more about it."; }
+                        Label { text: "A label is the smallest line."; }
+                        HorizontalLayout {
+                            alignment: start;
+                            spacing: 6px;
+                            Soft { text: "A link stands in a line."; }
+                            Link { text: "Show the original"; }
+                        }
+                    }
+                }
+
+                Section {
+                    title: "Buttons and choices";
+                    Buttons { }
+                    OnGround { on: Ground.sheet; }
+                    OnGround { on: Ground.pop; }
+                }
+
+                Section {
+                    title: "Small cards";
+
+                    Row {
+                        spacing: Tokens.gap-card;
+                        for name[i] in ["Harbour", "A name that is too long for it", "Without one"]: Card {
+                            width: Tokens.card-width;
+                            index: i;
+                            count: 3;
+                            text: name;
+                            note: i == 0 ? "Not saved" : "";
+                            made: i == 1 ? [{ icon: Icons.mix, text: "Blend" }, { icon: Icons.brush, text: "Paint" }] : [];
+                            made-text: i == 1 ? "Blend and paint" : "";
+                            chosen: i == root.chosen;
+                            picture: i < 2 ? Gallery.pictures[i] : Gallery.pictures[-1];
+                            called <=> root.called;
+                            clicked => { root.chosen = i; }
+                        }
+                    }
+                }
+
+                Section {
+                    title: "Large cards";
+
+                    HorizontalLayout {
+                        spacing: Tokens.gap-large;
+                        for name[i] in ["Blue hour", "Red hills"]: LargeCard {
+                            index: i;
+                            count: 2;
+                            columns: 2;
+                            text: name;
+                            line: i == 0 ? "Changed yesterday" : "In use";
+                            line-icon: i == 1 ? Icons.check : "";
+                            badge: i == 0 ? "Kept" : "";
+                            made: i == 0 ? [{ icon: Icons.mix, text: "Blend" }, { icon: Icons.brush, text: "Paint" }]
+                                : [{ icon: Icons.mix }, { icon: Icons.brush }, { icon: Icons.layers }, { icon: Icons.fill }];
+                            chosen: i == 1;
+                            action: "Use";
+                            action-enabled: i == 0;
+                            rows: Gallery.rows;
+                            picture: Gallery.pictures[i + 2];
+                            called <=> root.large-called;
+                            stop <=> root.stop;
+                        }
+                    }
+                }
+
+                Section {
+                    title: "Marks, badges and rings";
+
+                    Row {
+                        spacing: 18px;
+                        MarkRow { marks: [{ icon: Icons.mix, text: "Blend" }, { icon: Icons.brush, text: "Paint" }]; }
+                        MarkRow { marks: [{ icon: Icons.mix }, { icon: Icons.brush }, { icon: Icons.layers }]; icons-only: true; }
+                        Badge { text: "Kept"; }
+                        Badge { text: "New"; icon: ""; }
+                    }
+
+                    Row {
+                        spacing: 18px;
+                        TipCard { text: "What a tooltip shows"; }
+                        Rectangle {
+                            width: 96px;
+                            height: 40px;
+                            border-radius: Tokens.radius-control;
+                            background: Tokens.tone;
+                            FocusRing { shown: true; }
+                        }
+                        Rectangle {
+                            width: 96px;
+                            height: 40px;
+                            border-radius: Tokens.radius-card;
+                            background: Tokens.soft;
+                            PictureRing { shown: true; }
+                        }
+                    }
+                }
+
+                Section {
+                    title: "Bands and messages";
+
+                    Band { icon: Icons.clock; text: "Loading pictures"; }
+                    Band { icon: Icons.alert; text: "Can't reach the folder."; action: "Try again"; closable: true; }
+                    Band { icon: Icons.download; text: "Version 2 is ready."; action: "Install"; main: true; other: "Later"; }
+                    Row {
+                        Toast { open: true; text: "Deleted Harbour"; action: "Undo"; }
+                        Toast { open: true; text: "Can't write to the disk"; error: true; }
                     }
                 }
             }
 
-            Empty {
-                title: "No looks yet";
-                text: "Save the lighting you like, and it shows up here.";
-                main: "See the presets";
-                other: "Import a file";
+            second := VerticalLayout {
+                x: columns.right-x;
+                y: columns.right-y;
+                width: columns.right-width;
+                height: self.preferred-height;
+                spacing: 36px;
+
+                Section {
+                    title: "Progress";
+
+                    Progress { label: "Exporting 12 pictures"; text: "5 of 12, about 2 minutes left"; value: Gallery.done; }
+                    Progress { label: "Looking for pictures"; unknown: true; }
+                    Progress { label: "Not begun"; text: "0%"; }
+                    Progress { label: "Done"; text: "12 of 12"; value: 1; }
+                    Progress { value: 0.7; }
+                }
+
+                SettingGroup {
+                    title: "Settings of a page";
+
+                    SettingRow {
+                        title: "With a switch";
+                        text: "One line says what it does.";
+                        Switch { name: "With a switch"; checked: true; toggled(on) => { self.checked = on; } }
+                    }
+
+                    SettingRow {
+                        title: "With two controls";
+                        text: "They stand 12 px apart.";
+                        Button { text: "Open"; small: true; }
+                        Button { text: "Reset"; small: true; }
+                    }
+
+                    SettingRow {
+                        title: "Turned off";
+                        text: "Its words are dim too.";
+                        enabled: false;
+                        Switch { name: "Turned off"; enabled: false; }
+                    }
+                }
+
+                SideGroup {
+                    title: "Settings beside a stage";
+                    switched: true;
+                    checked: true;
+
+                    SliderRow { label: "Amount"; value: 0.4; text: "40%"; }
+                    SettingRow {
+                        title: "Type";
+                        MenuButton { text: "PNG"; kind: ButtonKind.plain; small: true; rows: [{ text: "PNG" }, { text: "JPEG" }]; }
+                    }
+                }
+
+                Section {
+                    title: "Menus and search";
+
+                    Row {
+                        MenuButton { text: "Harbour"; icon: Icons.presets; strong: true; rows: Gallery.rows; }
+                        MenuButton { text: "Type"; kind: ButtonKind.plain; rows: Gallery.rows; }
+                        MenuButton { icon: Icons.dots; tip: "More"; kind: ButtonKind.plain; rows: Gallery.rows; }
+                    }
+
+                    Row { Search { } }
+                }
+
+                Section {
+                    title: "Fields";
+
+                    Field { name: "Name"; text: "Harbour"; }
+                    Field { name: "Name"; hint: "Name of the picture"; }
+                    Field { name: "Name"; tall: true; text: "Harbour"; error: "Another picture has this name."; }
+                    Field { name: "Name"; text: "Harbour"; enabled: false; }
+                }
+
+                Section {
+                    title: "Sliders and switches";
+
+                    VerticalLayout {
+                        SliderRow { label: "Speed"; value: 0.4; text: "0.4x"; }
+                        SliderRow { label: "Warmth"; value: 0.35; both: true; text: "-15"; }
+                        SliderRow { label: "Scale"; value: 0.6; text: "60%"; enabled: false; }
+                        Slider { name: "Alone"; value: 1; }
+                    }
+
+                    Row {
+                        spacing: 24px;
+                        Switch { text: "Both ways"; checked: true; toggled(on) => { self.checked = on; } }
+                        Switch { text: "Move"; toggled(on) => { self.checked = on; } }
+                        Switch { name: "Turned off"; checked: true; enabled: false; }
+                    }
+                }
+
+                Section {
+                    title: "A list that scrolls";
+
+                    Rectangle {
+                        height: 160px;
+                        border-radius: Tokens.radius-sheet;
+                        background: Tokens.sheet;
+
+                        ScrollArea {
+                            VerticalLayout {
+                                padding: 16px;
+                                for i in 14: Soft { height: 32px; text: "Row " + (i + 1); }
+                            }
+                        }
+                    }
+                }
+
+                Section {
+                    title: "Nothing here yet";
+
+                    Empty {
+                        title: "No pictures yet";
+                        text: "Import one, and it shows up here.";
+                        main: "Import a file";
+                        other: "Open the folder";
+                    }
+                }
+
+                Section {
+                    title: "Icons";
+
+                    for line in [
+                        [Icons.sliders, Icons.gear, Icons.info, Icons.check, Icons.check-circle, Icons.alert, Icons.help, Icons.download, Icons.close, Icons.brush],
+                        [Icons.select, Icons.fill, Icons.pipette, Icons.eraser, Icons.layers, Icons.mix, Icons.eye, Icons.eye-off, Icons.up, Icons.down],
+                        [Icons.left, Icons.right, Icons.chevron-right, Icons.chevron-down, Icons.plus, Icons.copy, Icons.edit, Icons.undo, Icons.trash, Icons.upload],
+                        [Icons.play, Icons.pause, Icons.presets, Icons.search, Icons.link-out, Icons.bookmark, Icons.dots, Icons.clock, Icons.minimise, Icons.maximise, Icons.restore],
+                    ]: Row {
+                        spacing: 16px;
+                        for glyph in line: Icon { glyph: glyph; tint: Tokens.ink; }
+                    }
+                }
             }
-
-            for line in [
-                [Icons.kbd, Icons.sliders, Icons.layers, Icons.search, Icons.edit, Icons.copy, Icons.trash, Icons.upload],
-                [Icons.plus, Icons.check, Icons.close, Icons.alert, Icons.clock, Icons.dots, Icons.undo, Icons.eye],
-                [Icons.chevron-down, Icons.chevron-right, Icons.left, Icons.right, Icons.minimise, Icons.maximise, Icons.restore],
-            ]: Row {
-                spacing: 20px;
-                for glyph in line: Icon { glyph: glyph; tint: Tokens.ink; }
-            }
-        }
-    }
-
-    Dialog {
-        open: root.dialog-open;
-        title: "Rename this look";
-        text: "The name shows up in My looks and on the keyboard's own card.";
-        main: "Rename";
-        own-focus: true;
-        accepted => { root.dialog-open = false; root.log += "accepted;"; }
-        cancelled => { root.dialog-open = false; root.log += "cancelled;"; }
-
-        VerticalLayout {
-            padding-top: 18px;
-            Field { name: "Name"; tall: true; first: true; on: Ground.pop; text: "Midnight rain"; }
         }
     }
 }

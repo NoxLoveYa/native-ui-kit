@@ -1,0 +1,140 @@
+import { Tokens } from "../tokens.slint";
+import { Band } from "../parts/band.slint";
+import { CardMenu } from "../parts/card-menu.slint";
+import { FocusMode } from "../parts/focus.slint";
+import { Menu } from "../parts/menu.slint";
+import { Toast } from "../parts/toast.slint";
+import { ResizeEdges } from "../resize-edges.slint";
+import { Frame, Shell } from "state.slint";
+
+// A line above every screen: an update is out, the app has to start again.
+export struct Notice {
+    icon: string,
+    text: string,
+    action: string,
+    // A second, quiet button before it: "Later".
+    other: string,
+}
+
+// The window of an app. Its children are a `Bar`, one screen at a time (`if` over the app's own places) and the
+// dialogs. The window has the rest: notices, the message, the menu of the cards, the keys of every screen, and the frame.
+export component AppWindow inherits Window {
+    in property <[Notice]> notices;
+    callback notice-clicked(int);
+    callback notice-other-clicked(int);
+
+    property <bool> dialog-open: FocusMode.dialogs > 0;
+    changed dialog-open => { Shell.veiled(self.dialog-open); }
+    property <bool> dark: Tokens.dark;
+    changed dark => { Shell.theme-changed(); }
+
+    property <int> menu-opens: CardMenu.opens;
+    changed menu-opens => { card-menu.show(); }
+    property <int> menu-closes: CardMenu.closes;
+    changed menu-closes => { card-menu.close(); }
+    property <bool> menu-showing: card-menu.showing;
+    changed menu-showing => { CardMenu.showing = self.menu-showing; }
+
+    function set-size() {
+        Tokens.window-width = root.width;
+        Tokens.window-height = root.height;
+        Tokens.notices-height = bands.height;
+        Tokens.maximised = root.maximized;
+    }
+    property <length> bands-height: bands.height;
+    changed bands-height => { root.set-size(); }
+
+    no-frame: Frame.custom;
+    background: Tokens.page;
+    default-font-family: Tokens.font;
+    min-width: 900px;
+    min-height: 600px;
+    preferred-width: 1100px;
+    preferred-height: 700px;
+    init => { root.set-size(); }
+    changed width => { root.set-size(); }
+    changed height => { root.set-size(); }
+    changed maximized => { root.set-size(); }
+
+    // Keys that work on every screen. What a screen, its controls or its text fields use never gets here, but
+    // Ctrl+S does before them.
+    FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        capture-key-pressed(event) => {
+            if (event.modifiers.control && !event.modifiers.alt && !event.modifiers.shift
+                && (event.text == "s" || event.text == "S" || event.text == "\u{13}")) {
+                if (!event.repeat) { Shell.save(); }
+                return accept;
+            }
+            return reject;
+        }
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                // A held Esc goes one step back only.
+                if (!event.repeat) { Shell.escape(); }
+                return accept;
+            }
+            return reject;
+        }
+
+        bands := VerticalLayout {
+            y: Tokens.bar;
+            width: root.width;
+            height: self.preferred-height;
+
+            for notice[i] in root.notices: VerticalLayout {
+                padding-left: Tokens.gutter;
+                padding-right: Tokens.gutter;
+                padding-bottom: 8px;
+
+                Band {
+                    icon: notice.icon;
+                    text: notice.text;
+                    action: notice.action;
+                    other: notice.other;
+                    clicked => { root.notice-clicked(i); }
+                    other-clicked => { root.notice-other-clicked(i); }
+                }
+            }
+        }
+
+        // The screens place themselves under the bands. The bar lies over them and comes after the message (its `z`), so
+        // Tab goes from the bar to the screen, to the button of the message, and to the bar again.
+        @children
+
+        Toast {
+            x: (root.width - self.width) / 2;
+            y: root.height - self.height - (Shell.docked ? Tokens.dock + 10px : 24px);
+            most: root.width - 2 * Tokens.gutter;
+            open: Shell.toast-open;
+            text: Shell.toast-text;
+            action: Shell.toast-action;
+            error: Shell.toast-error;
+            clicked => { Shell.toast-clicked(); }
+        }
+    }
+
+    card-menu := Menu {
+        x: CardMenu.at-x;
+        y: CardMenu.at-y;
+        name: CardMenu.name;
+        rows: CardMenu.rows;
+        anchor-width: CardMenu.at-width;
+        anchor-height: CardMenu.at-height;
+        apart: CardMenu.at-height > 0px ? 6px : 0px;
+        picked(i) => { CardMenu.picked(i); }
+    }
+
+    // Without a native frame the window has this line; the OS rounds the corners. Maximised, it would sit off the
+    // edge.
+    if Frame.custom && !root.maximized: Rectangle {
+        border-width: 1px;
+        border-color: Tokens.tone;
+        border-radius: 8px;
+    }
+
+    if Frame.custom && !root.maximized: ResizeEdges {
+        start(edge) => { Frame.resize(edge); }
+    }
+}

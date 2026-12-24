@@ -1,159 +1,353 @@
-import { Tokens } from "../../ui/tokens.slint";
-import { Button, ButtonKind } from "../../ui/parts/button.slint";
-import { LargeCard } from "../../ui/parts/card.slint";
-import { Chips, ToggleChips } from "../../ui/parts/chip.slint";
-import { Ground } from "../../ui/parts/control.slint";
-import { CoverGroup } from "../../ui/parts/covers.slint";
-import { Icons } from "../../ui/parts/icon.slint";
-import { H3 } from "../../ui/parts/text.slint";
-import { Dock } from "../../ui/shell/dock.slint";
-import { Head } from "../../ui/shell/head.slint";
-import { FilterRow, PageBody, PageScreen } from "../../ui/shell/page.slint";
-import { StageScreen } from "../../ui/shell/stage.slint";
+import {
+    Button, ButtonKind, CardGrid, Chips, Columns, Dock, FilterRow, Ground, Head, Icons, LargeCard, MenuButton, PageBody,
+    PageScreen, Picture, Progress, Search, Segments, SettingGroup, SettingRow, Side, SideGroup, Slider, SliderRow,
+    StageScreen, Switch, ToggleChips, Tokens, Words
+} from "@nuk/nuk.slint";
+import { Gallery } from "state.slint";
 
-// One screen of each kind, as an area builds it: `ui/README.md` points here. In an area the values and the answers
-// are in its own global instead of in properties of the view.
+// One screen of each kind, as an app builds it. In an app the values and the answers are in its own globals.
 
-// The keyboard with a head over it and a dock under it.
-export component StageSample inherits Window {
-    in-out property <bool> dark <=> Tokens.dark;
-    in property <[bool]> sets: [false, true, true];
-    in-out property <string> log;
+// One thing in the middle, its settings beside it and its tools under it.
+export component StageSample inherits StageScreen {
+    property <bool> tone: true;
 
-    preferred-width: 1100px;
-    preferred-height: 700px;
-    default-font-family: "Hanken Grotesk";
-    background: Tokens.page;
+    side: true;
+    entered => { view.focus-chosen(); }
 
-    StageScreen {
-        entered => { filter.focus-chosen(); }
+    Picture {
+        x: root.stage-left;
+        // Off the head as the column is, and as far over the dock as the padding in it.
+        y: root.stage-top + 12px;
+        width: root.stage-width;
+        height: root.stage-height - 12px - Tokens.dock-pad;
+        border-radius: Tokens.radius-sheet;
+        picture: Gallery.pictures[0];
+    }
 
-        // Something of the area's own over one key of the board, here the one at 3, 1.
-        Rectangle {
-            x: parent.at-x(3);
-            y: parent.at-y(1);
-            width: parent.unit;
-            height: parent.unit;
-        }
+    VerticalLayout {
+        alignment: start;
 
-        VerticalLayout {
-            alignment: start;
+        Head {
+            title: "Harbour";
+            rows: Gallery.rows;
+            picked(i) => { Gallery.say("menu" + i); }
+            sub: "Picture 3 of 12";
+            sub-leads: true;
+            sub-clicked => { Gallery.say("sub"); }
 
-            Head {
-                title: "Candy";
-                rows: [{ text: "Rename", icon: Icons.edit }, { text: "Copy", icon: Icons.copy }];
-                picked(i) => { root.log += "menu" + i + ";"; }
-                sub: "Candy wave, layer 2 of 3";
-                sub-leads: true;
-                sub-clicked => { root.log += "sub;"; }
+            Button {
+                icon: Icons.trash;
+                tip: "Delete";
+                clicked => { Gallery.say("delete"); }
+            }
 
-                Button {
-                    icon: Icons.trash;
-                    tip: "Delete";
-                    clicked => { root.log += "delete;"; }
-                }
-
-                Button {
-                    text: "Done";
-                    kind: ButtonKind.main;
-                    clicked => { root.log += "done;"; }
-                }
+            Button {
+                text: "Done";
+                kind: ButtonKind.main;
+                clicked => { Gallery.say("done"); }
             }
         }
+    }
 
-        Dock {
-            sheet: true;
+    Side {
+        SideGroup {
+            title: "Light";
 
-            VerticalLayout {
-                alignment: start;
-                spacing: 16px;
+            SliderRow { label-width: 68px; label: "Exposure"; value: 0.62; both: true; text: "+0.4"; }
+            SliderRow { label-width: 68px; label: "Contrast"; value: 0.5; both: true; text: "0"; }
+            SliderRow { label-width: 68px; label: "Shadows"; value: 0.3; text: "30%"; }
+        }
 
-                H3 { text: "Keys of Candy wave"; }
+        SideGroup {
+            title: "Tone";
+            switched: true;
+            checked: root.tone;
+            toggled(on) => { root.tone = on; }
 
-                filter := Chips {
-                    name: "View";
-                    on: Ground.sheet;
-                    choices: [{ text: "Keys" }, { text: "Colours" }];
-                    current: 0;
-                    picked(i) => { root.log += "view" + i + ";"; }
+            SettingRow {
+                title: "Colour";
+                enabled: root.tone;
+
+                Segments {
+                    name: "Colour";
+                    low: true;
+                    choices: [{ text: "Warm" }, { text: "Cool" }];
+                }
+            }
+
+            SliderRow { label-width: 68px; label: "Amount"; value: 0.7; text: "70%"; enabled: root.tone; }
+        }
+
+        SideGroup {
+            title: "File";
+
+            SettingRow {
+                title: "Keep the original";
+
+                Switch { name: "Keep the original"; checked: true; toggled(on) => { self.checked = on; } }
+            }
+
+            SettingRow {
+                title: "Type";
+
+                MenuButton { text: "PNG"; kind: ButtonKind.plain; small: true; rows: [{ text: "PNG" }, { text: "JPEG" }]; }
+            }
+        }
+    }
+
+    Dock {
+        sheet: true;
+
+        VerticalLayout {
+            alignment: space-between;
+
+            HorizontalLayout {
+                spacing: 24px;
+
+                Progress {
+                    horizontal-stretch: 1;
+                    label: "Exporting 12 pictures";
+                    text: "5 of 12, about 2 minutes left";
+                    value: Gallery.done;
                 }
 
-                ToggleChips {
-                    name: "Sets of keys";
+                Button {
+                    cross-axis-self-alignment: center;
+                    text: "Stop";
                     on: Ground.sheet;
-                    choices: [{ text: "Letters" }, { text: "Numbers" }, { text: "WASD" }];
-                    on-now: root.sets;
-                    toggled(i) => { root.log += "set" + i + ";"; }
+                    clicked => { Gallery.say("stop"); }
+                }
+            }
+
+            HorizontalLayout {
+                alignment: start;
+
+                view := Chips {
+                    name: "View";
+                    on: Ground.sheet;
+                    choices: [{ text: "Picture" }, { text: "Original" }];
+                    current: 0;
+                    picked(i) => { Gallery.say("view" + i); }
+                }
+            }
+
+            HorizontalLayout {
+                alignment: start;
+
+                ToggleChips {
+                    name: "Overlays";
+                    on: Ground.sheet;
+                    choices: [{ text: "Grid" }, { text: "Clipping" }, { text: "Names" }];
+                    on-now: [false, true, true];
+                    toggled(i) => { Gallery.say("set" + i); }
                 }
             }
         }
     }
 }
 
-// A page with large cards.
-export component PageSample inherits Window {
-    in-out property <bool> dark <=> Tokens.dark;
-    in property <int> count: 12;
-    in-out property <length> place;
-    in-out property <string> log;
+// A list of large cards.
+export component PageSample inherits PageScreen {
+    property <[string]> names: ["Harbour", "Morning field", "Blue hour", "Red hills", "Long valley", "Clear day"];
+    property <int> chosen: 1;
 
-    // The card to call, and the one Tab goes to.
-    property <int> called: -1;
-    property <int> stop;
+    entered => { grid.focus-card(0); }
 
-    preferred-width: 1100px;
-    preferred-height: 700px;
-    default-font-family: "Hanken Grotesk";
-    background: Tokens.page;
+    Head {
+        page: true;
+        title: "Pictures";
+        sub: "Pick one to open it.";
 
-    PageScreen {
-        entered => { root.called = 0; }
+        Search { }
 
-        Head {
-            page: true;
-            title: "Presets";
-            sub: "Ready to use. Your own looks stay as they are.";
-
-            Button { text: "Import a file"; }
+        Button {
+            text: "Import a file";
+            icon: Icons.plus;
         }
+    }
 
-        FilterRow {
-            Chips {
-                name: "Mood";
-                choices: [{ text: "All" }, { text: "Calm" }, { text: "Warm" }];
-                current: 0;
+    FilterRow {
+        Chips {
+            name: "Show";
+            choices: [{ text: "All" }, { text: "Edited" }, { text: "Shared", mark: Icons.link-out }];
+        }
+    }
+
+    body := PageBody {
+        content-y <=> Gallery.cards-at;
+
+        grid := CardGrid {
+            count: 18;
+            narrowest: 340px;
+            from: -body.content-y;
+            room: body.visible-height;
+            reveal(top, span) => { body.reveal(top, span); }
+
+            for i in self.count: Rectangle {
+                x: grid.left(i);
+                y: grid.top(i);
+                width: grid.card;
+                height: Tokens.large-height + 54px;
+
+                if grid.shows(i): LargeCard {
+                    index: i;
+                    count: grid.count;
+                    columns: grid.columns;
+                    text: root.names[mod(i, 6)];
+                    line: i == root.chosen ? "In use" : "Changed yesterday";
+                    line-icon: i == root.chosen ? Icons.check : "";
+                    badge: i == 3 ? "Kept" : "";
+                    made: i == 2 ? [{ icon: Icons.mix, text: "Blend" }, { icon: Icons.brush, text: "Paint" }] : [];
+                    made-text: i == 2 ? "Blend and paint" : "";
+                    picture: Gallery.pictures[mod(i, 4)];
+                    chosen: i == root.chosen;
+                    action: "Use";
+                    rows: Gallery.rows;
+                    called <=> grid.called;
+                    stop <=> grid.stop;
+                    opened => { Gallery.say("open" + i); }
+                    used => { root.chosen = i; Gallery.say("use" + i); }
+                    picked(row) => { Gallery.say("row" + row); }
+                }
             }
         }
+    }
+}
 
-        body := PageBody {
-            content-y <=> root.place;
+// Settings. Every change applies at once.
+export component SettingsSample inherits PageScreen {
+    property <float> sound: 0.6;
 
-            cards := Rectangle {
-                property <int> columns: 3;
-                property <length> card: (self.width - (self.columns - 1) * 20px) / self.columns;
-                property <length> step: Tokens.large-height + 54px + 22px;
+    entered => { pages.focus-chosen(); }
 
-                height: ceil(root.count / self.columns) * self.step;
+    Head {
+        page: true;
+        title: "Settings";
+        sub: "Every change applies at once.";
 
-                for i in root.count: LargeCard {
-                    x: mod(i, cards.columns) * (cards.card + 20px);
-                    y: floor(i / cards.columns) * cards.step;
-                    width: cards.card;
-                    group: CoverGroup.presets;
-                    index: i;
-                    count: root.count;
-                    columns: cards.columns;
-                    text: "Card " + i;
-                    line: "A sentence about it";
-                    chosen: i == 1;
-                    action: "Use";
-                    rows: [{ text: "Export" }, { text: "Delete" }];
-                    called <=> root.called;
-                    stop <=> root.stop;
-                    arrived => { body.reveal(self.y, self.height + 8px); }
-                    opened => { root.log += "open" + i + ";"; }
-                    used => { root.log += "use" + i + ";"; }
-                    picked(r) => { root.log += "row" + r + ";"; }
+        pages := Segments {
+            cross-axis-self-alignment: center;
+            name: "Pages";
+            choices: [{ text: "Settings" }, { text: "About" }];
+        }
+    }
+
+    PageBody {
+        // The title of a group stays in view.
+        above: 40px;
+
+        columns := Columns {
+            left-height: first.preferred-height;
+            right-height: second.preferred-height;
+
+            first := VerticalLayout {
+                x: 0px;
+                y: 0px;
+                width: columns.left-width;
+                height: self.preferred-height;
+                spacing: 20px;
+
+                SettingGroup {
+                    title: "App";
+
+                    SettingRow {
+                        title: "Theme";
+                        text: "Dark is the default.";
+
+                        Segments {
+                            name: "Theme";
+                            choices: [{ text: "Dark" }, { text: "Light" }];
+                            current: Tokens.dark ? 0 : 1;
+                            picked(i) => { Tokens.dark = i == 0; }
+                        }
+                    }
+
+                    SettingRow {
+                        title: "Start with the computer";
+                        text: "It waits in the tray.";
+
+                        Switch { name: "Start with the computer"; checked: true; toggled(on) => { self.checked = on; } }
+                    }
+
+                    SettingRow {
+                        title: "Sound of messages";
+                        text: "Only for what you started yourself.";
+
+                        Slider {
+                            width: 180px;
+                            name: "Sound of messages";
+                            said: said.text;
+                            value <=> root.sound;
+                        }
+
+                        said := Words {
+                            width: 44px;
+                            horizontal-alignment: right;
+                            text: round(root.sound * 100) + "%";
+                            accessible-role: none;
+                        }
+                    }
+                }
+
+                SettingGroup {
+                    title: "Files";
+
+                    SettingRow {
+                        title: "Type of new files";
+                        text: "You can change it for each one.";
+
+                        MenuButton {
+                            text: "PNG";
+                            kind: ButtonKind.plain;
+                            small: true;
+                            rows: [{ text: "PNG", checked: true }, { text: "JPEG" }];
+                        }
+                    }
+
+                    SettingRow {
+                        title: "Folder";
+                        text: "New files go here.";
+
+                        Button { text: "Open folder"; small: true; }
+                    }
+                }
+            }
+
+            second := VerticalLayout {
+                x: columns.right-x;
+                y: columns.right-y;
+                width: columns.right-width;
+                height: self.preferred-height;
+                spacing: 20px;
+
+                SettingGroup {
+                    title: "Updates";
+
+                    SettingRow {
+                        title: "Look for updates";
+                        text: "You approve every one.";
+
+                        Switch { name: "Look for updates"; checked: true; toggled(on) => { self.checked = on; } }
+                    }
+
+                    SettingRow {
+                        title: "Test versions";
+                        text: "Not for this computer.";
+                        enabled: false;
+
+                        Switch { name: "Test versions"; enabled: false; }
+                    }
+                }
+
+                SettingGroup {
+                    title: "Help";
+
+                    SettingRow {
+                        title: "Reset settings";
+                        text: "Your files stay.";
+
+                        Button { text: "Reset"; small: true; clicked => { Gallery.asks = true; } }
+                    }
                 }
             }
         }

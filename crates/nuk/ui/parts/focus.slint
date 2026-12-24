@@ -62,7 +62,7 @@ export component OnOpened inherits Rectangle {
 }
 
 // The ring around the control it lies in: `offset` off its edge (negative: inside it). Put it last in the control.
-// Pictures of lighting have a ring of their own (`Picture.focused`).
+// Pictures have a ring of their own (`Picture.focused`).
 export component FocusRing inherits Rectangle {
     in property <bool> shown;
     // Corner radius of the control.

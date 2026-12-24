@@ -1,0 +1,19 @@
+[package]
+name = "gallery"
+description = "Every widget of the kit in every state, and one screen of each kind"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+nuk.workspace = true
+slint = { workspace = true, features = ["renderer-software"] }
+
+[build-dependencies]
+nuk-build.workspace = true
+
+[dev-dependencies]
+nuk = { workspace = true, features = ["testing"] }

@@ -1,0 +1,21 @@
+import { Icons, MenuRow, Notice } from "@nuk/nuk.slint";
+
+export global Gallery {
+    in-out property <int> place;
+    in property <[image]> pictures;
+    in property <[Notice]> notices;
+    in-out property <bool> asks;
+    in-out property <float> done: 0.42;
+    // Where the page was scrolled to.
+    in-out property <length> cards-at;
+    // What the widgets told, for the tests.
+    in-out property <string> log;
+    public function say(what: string) { self.log += what + ";"; }
+
+    out property <[MenuRow]> rows: [
+        { text: "Rename", icon: Icons.edit },
+        { text: "Duplicate", icon: Icons.copy, keys: "Ctrl+D" },
+        { text: "Export as a file", icon: Icons.upload, sub: "To share it or keep a copy" },
+        { text: "Delete", icon: Icons.trash, gap: true, disabled: true },
+    ];
+}

@@ -36,8 +36,8 @@ component ToastButton inherits Control {
     }
 }
 
-// The one message at the bottom of the window; the shell shows it for `App::toast` and `App::show_error`. The
-// pointer goes through it, except on its button.
+// The one message at the bottom of the window; `AppWindow` shows it for `Shell`. The pointer goes through it, except
+// on its button.
 export component Toast inherits Rectangle {
     in property <bool> open;
     in property <string> text;
