@@ -1435,7 +1435,7 @@ dependencies = [
 
 [[package]]
 name = "gallery"
-version = "2.3.0"
+version = "2.4.0"
 dependencies = [
  "i-slint-core",
  "nuk",
@@ -2960,7 +2960,7 @@ dependencies = [
 
 [[package]]
 name = "nuk"
-version = "2.3.0"
+version = "2.4.0"
 dependencies = [
  "log",
  "png",
@@ -2970,14 +2970,14 @@ dependencies = [
 
 [[package]]
 name = "nuk-build"
-version = "2.3.0"
+version = "2.4.0"
 dependencies = [
  "slint-build",
 ]
 
 [[package]]
 name = "nuk-desktop"
-version = "2.3.0"
+version = "2.4.0"
 dependencies = [
  "log",
  "tray-icon",
