@@ -1,7 +1,7 @@
 //! One instance per Windows user session, told apart by an app id.
 //!
-//! The id names kernel objects (`Local\<id>` is the lock), so it is non-empty and has no backslash. A build that
-//! should run beside the installed one takes another id.
+//! The id names kernel objects (`Local\<id>` is the lock), so it is non-empty, has no backslash and does not end in
+//! `.launched`, the name of the launch signal. A build that should run beside the installed one takes another id.
 
 use std::io;
 
@@ -14,6 +14,9 @@ pub enum Instance {
 }
 
 /// Holds the instance lock, and the launch callback, until dropped.
+///
+/// An app drops it as the first step of quitting: a launch while it still shuts down then starts anew, instead of
+/// signalling an instance that will show nothing and exiting.
 pub struct InstanceGuard {
     // First, so the callback is gone before the lock is free.
     #[cfg(windows)]
@@ -35,8 +38,9 @@ pub fn acquire(app_id: &str) -> io::Result<Instance> {
 }
 
 /// Takes the lock and listens for later launches. In the first instance `on_launch` runs, on a thread of this crate,
-/// each time the app is launched again (launches that arrive while it runs may count as one). A later instance tells
-/// the first one, lets it take the foreground, and gets [`Instance::AlreadyRunning`].
+/// each time the app is launched again (launches that arrive while it runs may count as one); a panic in it is logged
+/// and the next launch calls it again. A later instance tells the first one, lets it take the foreground, and gets
+/// [`Instance::AlreadyRunning`].
 ///
 /// An instance that runs as administrator is found but can not be told about a launch by one that does not.
 pub fn acquire_with_signal(
@@ -57,6 +61,7 @@ mod imp {
     use std::{
         io,
         os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle},
+        panic::{self, AssertUnwindSafe},
         ptr,
         thread::{self, JoinHandle},
     };
@@ -86,16 +91,17 @@ mod imp {
                 && thread.thread().id() != thread::current().id()
                 && thread.join().is_err()
             {
-                log::warn!("the launch callback panicked");
+                log::warn!("the launch listener panicked");
             }
         }
     }
 
     fn object_name(app_id: &str, suffix: &str) -> io::Result<Vec<u16>> {
-        if app_id.is_empty() || app_id.contains(['\\', '\0']) {
+        // `x.launched` as an id would take the signal of `x` for its lock.
+        if app_id.is_empty() || app_id.contains(['\\', '\0']) || app_id.ends_with(".launched") {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                "an app id is not empty and has no backslash",
+                "an app id is not empty, has no backslash and does not end in .launched",
             ));
         }
         Ok(format!("Local\\{app_id}{suffix}")
@@ -181,7 +187,10 @@ mod imp {
                 while unsafe { WaitForMultipleObjects(2, handles.as_ptr(), 0, INFINITE) }
                     == WAIT_OBJECT_0 + 1
                 {
-                    on_launch();
+                    // The listener outlives a callback that panics. What it captured is its own concern.
+                    if panic::catch_unwind(AssertUnwindSafe(&mut on_launch)).is_err() {
+                        log::warn!("the launch callback panicked");
+                    }
                 }
             })?;
         Ok(Instance::First(InstanceGuard {
@@ -230,8 +239,10 @@ mod tests {
         }
         let id = id("launch");
         let (tx, rx) = mpsc::channel();
+        // Panics each time: the next launch must still be heard.
         let first = acquire_with_signal(&id, move || {
             let _ = tx.send(());
+            panic!("a launch callback that panics");
         })
         .unwrap();
         assert!(matches!(first, Instance::First(_)));
@@ -257,7 +268,7 @@ mod tests {
 
     #[test]
     fn an_app_id_that_can_not_name_an_object_is_refused() {
-        for bad in ["", r"a\b", "a\0b"] {
+        for bad in ["", r"a\b", "a\0b", "a.launched"] {
             let Err(error) = acquire(bad) else {
                 panic!("{bad:?} was taken");
             };

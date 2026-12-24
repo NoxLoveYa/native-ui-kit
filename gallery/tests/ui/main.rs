@@ -5,6 +5,7 @@ mod entry;
 mod lists;
 mod reference;
 mod screens;
+mod together;
 mod window;
 
 /// Where the pictures go.

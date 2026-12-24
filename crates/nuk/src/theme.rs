@@ -4,6 +4,7 @@ use crate::SystemTheme;
 
 /// Which colours the window has.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Theme {
     /// As the system says, also when it changes while the app runs.
     #[default]

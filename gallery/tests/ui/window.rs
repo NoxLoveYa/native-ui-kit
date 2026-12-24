@@ -89,6 +89,9 @@ fn tab_goes_from_the_bar_to_the_screen_to_the_message() {
     press(Key::Tab);
     press(Key::Return);
     assert_eq!(told.take(), ["toast"]);
+    // Its button took the focus with it, so the screen has it again: the same keys lead back.
+    press(Key::Tab);
+    press(Key::Tab);
     // Six places and the button of the app, then the title of the screen, which opens its menu.
     for _ in 0..8 {
         press(Key::Tab);

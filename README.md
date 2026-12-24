@@ -2,7 +2,7 @@
 
 One look and one set of widgets for desktop apps in Rust and [Slint](https://slint.dev) 1.19: warm neutrals, no accent
 colour, dark and light. It comes with the window frame, the theme, short messages, a tray icon, start with Windows and
-one instance per user. It is built and tried on Windows.
+one instance per Windows session. It is built and tried on Windows.
 
 ![A screen about one picture, dark](docs/images/stage-dark.png)
 ![A page of pictures, light](docs/images/page-light.png)
@@ -74,6 +74,26 @@ fn main() -> Result<(), slint::PlatformError> {
 }
 ```
 
+An app with a `Frame`, `Shell` or `Tokens` type of its own puts `include_modules!` and `glue!` in a module of their own:
+
+```rust
+mod ui {
+    slint::include_modules!();
+    nuk::glue!(MainWindow);
+}
+use ui::MainWindow;
+```
+
+An app that compiles its `.slint` files with options of its own takes `@nuk` from `nuk_build::library_paths()`.
+
+The fixed English words of the kit ("Undo", "Close" and the rest) are the global `Texts`. An app in another language
+exports it and sets them at the start:
+
+```rust
+let texts = window.global::<Texts>();
+texts.set_undo("Annuler".into());
+```
+
 For tests without a screen, add `nuk` with the feature `testing` to `[dev-dependencies]`.
 
 ## Crates
@@ -90,24 +110,27 @@ For tests without a screen, add `nuk` with the feature `testing` to `[dev-depend
 
 | Kind | Names |
 |---|---|
-| Window and screens | `AppWindow`, `Bar`, `Head`, `StageScreen`, `Side`, `SideGroup`, `Dock`, `PageScreen`, `FilterRow`, `PageBody`, `Columns` |
-| Text and icons | `Words`, `Soft`, `Label`, `H1`, `H2`, `H3`, `GroupTitle`, `Link`, `Icon` |
+| Window and screens | `AppWindow`, `Notice`, `Bar`, `Head`, `StageScreen`, `Side`, `SideGroup`, `Dock`, `PageScreen`, `FilterRow`, `PageBody`, `Columns` |
+| Text and icons | `Words`, `Soft`, `Label`, `H1`, `H2`, `H3`, `GroupTitle`, `Link`, `Icon`, `Icons` |
 | Controls | `Button`, `Choice`, `Segments`, `Chip`, `Chips`, `ToggleChips`, `Switch`, `Slider`, `SliderRow`, `Field`, `Search`, `MenuButton`, `Menu` |
 | Settings | `SettingGroup`, `SettingRow` |
-| Cards | `Card`, `LargeCard`, `GroupCard`, `CardGrid`, `Picture`, `PictureRing`, `Badge`, `CardMenu`, `MenuArea` |
+| Cards | `Card`, `LargeCard`, `GroupCard`, `CardGrid`, `Picture`, `PictureRing`, `Badge`, `CardMenu`, `MenuArea`, `Covers` |
 | State and messages | `Progress`, `Mark`, `MarkRow`, `MarkPill`, `Band`, `Empty`, `Toast`, `Dialog` |
-| For controls of an app | `Control`, `Ground`, `ScrollArea`, `FocusRing`, `KeyScope`, `OnOpened`, `TipCard` |
+| For controls of an app | `Control`, `Ground`, `ScrollArea`, `FocusMode`, `FocusRing`, `KeyScope`, `OnOpened`, `TipCard` |
+| Values | `Tokens`, `Curve`, `Texts` |
 
 ## Gallery and tests
 
 ```
 cargo run -p gallery       # every widget, and one screen of each kind
-cargo test --workspace     # no window opens
+cargo test --workspace --all-features    # no window opens
 cargo test -p nuk-desktop -- --ignored    # puts an icon in the tray for a moment
 cargo run -p nuk-desktop --example tray   # the tray, to check by hand
 ```
 
-The tests draw the screens into `target/tmp/shots`.
+The tests draw the screens into `target/tmp/shots`. The tests of `nuk` itself need its feature `testing`: the whole
+workspace has it (the gallery turns it on), but `cargo test -p nuk` alone skips them without saying so. Add
+`--all-features`.
 
 `cargo build -p nuk` on its own fails, because no renderer is turned on. Build the workspace, or an app.
 

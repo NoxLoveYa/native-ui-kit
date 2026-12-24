@@ -40,8 +40,10 @@ export global FocusMode {
         }
     }
 
-    // A new screen or dialog: the field that had the focus went with the old one, without a word.
+    // A new screen or dialog: the field that had the focus went with the old one, without a word, and so did an open
+    // `PickButton`.
     public function no-field() {
+        self.picking = false;
         self.typing = false;
         self.breaks = false;
         self.waiting = false;
@@ -51,6 +53,8 @@ export global FocusMode {
     in-out property <bool> held;
     in-out property <length> held-x;
     in-out property <length> held-y;
+    // A PickButton is open: the focus is in its list, also where that lies over the rows of another one.
+    in-out property <bool> picking;
 }
 
 // A focus scope that knows whether to show its ring. Every control draws its ring from `ring`, never from

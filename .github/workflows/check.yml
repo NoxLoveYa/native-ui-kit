@@ -10,5 +10,15 @@ jobs:
       - run: rustup toolchain install stable --profile minimal --component rustfmt,clippy
       - uses: Swatinem/rust-cache@v2
       - run: cargo fmt --all --check
-      - run: cargo clippy --workspace --all-targets --all-features -- -D warnings
-      - run: cargo test --workspace
+      - run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+      # `--all-features`: the tests of `nuk` need its feature `testing`.
+      - run: cargo test --workspace --all-features --locked
+
+  # The oldest Rust the kit builds with, `rust-version` in `Cargo.toml`.
+  msrv:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install 1.95 --profile minimal
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo +1.95 check --workspace --locked

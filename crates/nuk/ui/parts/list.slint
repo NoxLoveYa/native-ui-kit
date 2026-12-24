@@ -92,6 +92,8 @@ export component ListBase inherits Rectangle {
     out property <length> visible-width: area.width - (area.bar ? 14px : 0px);
 
     property <int> id;
+    // The dialogs open when it was made: with more, one lies over it.
+    property <int> dialogs;
     property <int> first: floor(-root.content-y / root.row-height);
     // The row with the ring: the current one, else the first.
     property <int> at: root.current >= 0 && root.current < root.count ? root.current : root.next(0, 1);
@@ -137,7 +139,7 @@ export component ListBase inherits Rectangle {
     }
     // The row whose button has the focus may go, and then no key would reach anything.
     changed first => {
-        if (FocusMode.held && !scope.has-focus
+        if (FocusMode.held && !FocusMode.picking && FocusMode.dialogs <= root.dialogs && !scope.has-focus
             && FocusMode.held-x >= area.absolute-position.x && FocusMode.held-x < area.absolute-position.x + area.width
             && FocusMode.held-y >= area.absolute-position.y && FocusMode.held-y < area.absolute-position.y + area.height) {
             scope.focus();
@@ -151,6 +153,7 @@ export component ListBase inherits Rectangle {
     init => {
         RowTold.lists += 1;
         root.id = RowTold.lists;
+        root.dialogs = FocusMode.dialogs;
     }
     vertical-stretch: 1;
     accessible-role: list;

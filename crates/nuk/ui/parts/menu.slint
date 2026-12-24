@@ -29,7 +29,6 @@ export struct MenuRow {
 
 component MenuItem inherits Control {
     in property <MenuRow> item;
-    in property <bool> first;
     in property <bool> called;
     in property <length> picture-width;
     in property <length> picture-height;
@@ -51,14 +50,11 @@ component MenuItem inherits Control {
     background: root.hover || root.ring ? Tokens.pop-tone : transparent;
 
     changed called => {
-        if (self.called) {
+        // A disabled row does not arrive: the menu calls the next one.
+        if (self.called && self.enabled) {
             self.focus();
             root.arrived();
         }
-    }
-
-    if root.first: OnOpened {
-        opened => { root.focus(); }
     }
 
     body := HorizontalLayout {
@@ -165,17 +161,19 @@ export component Menu inherits Rectangle {
     }
     public function close() { popup.close(); }
 
+    // The row that is called, and which way the call goes on past one that can't be chosen.
     property <int> called: -1;
+    property <int> by: 1;
     property <length> left: root.absolute-position.x;
     property <length> top: root.absolute-position.y;
 
     pure function can(i: int) -> bool {
         i >= 0 && i < root.rows.length && !root.rows[i].heading && !root.rows[i].disabled
     }
-    // The next row in a direction that can be chosen (at most four in a row can't), or -1.
-    pure function next(from: int, by: int) -> int {
-        root.can(from + by) ? from + by : root.can(from + 2 * by) ? from + 2 * by : root.can(from + 3 * by) ? from + 3 * by
-            : root.can(from + 4 * by) ? from + 4 * by : root.can(from + 5 * by) ? from + 5 * by : -1
+    // Calls row `i`, which passes it on when it can't be chosen; off either end it is over.
+    function call(i: int, by: int) {
+        root.by = by;
+        root.called = i >= 0 && i < root.rows.length ? i : -1;
     }
 
     width: 0px;
@@ -200,6 +198,10 @@ export component Menu inherits Rectangle {
             drop-shadow-blur: 30px;
             drop-shadow-color: Tokens.shadow;
 
+            OnOpened {
+                opened => { root.call(root.can(root.start) ? root.start : 0, 1); }
+            }
+
             ScrollArea {
                 x: 6px;
                 y: 6px;
@@ -209,6 +211,10 @@ export component Menu inherits Rectangle {
 
                 content := VerticalLayout {
                     for row[i] in root.rows: VerticalLayout {
+                        property <bool> passes: i == root.called && !root.can(i);
+                        changed passes => {
+                            if (self.passes) { root.call(i + root.by, root.by); }
+                        }
                         padding-top: row.gap ? 6px : 0px;
 
                         if row.heading: HorizontalLayout {
@@ -224,7 +230,7 @@ export component Menu inherits Rectangle {
 
                         if !row.heading: MenuItem {
                             item: row;
-                            first: i == (root.start >= 0 ? root.start : root.next(-1, 1));
+
                             picture-width: root.picture-width;
                             picture-height: root.picture-height;
                             changed pointed => {
@@ -238,10 +244,10 @@ export component Menu inherits Rectangle {
                                 popup.close();
                             }
                             key(event) => {
-                                if (event.text == Key.UpArrow) { root.called = root.next(i, -1); return accept; }
-                                if (event.text == Key.DownArrow) { root.called = root.next(i, 1); return accept; }
-                                if (event.text == Key.Home) { root.called = root.next(-1, 1); return accept; }
-                                if (event.text == Key.End) { root.called = root.next(root.rows.length, -1); return accept; }
+                                if (event.text == Key.UpArrow) { root.call(i - 1, -1); return accept; }
+                                if (event.text == Key.DownArrow) { root.call(i + 1, 1); return accept; }
+                                if (event.text == Key.Home) { root.call(0, 1); return accept; }
+                                if (event.text == Key.End) { root.call(root.rows.length - 1, -1); return accept; }
                                 return reject;
                             }
                         }

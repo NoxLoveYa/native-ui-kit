@@ -84,7 +84,11 @@ export component Toast inherits Rectangle {
             cross-axis-self-alignment: center;
             text: root.action;
             enabled: root.open;
-            clicked => { root.clicked(); }
+            clicked => {
+                root.clicked();
+                // The button may go with its message.
+                FocusMode.lost += 1;
+            }
             changed enabled => {
                 if (!self.enabled && self.has-focus) { FocusMode.lost += 1; }
             }

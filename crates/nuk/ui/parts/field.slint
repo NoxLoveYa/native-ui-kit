@@ -1,8 +1,9 @@
 import { Tokens } from "../tokens.slint";
 import { Ground } from "control.slint";
-import { FocusMode, FocusRing, OnOpened } from "focus.slint";
+import { FieldScope, FocusMode, FocusRing, OnOpened } from "focus.slint";
 import { Icon, Icons } from "icon.slint";
 import { Words, Label } from "text.slint";
+import { Texts } from "../texts.slint";
 
 // One line of text on a tone. The base of `Field` and `Search`.
 component Input inherits Rectangle {
@@ -33,36 +34,41 @@ component Input inherits Rectangle {
         accessible-role: none;
     }
 
-    // Long text scrolls inside the field.
-    Rectangle {
-        x: root.left;
-        width: parent.width - root.left - root.right;
-        clip: true;
+    FieldScope {
+        top: root.absolute-position.y;
+        span: root.height;
 
-        input := TextInput {
-            x: min(0px, max(parent.width - self.width, parent.width - self.cursor-at - 1px));
-            property <int> number;
-            property <length> cursor-at: self.text-cursor-width + self.preferred-width;
-            width: max(parent.width, self.preferred-width + 2px);
-            height: 100%;
-            text <=> root.text;
-            enabled: root.enabled;
-            color: Tokens.ink;
-            selection-background-color: Tokens.ink;
-            selection-foreground-color: Tokens.on-ink;
-            font-family: Tokens.font;
-            font-size: Tokens.text-body;
-            vertical-alignment: center;
-            accessible-role: text-input;
-            accessible-label: root.name;
-            accessible-placeholder-text: root.hint;
-            edited => { root.edited(self.text); }
-            accepted => { root.accepted(self.text); }
-            changed has-focus => {
-                if (self.has-focus) {
-                    self.number = FocusMode.field-took(false);
-                } else {
-                    FocusMode.field-left(self.number);
+        // Long text scrolls inside the field.
+        Rectangle {
+            x: root.left;
+            width: parent.width - root.left - root.right;
+            clip: true;
+
+            input := TextInput {
+                x: min(0px, max(parent.width - self.width, parent.width - self.cursor-at - 1px));
+                property <int> number;
+                property <length> cursor-at: self.text-cursor-width + self.preferred-width;
+                width: max(parent.width, self.preferred-width + 2px);
+                height: 100%;
+                text <=> root.text;
+                enabled: root.enabled;
+                color: Tokens.ink;
+                selection-background-color: Tokens.ink;
+                selection-foreground-color: Tokens.on-ink;
+                font-family: Tokens.font;
+                font-size: Tokens.text-body;
+                vertical-alignment: center;
+                accessible-role: text-input;
+                accessible-label: root.name;
+                accessible-placeholder-text: root.hint;
+                edited => { root.edited(self.text); }
+                accepted => { root.accepted(self.text); }
+                changed has-focus => {
+                    if (self.has-focus) {
+                        self.number = FocusMode.field-took(false);
+                    } else {
+                        FocusMode.field-left(self.number);
+                    }
                 }
             }
         }
@@ -140,7 +146,7 @@ export component Field inherits VerticalLayout {
 // Filters while typing. Esc empties it first, then it is the screen's.
 export component Search inherits Rectangle {
     in-out property <string> text;
-    in property <string> hint: "Search";
+    in property <string> hint: Texts.search;
     in property <Ground> on;
     callback edited(string);
 

@@ -3,19 +3,22 @@ import { Button, ButtonKind } from "button.slint";
 import { Ground } from "control.slint";
 import { FocusMode, KeyScope, OnOpened } from "focus.slint";
 import { Soft, H2 } from "text.slint";
+import { Texts } from "../texts.slint";
 
 enum DialogButton { none, main, cancel }
 
 // A dialog on a veil over the whole window: title, text, its children, then the buttons, Cancel and the main one at
 // the right. It shows while `open` is true; the owner sets that false in `accepted` and `cancelled`. Enter does what
 // the main button does, Esc cancels. Tab stays inside, and the focus goes back to what opened it.
+// A `Dialog` always exists and only `open` changes: never put it under an `if`. Slint tells nothing when an element
+// is destroyed, so the count of open dialogs would stay up, and one made with `open` already true never shows.
 export component Dialog inherits Rectangle {
     in property <bool> open;
     in property <string> title;
     in property <string> text;
     // "" leaves a button out.
-    in property <string> main: "OK";
-    in property <string> cancel: "Cancel";
+    in property <string> main: Texts.ok;
+    in property <string> cancel: Texts.cancel;
     // A third, quiet one at the left.
     in property <string> far;
     in property <bool> main-enabled: true;
@@ -47,9 +50,10 @@ export component Dialog inherits Rectangle {
     changed open => {
         if (root.open && !root.up) {
             root.up = true;
+            // Counted first: a list in the dialog takes the number as its own.
+            FocusMode.dialogs += 1;
             popup.show();
             FocusMode.opened += 1;
-            FocusMode.dialogs += 1;
         } else if (!root.open && root.up) {
             root.up = false;
             popup.close();
