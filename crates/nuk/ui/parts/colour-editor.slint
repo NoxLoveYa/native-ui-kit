@@ -1,3 +1,4 @@
+import { Texts } from "../texts.slint";
 import { Tokens } from "../tokens.slint";
 import { Button, ButtonKind } from "button.slint";
 import { ColourCode } from "colour-code.slint";
@@ -5,18 +6,6 @@ import { Ground } from "control.slint";
 import { FocusMode, FocusRing, KeyScope, OnOpened } from "focus.slint";
 import { Icon, Icons } from "icon.slint";
 import { TipCard } from "tip.slint";
-
-// The words of a `ColourField` that its editor shows or says.
-export struct ColourWords {
-    remove: string,
-    last: string,
-    shade: string,
-    saturation: string,
-    brightness: string,
-    hue: string,
-    code: string,
-    wrong: string,
-}
 
 // The handle of the shades and the hues: the colour itself in a white ring with a dark line around it, so it shows on
 // every colour.
@@ -174,7 +163,6 @@ component CodeField inherits Rectangle {
 export component ColourEditor inherits VerticalLayout {
     // As the app has it.
     in property <color> colour;
-    in property <ColourWords> words;
     in property <bool> has-remove;
     in property <bool> can-remove;
     // A code of three digits stands there, which may be half of a longer one: Enter takes it, or leaving. Whoever closes
@@ -248,9 +236,9 @@ export component ColourEditor inherits VerticalLayout {
         ring-offset: 2px;
         background: @linear-gradient(90deg, #ffffff 0%, hsv(root.hue, 1, 1) 100%);
         accessible-role: slider;
-        accessible-label: root.words.shade;
-        accessible-value: ColourCode.of(root.made) + ", " + root.words.saturation + " " + round(root.saturation * 100) + "%, "
-            + root.words.brightness + " " + round(root.brightness * 100) + "%";
+        accessible-label: Texts.colour-shade;
+        accessible-value: Texts.colour-shade-value.replace-all("{code}", ColourCode.of(root.made))
+            .replace-all("{saturation}", round(root.saturation * 100)).replace-all("{brightness}", round(root.brightness * 100));
         accessible-action-increment => { self.stepped(1, 0, false); }
         accessible-action-decrement => { self.stepped(-1, 0, false); }
         held(x, y) => { root.set(root.hue, x, 1 - y); }
@@ -290,7 +278,7 @@ export component ColourEditor inherits VerticalLayout {
         reach: 6px;
         background: @linear-gradient(90deg, #ff0000 0%, #ffff00 16.6%, #00ff00 33.3%, #00ffff 50%, #0000ff 66.6%, #ff00ff 83.3%, #ff0000 100%);
         accessible-role: slider;
-        accessible-label: root.words.hue;
+        accessible-label: Texts.colour-hue;
         accessible-value: round(root.hue);
         accessible-value-minimum: 0;
         accessible-value-maximum: 360;
@@ -317,7 +305,7 @@ export component ColourEditor inherits VerticalLayout {
             horizontal-stretch: 1;
             text <=> root.code;
             wrong: root.wrong;
-            name: root.wrong ? root.words.code + ". " + root.words.wrong : root.words.code;
+            name: root.wrong ? Texts.colour-code + ". " + Texts.colour-wrong : Texts.colour-code;
             // The colour follows while a whole code stands there.
             edited => {
                 let read = ColourCode.read(root.code);
@@ -346,7 +334,7 @@ export component ColourEditor inherits VerticalLayout {
                 y: -self.height - 6px;
                 width: self.preferred-width;
                 height: self.preferred-height;
-                text: root.words.wrong;
+                text: Texts.colour-wrong;
                 accessible-role: AccessibleRole.text;
                 accessible-label: self.text;
                 accessible-live-region: AccessibleLiveness.assertive;
@@ -360,8 +348,8 @@ export component ColourEditor inherits VerticalLayout {
             small: true;
             on: Ground.pop;
             icon: Icons.trash;
-            name: root.words.remove;
-            tip: root.can-remove ? root.words.remove : root.words.last;
+            name: Texts.colour-remove;
+            tip: root.can-remove ? Texts.colour-remove : Texts.colour-last;
             enabled: root.can-remove;
             clicked => { root.removed(); }
         }

@@ -219,7 +219,7 @@ behind the one on screen; a message without a button never takes the place of a 
   their value as words. Messages and bands are polite live regions, errors assertive.
 - A long list and a pick list are one Tab stop with the role `list`; their rows are `list-item`, with a check in a pick list.
   Choice cards are a `radio-group`.
-- The swatches of a colour field and its plus are one Tab stop: a `groupbox` of buttons. The app names the swatches ("Colour 2 of
+- The swatches of a colour field and its plus are one Tab stop: a `groupbox` of buttons. The swatches have names ("Colour 2 of
   3"), the code follows. The shades and the hue are sliders.
 - Text has a contrast of at least 4.5:1 on every surface. Targets are at least 28 high; a `Link`, which stands in a line of text, is 24.
 

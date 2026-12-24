@@ -21,7 +21,7 @@ use crate::{SHOTS, log, open};
 slint::slint! {
     #[edition = "1.19"]
 
-    import { ColourField, Tokens } from "../../../crates/nuk/ui/nuk.slint";
+    import { ColourField, Dialog, ListRow, ListView, Texts, Tokens } from "../../../crates/nuk/ui/nuk.slint";
 
     export component Small inherits Window {
         in-out property <[color]> colours;
@@ -37,7 +37,11 @@ slint::slint! {
             Tokens.window-width = root.width;
             Tokens.window-height = root.height;
         }
-        init => { root.size(); }
+        init => {
+            root.size();
+            Texts.colour-name = "Von {count} Farben die {n}.";
+            Texts.colour-add = "Neue Farbe";
+        }
         changed width => { root.size(); }
         changed height => { root.size(); }
         forward-focus: field;
@@ -50,12 +54,59 @@ slint::slint! {
             most: root.most;
             enabled: root.turned-on;
             colours: root.colours;
-            swatch-name(i) => { "Farbe " + (i + 1) + " von " + root.colours.length }
-            add-text: "Neue Farbe";
             edited(i, colour) => { root.colours[i] = colour; root.log += "edited" + i + ";"; }
             added(colour) => { root.colours.push(colour); root.log += "added;"; }
             removed(i) => { root.colours.remove(i); root.log += "removed" + i + ";"; }
             moved(from, to) => { root.log += "moved" + from + "-" + to + ";"; }
+        }
+    }
+
+    // Over a long list, and in a dialog.
+    export component Meeting inherits Window {
+        in-out property <[color]> colours: [#ff8800, #0088ff];
+        in-out property <length> list-at;
+        in-out property <bool> asks;
+        in-out property <string> log;
+
+        function size() {
+            Tokens.window-width = root.width;
+            Tokens.window-height = root.height;
+        }
+        changed width => { root.size(); }
+        changed height => { root.size(); }
+        forward-focus: field;
+
+        field := ColourField {
+            y: 0px;
+            width: 300px;
+            colours: root.colours;
+            removed(i) => { root.log += "removed" + i + ";"; }
+        }
+
+        Rectangle {
+            y: 60px;
+            height: root.height - 60px;
+
+            list := ListView {
+                count: 100;
+                content-y <=> root.list-at;
+
+                for i in 100: ListRow {
+                    index: i;
+                    look: list.look;
+                }
+            }
+        }
+
+        Dialog {
+            open: root.asks;
+            title: "Label";
+            cancelled => { root.asks = false; }
+
+            ColourField {
+                colours: root.colours;
+                edited(i, colour) => { root.log += "edited" + i + ";"; }
+            }
         }
     }
 }
@@ -583,8 +634,8 @@ fn a_screen_reader_hears_the_names_given() {
         heard(&root),
         [
             "Farben",
-            "Farbe 1 von 2, #FF8800",
-            "Farbe 2 von 2, #000000",
+            "Von 2 Farben die 1., #FF8800",
+            "Von 2 Farben die 2., #000000",
             "Neue Farbe"
         ]
     );
@@ -596,7 +647,7 @@ fn a_screen_reader_hears_the_names_given() {
     assert_eq!(
         heard_in_editor(&window),
         [
-            "Farbe 2 von 2",
+            "Von 2 Farben die 2.",
             "Shade: #000000, saturation 0%, brightness 0%",
             "Hue: 0",
             "Colour code: #000000",
@@ -678,6 +729,47 @@ fn the_editor_stays_inside_the_window() {
     settle();
     render();
     inside("smaller");
+}
+
+#[test]
+fn rows_that_move_under_the_editor_do_not_take_its_focus() {
+    let window = nuk::testing::open(Meeting::new, 600, 600);
+    settle();
+    press(Key::Return);
+    assert!(editor(&window).is_some());
+    // On to the button that removes.
+    for _ in 0..3 {
+        press(Key::Tab);
+    }
+    window.set_list_at(-400.0);
+    settle();
+    press(Key::Return);
+    assert_eq!(window.get_log(), "removed0;");
+}
+
+#[test]
+fn esc_closes_the_editor_before_the_dialog_around_it() {
+    let window = nuk::testing::open(Meeting::new, 600, 600);
+    window.set_asks(true);
+    settle();
+    let dialog = editor(&window);
+    press(Key::Tab);
+    press(Key::Return);
+    let [x, y, wide, high] = editor(&window).unwrap();
+    assert!(wide == 264.0 && x >= 8.0 && y >= 8.0 && x + wide <= 592.0 && y + high <= 592.0);
+    press(Key::Home);
+    assert_eq!(window.get_log(), "edited0;");
+    press(Key::Escape);
+    assert!(window.get_asks());
+    assert_eq!(editor(&window), dialog);
+    // The swatch has the focus again.
+    press(Key::RightArrow);
+    press(Key::Return);
+    press(Key::Home);
+    assert_eq!(window.get_log(), "edited0;edited1;");
+    press(Key::Escape);
+    press(Key::Escape);
+    assert!(!window.get_asks());
 }
 
 #[test]

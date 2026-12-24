@@ -16,4 +16,15 @@ export global Texts {
     in-out property <string> cancel: "Cancel";
     in-out property <string> search: "Search";
     in-out property <string> back: "Back";
+    // A `ColourField`. What stands in braces is replaced: "Colour 2 of 3". The first is the default of `swatch-name`.
+    in-out property <string> colour-name: "Colour {n} of {count}";
+    in-out property <string> colour-add: "Add a colour";
+    in-out property <string> colour-remove: "Remove this colour";
+    // Why the only colour can't be removed.
+    in-out property <string> colour-last: "One colour has to stay";
+    in-out property <string> colour-shade: "Shade";
+    in-out property <string> colour-shade-value: "{code}, saturation {saturation}%, brightness {brightness}%";
+    in-out property <string> colour-hue: "Hue";
+    in-out property <string> colour-code: "Colour code";
+    in-out property <string> colour-wrong: "Use a code like #FF8800";
 }
