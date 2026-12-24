@@ -13,6 +13,8 @@
 //! }
 //! ```
 
+#![warn(missing_docs)]
+
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,

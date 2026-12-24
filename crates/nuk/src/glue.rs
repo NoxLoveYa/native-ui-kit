@@ -61,6 +61,16 @@ pub struct Message<'a> {
 /// ```
 ///
 /// The `.slint` file of the window exports `Tokens`, `Frame` and `Shell`; `ResizeEdge` comes with `Frame`.
+///
+/// An app with a `Frame`, `Shell` or `Tokens` type of its own puts both lines in a module of their own:
+///
+/// ```ignore
+/// mod ui {
+///     slint::include_modules!();
+///     nuk::glue!(MainWindow);
+/// }
+/// use ui::MainWindow;
+/// ```
 #[macro_export]
 macro_rules! glue {
     ($window:ident) => {

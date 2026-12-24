@@ -10,6 +10,8 @@ enum DialogButton { none, main, cancel }
 // A dialog on a veil over the whole window: title, text, its children, then the buttons, Cancel and the main one at
 // the right. It shows while `open` is true; the owner sets that false in `accepted` and `cancelled`. Enter does what
 // the main button does, Esc cancels. Tab stays inside, and the focus goes back to what opened it.
+// A `Dialog` always exists and only `open` changes: never put it under an `if`. Slint tells nothing when an element
+// is destroyed, so the count of open dialogs would stay up, and one made with `open` already true never shows.
 export component Dialog inherits Rectangle {
     in property <bool> open;
     in property <string> title;
