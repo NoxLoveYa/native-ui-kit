@@ -21,3 +21,10 @@ windows-sys = { workspace = true, features = [
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
+
+# For the tests that run on a desktop of their own.
+[target.'cfg(windows)'.dev-dependencies]
+windows-sys = { workspace = true, features = [
+    "Win32_System_DataExchange",
+    "Win32_System_StationsAndDesktops",
+] }

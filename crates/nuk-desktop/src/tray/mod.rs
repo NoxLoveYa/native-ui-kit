@@ -170,10 +170,12 @@ impl TrayHandle {
         self.wake();
     }
 
-    /// Ends [`Tray::run_loop`], also one that has not started yet. It does not end a loop the app runs itself.
+    /// Ends [`Tray::run_loop`], also one that has not started yet, and closes the tray menu if it is open. It does
+    /// not end a loop the app runs itself.
     pub fn quit(&self) {
         self.shared.quit.store(true, Ordering::Release);
-        self.wake();
+        #[cfg(windows)]
+        win::wake_to_quit(&self.shared);
     }
 
     fn wake(&self) {
