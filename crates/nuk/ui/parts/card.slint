@@ -1,16 +1,16 @@
 import { Tokens, Curve } from "../tokens.slint";
 import { Button } from "button.slint";
 import { Control } from "control.slint";
-import { CoverGroup, Covers } from "covers.slint";
+import { Covers } from "covers.slint";
 import { CardMenu, MenuArea } from "card-menu.slint";
 import { FocusMode } from "focus.slint";
 import { MenuButton, MenuRow } from "menu.slint";
 import { Icon, Icons } from "icon.slint";
-import { RolePill, RoleRow, RoleWord } from "role.slint";
+import { Mark, MarkPill, MarkRow } from "mark.slint";
 import { Words, Label, H3 } from "text.slint";
 
-// The focus on a picture of lighting. It lies inside the picture, because the chosen one has its ring outside, and
-// between two lines of the page, because the light under it can have any colour.
+// The focus on a picture. It lies inside the picture, because the chosen one has its ring outside, and between two
+// lines of the page, because the picture under it can have any colour.
 export component PictureRing inherits Rectangle {
     in property <bool> shown;
     in property <length> radius: Tokens.radius-card;
@@ -36,18 +36,20 @@ export component PictureRing inherits Rectangle {
     }
 }
 
-// A picture of a lighting. It tells `Covers` its size, when it is in view and when the pointer is on it, and Rust
-// puts the picture where the screen reads `picture` from. Until then it is `sheet`.
+// A picture with round corners. Without a `group` it fills its place with `picture`. With one the app draws it to
+// size: it tells `Covers` its size, when it is in view and when the pointer is on it, and is `sheet` until then.
 export component Picture inherits Rectangle {
     in property <image> picture;
-    in property <CoverGroup> group;
+    in property <string> group;
     in property <int> index;
     in property <bool> hover;
-    // The keys are on its card: `PictureRing`.
+    // Its card has the focus of the keyboard: `PictureRing`.
     in property <bool> focused;
-    // The picture has the page in its corners. Lying on something else, name that colour and it covers them; the
-    // frame for it reaches 6 px out of the picture.
+    // What it lies on, when that is not the page: a frame of this colour covers the corners and reaches 6 px out,
+    // 8 px of a large card. A picture of a group has the page in its corners and needs none there.
     in property <color> corners: Tokens.page;
+    // From the corner of the square to the round one.
+    property <length> reach: ceil(root.border-radius / 1px * 0.42) * 1px;
 
     property <int> px-width: floor(root.width / 1phx + 0.5);
     property <int> px-height: floor(root.height / 1phx + 0.5);
@@ -57,7 +59,7 @@ export component Picture inherits Rectangle {
         && root.absolute-position.x + root.width > 0px;
 
     function size() {
-        if (root.index == 0 && root.px-width > 0 && root.px-height > 0) {
+        if (root.group != "" && root.index == 0 && root.px-width > 0 && root.px-height > 0) {
             Covers.sized(root.group, root.px-width, root.px-height);
         }
     }
@@ -65,16 +67,29 @@ export component Picture inherits Rectangle {
     border-radius: Tokens.radius-card;
     background: Tokens.sheet;
 
+    function tell-seen() {
+        if (root.group != "") { Covers.seen(root.group, root.index, root.seen); }
+    }
+
     init => {
         root.size();
-        Covers.seen(root.group, root.index, root.seen);
+        root.tell-seen();
     }
     changed px-width => { root.size(); }
     changed px-height => { root.size(); }
-    changed seen => { Covers.seen(root.group, root.index, root.seen); }
-    changed hover => { Covers.hovered(root.group, root.index, root.hover); }
+    changed seen => { root.tell-seen(); }
+    changed hover => {
+        if (root.group != "") { Covers.hovered(root.group, root.index, root.hover); }
+    }
 
-    if root.picture.width > 0: Image {
+    if root.group == "" && root.picture.width > 0: Image {
+        width: 100%;
+        height: 100%;
+        source: root.picture;
+        image-fit: cover;
+    }
+
+    if root.group != "" && root.picture.width > 0: Image {
         // Pixel for pixel: a picture of another size is only there until the new one is drawn.
         x: 0px;
         y: 0px;
@@ -84,14 +99,14 @@ export component Picture inherits Rectangle {
         image-rendering: pixelated;
     }
 
-    if root.corners != Tokens.page: Rectangle {
-        x: -6px;
-        y: -6px;
-        width: root.width + 12px;
-        height: root.height + 12px;
-        border-width: 6px;
+    if root.corners != Tokens.page || (root.group == "" && root.picture.width > 0): Rectangle {
+        x: -root.reach;
+        y: -root.reach;
+        width: root.width + 2 * root.reach;
+        height: root.height + 2 * root.reach;
+        border-width: root.reach;
         border-color: root.corners;
-        border-radius: root.border-radius + 6px;
+        border-radius: root.border-radius + root.reach;
     }
 
     Rectangle {
@@ -122,7 +137,7 @@ component Chosen inherits Rectangle {
     }
 }
 
-// A word on the corner of a picture: "In My looks".
+// A word on the corner of a picture.
 export component Badge inherits Rectangle {
     in property <string> text;
     in property <string> icon: Icons.bookmark;
@@ -157,7 +172,7 @@ export component Badge inherits Rectangle {
 // What a card of a group has: its place, and the arrows between cards. The owner has one `property <int> called: -1`
 // for the group and binds it to every card (`called <=> root.called`).
 export component GroupCard inherits Control {
-    in property <CoverGroup> group;
+    in property <string> group;
     in property <int> index;
     in property <int> count;
     // Cards beside each other; a strip has them all in one row.
@@ -208,15 +223,14 @@ export component GroupCard inherits Control {
     }
 }
 
-// A small card: a picture and its name, one of a group with one chosen. Bind `width`; `picture-height` is
-// `Tokens.card-height` in the strip and `Tokens.effect-height` in the effect picker.
+// A small card: a picture and its name, one of a group with one chosen. Bind `width`.
 export component Card inherits GroupCard {
     in property <image> picture;
     in property <string> text;
     // Second-level words right of the name: "Not saved".
     in property <string> note;
-    // What it is made of: its marks, and in words for assistive technology.
-    in property <[RoleWord]> made;
+    // What it is made of: its icons, and in words for assistive technology.
+    in property <[Mark]> made;
     in property <string> made-text;
     in property <bool> chosen;
     in property <length> picture-height: Tokens.card-height;
@@ -280,10 +294,10 @@ export component Card inherits GroupCard {
             accessible-role: none;
         }
 
-        if root.made.length > 0: RoleRow {
+        if root.made.length > 0: MarkRow {
             cross-axis-self-alignment: center;
-            parts: root.made;
-            marks-only: true;
+            marks: root.made;
+            icons-only: true;
             tint: root.chosen || root.hover ? Tokens.ink : Tokens.soft;
         }
     }
@@ -293,7 +307,7 @@ export component Card inherits GroupCard {
 // its buttons, then out of the group; the arrows move between pictures.
 export component LargeCard inherits Rectangle {
     in property <image> picture;
-    in property <CoverGroup> group;
+    in property <string> group;
     in property <int> index;
     in property <int> count;
     in property <int> columns: 3;
@@ -303,7 +317,7 @@ export component LargeCard inherits Rectangle {
     in property <string> line-icon;
     in property <string> badge;
     // What it is made of, on the picture, and the same in words.
-    in property <[RoleWord]> made;
+    in property <[Mark]> made;
     in property <string> made-text;
     in property <bool> chosen;
     in property <string> action;
@@ -363,10 +377,10 @@ export component LargeCard inherits Rectangle {
             text: root.badge;
         }
 
-        if root.made.length > 0: RolePill {
+        if root.made.length > 0: MarkPill {
             x: 8px;
             y: parent.height - self.height - 8px;
-            parts: root.made;
+            marks: root.made;
         }
     }
 

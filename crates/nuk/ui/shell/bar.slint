@@ -1,10 +1,8 @@
 import { Tokens, Curve } from "../tokens.slint";
-import { KeyboardButton } from "../keyboard/button.slint";
-import { Button, ButtonKind } from "../parts/button.slint";
 import { Control } from "../parts/control.slint";
 import { Icon, Icons } from "../parts/icon.slint";
 import { Words } from "../parts/text.slint";
-import { Screen, Shell } from "state.slint";
+import { Frame } from "state.slint";
 
 component NavItem inherits Control {
     in property <string> text;
@@ -57,22 +55,21 @@ component WindowButton inherits Control {
     }
 }
 
-// The top of the window: the name, the three places, the keyboard, settings and the buttons of the window. It is
-// the title bar too: dragging it moves the window, a double click maximises or restores it, a right click opens the
-// system menu.
+// The top of the window: the name of the app, its places, its own buttons (the children, `ButtonKind.quiet` and `strong`)
+// and the buttons of the window. When the app draws the frame it is the title bar too: dragging it moves the window, a
+// double click maximises or restores it, a right click opens the system menu.
 export component Bar inherits Rectangle {
-    // The app draws the frame of the window: with buttons, and the bar moves it.
-    in property <bool> framed;
-    in property <bool> maximised;
-    callback menu-requested(length, length);
-    callback drag-requested();
-    callback minimise();
-    callback toggle-maximise();
-    callback close-window();
+    in property <string> name;
+    in property <[string]> places;
+    // The place on show, also for the screens inside it; -1: none of them.
+    in property <int> current;
+    callback picked(int);
 
+    y: 0px;
+    z: 1;
     height: Tokens.bar;
 
-    if root.framed: TouchArea {
+    if Frame.custom: TouchArea {
         // The OS move loop ends on the button release, so it starts only once the pointer really moves: a plain
         // click or double click never enters it.
         property <bool> drag-sent;
@@ -83,7 +80,7 @@ export component Bar inherits Rectangle {
                 self.drag-sent = false;
                 self.left-pressed = event.button == PointerEventButton.left;
                 if (event.button == PointerEventButton.right) {
-                    root.menu-requested(self.mouse-x, self.mouse-y);
+                    Frame.menu(self.mouse-x, self.mouse-y);
                 }
             }
         }
@@ -91,18 +88,18 @@ export component Bar inherits Rectangle {
             if (self.pressed && self.left-pressed && !self.drag-sent
                 && (abs(self.mouse-x - self.pressed-x) > 3px || abs(self.mouse-y - self.pressed-y) > 3px)) {
                 self.drag-sent = true;
-                root.drag-requested();
+                Frame.drag();
             }
         }
-        double-clicked => { root.toggle-maximise(); }
+        double-clicked => { Frame.toggle-maximise(); }
     }
 
     HorizontalLayout {
         padding-left: Tokens.gutter;
-        padding-right: root.framed ? 0px : Tokens.gutter - 10px;
+        padding-right: Frame.custom ? 0px : Tokens.gutter - 10px;
 
         Words {
-            text: "led-setter";
+            text: root.name;
             font-weight: 700;
             letter-spacing: self.font-size * -0.02;
             horizontal-stretch: 0;
@@ -115,62 +112,43 @@ export component Bar inherits Rectangle {
             spacing: 2px;
             horizontal-stretch: 0;
 
-            NavItem {
+            for place[i] in root.places: NavItem {
                 cross-axis-self-alignment: center;
-                text: "Lighting";
-                here: Shell.screen == Screen.lighting || Shell.screen == Screen.customise || Shell.screen == Screen.layers
-                    || Shell.screen == Screen.keys || Shell.screen == Screen.picker;
-                clicked => { Shell.go(Screen.lighting); }
-            }
-
-            NavItem {
-                cross-axis-self-alignment: center;
-                text: "Presets";
-                here: Shell.screen == Screen.presets || Shell.screen == Screen.preset || Shell.screen == Screen.match;
-                clicked => { Shell.go(Screen.presets); }
-            }
-
-            NavItem {
-                cross-axis-self-alignment: center;
-                text: "My looks";
-                here: Shell.screen == Screen.looks;
-                clicked => { Shell.go(Screen.looks); }
+                text: place;
+                here: i == root.current;
+                clicked => { root.picked(i); }
             }
         }
 
         Rectangle { horizontal-stretch: 1; min-width: 16px; }
 
-        KeyboardButton { cross-axis-self-alignment: center; }
+        HorizontalLayout {
+            horizontal-stretch: 0;
+            cross-axis-alignment: center;
 
-        Button {
-            cross-axis-self-alignment: center;
-            kind: ButtonKind.quiet;
-            strong: true;
-            icon: Icons.gear;
-            tip: "Settings";
-            clicked => { Shell.go(Screen.settings); }
+            @children
         }
 
-        if root.framed: HorizontalLayout {
+        if Frame.custom: HorizontalLayout {
             padding-left: 6px;
             horizontal-stretch: 0;
 
             WindowButton {
                 name: "Minimise";
                 glyph: Icons.minimise;
-                clicked => { root.minimise(); }
+                clicked => { Frame.minimise(); }
             }
 
             WindowButton {
-                name: root.maximised ? "Restore" : "Maximise";
-                glyph: root.maximised ? Icons.restore : Icons.maximise;
-                clicked => { root.toggle-maximise(); }
+                name: Tokens.maximised ? "Restore" : "Maximise";
+                glyph: Tokens.maximised ? Icons.restore : Icons.maximise;
+                clicked => { Frame.toggle-maximise(); }
             }
 
             WindowButton {
                 name: "Close";
                 glyph: Icons.close;
-                clicked => { root.close-window(); }
+                clicked => { Frame.close(); }
             }
         }
     }

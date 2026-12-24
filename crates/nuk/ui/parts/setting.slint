@@ -1,0 +1,57 @@
+import { Tokens } from "../tokens.slint";
+import { GroupTitle, Label, Words } from "text.slint";
+
+// A setting: its name and a line of help at the left, its control (the child) at the right. Without the line it is as
+// high as a `SliderRow`, for the column beside a stage.
+export component SettingRow inherits Rectangle {
+    in property <string> title;
+    in property <string> text;
+    // Dims the words; the control has its own `enabled`.
+    in property <bool> enabled: true;
+
+    height: root.text != "" ? 60px : 36px;
+
+    HorizontalLayout {
+        spacing: root.text != "" ? 24px : 14px;
+
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 1px;
+
+            Words {
+                min-width: 0px;
+                text: root.title;
+                font-weight: Tokens.weight-strong;
+                overflow: elide;
+                opacity: root.enabled ? 1 : 0.45;
+            }
+
+            if root.text != "": Label {
+                min-width: 0px;
+                text: root.text;
+                overflow: elide;
+                opacity: root.enabled ? 1 : 0.45;
+            }
+        }
+
+        HorizontalLayout {
+            horizontal-stretch: 0;
+            cross-axis-alignment: center;
+            spacing: 12px;
+
+            @children
+        }
+    }
+}
+
+// Settings with one name on a page. Groups stand 20 px apart.
+export component SettingGroup inherits VerticalLayout {
+    in property <string> title;
+
+    GroupTitle { text: root.title; }
+
+    Rectangle { height: 4px; }
+
+    @children
+}
