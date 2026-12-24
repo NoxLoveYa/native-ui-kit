@@ -14,6 +14,7 @@ mod screens;
 mod scroll;
 mod settings;
 mod sizes;
+mod small;
 mod texts;
 mod together;
 mod window;

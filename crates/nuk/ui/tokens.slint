@@ -14,6 +14,8 @@ export global Tokens {
     in-out property <bool> maximised;
     out property <bool> narrow: root.window-width <= 1000px;
     out property <bool> low: root.window-height <= 640px;
+    // A `SmallWindow`: one thing to do, and a dock with one row.
+    out property <bool> small: root.window-height <= 480px;
 
     // Surfaces. `tone` is a control or a chosen row on the page or a sheet, `tone-2` the same under the pointer.
     out property <color> page: root.dark ? #171614 : #f1eee9;
@@ -74,7 +76,7 @@ export global Tokens {
     out property <length> bar: 52px;
     out property <length> head: root.low ? 64px : 80px;
     out property <length> head-page: root.head + 16px;
-    out property <length> dock: root.low ? 172px : 196px;
+    out property <length> dock: root.small ? 96px : root.low ? 172px : 196px;
     out property <length> dock-pad: root.low ? 14px : 20px;
     // The column of settings beside the stage, and the space between them.
     out property <length> side: root.narrow ? 240px : 264px;

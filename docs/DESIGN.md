@@ -71,6 +71,10 @@ All values are in `ui/tokens.slint`. An app uses them and has no colour or text 
   `Side` does. A stage without an edge may reach under the head.
 - **Pages** (`PageScreen`) are lists and forms: `Head { page: true; }`, a `FilterRow` when there is one, a `PageBody` that
   scrolls.
+- A **small window** (`SmallWindow`) is for one task, such as an installer. It is 560x420 and has no other size: its bar has no
+  places and only minimise and close, and nothing maximises it. Its dock is 96 high and has one row: a switch at the left and
+  the buttons at the right, or a progress bar. Icon, h1 and one sentence stand above the dock and stay where they are when the
+  words change.
 - A dock is plain, or a sheet (`sheet: true`) when it has settings. `bare` gives its content the whole width.
 - A head has at most one main button. The back button leads out of a task inside the screen, else to the parent. `sub-gap`
   moves the line under the title down, where its `sub-action` needs room.

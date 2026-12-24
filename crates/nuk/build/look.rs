@@ -14,6 +14,7 @@ const LEFT_OUT: &[&str] = &[
     "maximised",
     "narrow",
     "low",
+    "small",
     "text-h1",
     "track-h1",
     "gutter",

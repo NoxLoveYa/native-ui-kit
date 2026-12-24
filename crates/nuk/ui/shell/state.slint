@@ -16,9 +16,11 @@ export global Frame {
     callback close();
 }
 
-// Internal. The height of the window, in the step in which it changes; the sizes in `Tokens` come one later.
+// Internal. The height of the window, in the step in which it changes; the sizes in `Tokens` come one later. And
+// whether it has one size only: no way to maximise it.
 export global Room {
     in-out property <length> height: 700px;
+    in-out property <bool> fixed;
 }
 
 export global Shell {

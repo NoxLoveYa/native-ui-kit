@@ -3,7 +3,7 @@ import { Control } from "../parts/control.slint";
 import { Icon, Icons } from "../parts/icon.slint";
 import { Words } from "../parts/text.slint";
 import { Texts } from "../texts.slint";
-import { Frame } from "state.slint";
+import { Frame, Room } from "state.slint";
 
 component NavItem inherits Control {
     in property <string> text;
@@ -58,7 +58,7 @@ component WindowButton inherits Control {
 
 // The top of the window: the name of the app, its places, its own buttons (the children, `ButtonKind.quiet` and `strong`)
 // and the buttons of the window. When the app draws the frame it is the title bar too: dragging it moves the window, a
-// double click maximises or restores it, a right click opens the system menu.
+// double click maximises or restores it, a right click opens the system menu. A `SmallWindow` is never maximised.
 export component Bar inherits Rectangle {
     in property <string> name;
     in property <[string]> places;
@@ -95,7 +95,9 @@ export component Bar inherits Rectangle {
                 Frame.drag();
             }
         }
-        double-clicked => { Frame.toggle-maximise(); }
+        double-clicked => {
+            if (!Room.fixed) { Frame.toggle-maximise(); }
+        }
     }
 
     HorizontalLayout {
@@ -143,7 +145,7 @@ export component Bar inherits Rectangle {
                 clicked => { Frame.minimise(); }
             }
 
-            WindowButton {
+            if !Room.fixed: WindowButton {
                 name: Tokens.maximised ? Texts.restore : Texts.maximise;
                 glyph: Tokens.maximised ? Icons.restore : Icons.maximise;
                 clicked => { Frame.toggle-maximise(); }

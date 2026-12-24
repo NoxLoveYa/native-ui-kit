@@ -158,7 +158,19 @@ export component AppWindow inherits Window {
         border-radius: 8px;
     }
 
-    if Frame.custom && !root.maximized: ResizeEdges {
+    if Frame.custom && !root.maximized && !Room.fixed: ResizeEdges {
         start(edge) => { Frame.resize(edge); }
     }
+}
+
+// A window for one task, such as an installer: that of an app, but small and of one size. It can be minimised and
+// closed, not maximised or resized, and no edge of the screen makes it larger. A stage screen has a dock of one row in it.
+export component SmallWindow inherits AppWindow {
+    min-width: 560px;
+    max-width: 560px;
+    preferred-width: 560px;
+    min-height: 420px;
+    max-height: 420px;
+    preferred-height: 420px;
+    init => { Room.fixed = true; }
 }
