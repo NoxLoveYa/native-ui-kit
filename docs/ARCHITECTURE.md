@@ -54,6 +54,17 @@ fn main() -> Result<(), slint::PlatformError> {
 
 `README.md` has the lines of `Cargo.toml`, `build.rs` and the main `.slint` file.
 
+## The look without a window
+
+For what an app draws with its own renderer, such as a floating overlay: `nuk::look` holds the colours (`DARK`,
+`LIGHT`), the sizes, weights and motion values that do not depend on the window size, the font file and the icon paths;
+`nuk::system_dark()` and `nuk::system_reduced_motion()` say what the system wants. None of it needs a window, but the
+crate still builds Slint, so the app turns on a renderer like any other.
+
+`crates/nuk/build/look.rs` writes these constants from `tokens.slint` and `parts/icon.slint`, so a new token or icon is
+there after the next build. A line it cannot read stops the build. A token that depends on the window size goes into its
+list `LEFT_OUT`.
+
 ## The `Kit`
 
 `attach` follows the theme of the system until `set_theme`. It takes the one winit event hook of the window.

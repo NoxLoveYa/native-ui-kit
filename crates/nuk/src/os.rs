@@ -1,5 +1,15 @@
 //! The settings of the system the kit follows. Windows only: elsewhere nothing is known.
 
+/// Apps are set to dark in the system, or `None` where that is not known (all but Windows).
+pub fn system_dark() -> Option<bool> {
+    apps_dark()
+}
+
+/// The system asks for no animation, or `None` where that is not known (all but Windows).
+pub fn system_reduced_motion() -> Option<bool> {
+    cfg!(windows).then(reduced_motion)
+}
+
 /// "Show animations in Windows" is off. An answer the OS refuses to give counts as on.
 #[cfg(windows)]
 pub(crate) fn reduced_motion() -> bool {

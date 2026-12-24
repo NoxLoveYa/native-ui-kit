@@ -31,6 +31,7 @@ use winit::window::Theme as SystemTheme;
 
 mod frame;
 mod glue;
+pub mod look;
 mod os;
 mod theme;
 mod toast;
@@ -41,6 +42,7 @@ pub mod testing;
 pub use frame::install_backend;
 #[doc(hidden)]
 pub use glue::{Glue, Message, Request};
+pub use os::{system_dark, system_reduced_motion};
 pub use theme::Theme;
 
 type With = Box<dyn Fn(&mut dyn FnMut(&dyn Glue, &slint::Window))>;
