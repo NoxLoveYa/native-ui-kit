@@ -68,6 +68,9 @@ export component Bar inherits Rectangle {
 
     y: 0px;
     z: 1;
+    // Slint sees the `z` at a use only when it copies the bar into it, which by itself it does for a use with children
+    // only. This property makes it do so always; `false` caches nothing.
+    cache-rendering-hint: false;
     height: Tokens.bar;
 
     if Frame.custom: TouchArea {

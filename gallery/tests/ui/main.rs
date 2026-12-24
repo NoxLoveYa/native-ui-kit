@@ -1,5 +1,6 @@
 //! What the widgets do with the pointer and the keys, and pictures of all of them in `target/tmp/shots`.
 
+mod bar;
 mod colours;
 mod entry;
 mod errors;
