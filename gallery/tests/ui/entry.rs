@@ -58,6 +58,11 @@ fn box_height() -> usize {
 
 /// What a screen reader calls by this name.
 fn named(window: &impl slint::ComponentHandle, name: &str) -> ItemRc {
+    find_named(window, name).expect("something has this name")
+}
+
+/// The same, or nothing.
+pub(crate) fn find_named(window: &impl slint::ComponentHandle, name: &str) -> Option<ItemRc> {
     fn find(item: &ItemRc, name: &str) -> Option<ItemRc> {
         let label = item.accessible_string_property(AccessibleStringProperty::Label);
         if label.is_some_and(|l| l == name) {
@@ -66,7 +71,7 @@ fn named(window: &impl slint::ComponentHandle, name: &str) -> ItemRc {
         accessible_descendents(item).find_map(|child| find(&child, name))
     }
     let root = ItemRc::new_root(WindowInner::from_pub(window.window()).component());
-    find(&root, name).expect("something has this name")
+    find(&root, name)
 }
 
 /// The value a screen reader gets: the one of the element, then the text that the bridge to the screen reader puts in

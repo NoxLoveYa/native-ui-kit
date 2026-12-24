@@ -1,4 +1,5 @@
 import { Tokens } from "../tokens.slint";
+import { Link } from "button.slint";
 import { Ground } from "control.slint";
 import { FieldScope, FocusRing, OnOpened } from "focus.slint";
 import { Icon, Icons } from "icon.slint";
@@ -96,12 +97,51 @@ export component FieldError inherits HorizontalLayout {
     }
 }
 
-// A text field, 40 px high and 44 in a dialog (`tall`). `error` stands below it in words.
+// The line below a field: its help, or the error in its place, and the link at the end of it.
+export component FieldLine inherits HorizontalLayout {
+    in property <string> help;
+    in property <string> error;
+    in property <string> link;
+    in property <bool> enabled: true;
+    callback link-clicked();
+
+    alignment: start;
+    spacing: root.help == "" && root.error == "" ? 0px : 5px;
+
+    if root.error != "": FieldError { text: root.error; }
+
+    // Also when empty: it holds the height of a line for a link that stands alone.
+    if root.error == "": Label {
+        min-width: 0px;
+        // An empty text still has a little width.
+        max-width: self.text == "" ? 0px : 100000px;
+        text: root.help;
+        overflow: elide;
+        opacity: root.enabled ? 1 : 0.45;
+    }
+
+    // As high as the line, so that the words stand where they do without it.
+    if root.link != "": Rectangle {
+        width: link.width;
+
+        link := Link {
+            small: true;
+            text: root.link;
+            clicked => { root.link-clicked(); }
+        }
+    }
+}
+
+// A text field, 40 px high and 44 in a dialog (`tall`). `help` or else `error` stands below it in words.
 export component Field inherits VerticalLayout {
     in-out property <string> text;
     in property <string> name;
     in property <string> hint;
     in property <string> error;
+    // A line about the field. `error` takes its place.
+    in property <string> help;
+    // Ends that line or the error, and works in a disabled field too.
+    in property <string> link;
     in property <bool> tall;
     // Takes the focus, all its text selected, when the dialog around it opens (with `own-focus` of the dialog).
     in property <bool> first;
@@ -109,6 +149,7 @@ export component Field inherits VerticalLayout {
     in property <bool> enabled: true;
     callback edited(string);
     callback accepted(string);
+    callback link-clicked();
 
     public function select-all() { input.select-all(); }
 
@@ -133,7 +174,13 @@ export component Field inherits VerticalLayout {
         }
     }
 
-    if root.error != "": FieldError { text: root.error; }
+    if root.help != "" || root.error != "" || root.link != "": FieldLine {
+        help: root.help;
+        error: root.error;
+        link: root.link;
+        enabled: root.enabled;
+        link-clicked => { root.link-clicked(); }
+    }
 }
 
 // Filters while typing. Esc empties it first, then it is the screen's.

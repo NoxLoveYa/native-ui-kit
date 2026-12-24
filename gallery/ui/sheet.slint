@@ -306,6 +306,20 @@ export component SheetScreen inherits PageScreen {
                     Field { name: "Name"; hint: "Name of the picture"; }
                     Field { name: "Name"; tall: true; text: "Harbour"; error: "Another picture has this name."; }
                     Field { name: "Name"; text: "Harbour"; enabled: false; }
+                    Field {
+                        name: "Key";
+                        hint: "Your key";
+                        help: "Create a key on the site";
+                        link: "Open the site";
+                        link-clicked => { Gallery.say("site"); }
+                    }
+                    Field {
+                        name: "Old key";
+                        text: "blue-hour-42";
+                        error: "The site does not know this key.";
+                        link: "Open the site";
+                        link-clicked => { Gallery.say("site"); }
+                    }
                 }
 
                 Section {

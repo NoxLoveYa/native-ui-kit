@@ -1,6 +1,6 @@
 import { Tokens } from "../tokens.slint";
 import { Ground } from "control.slint";
-import { FieldError } from "field.slint";
+import { FieldLine } from "field.slint";
 import { FieldScope, FocusMode, FocusRing, OnOpened } from "focus.slint";
 import { ScrollArea } from "scroll.slint";
 import { Words } from "text.slint";
@@ -11,11 +11,15 @@ export component TextBox inherits VerticalLayout {
     in property <string> name;
     in property <string> hint;
     in property <string> error;
+    // `help`, `link` and `link-clicked` as on a `Field`.
+    in property <string> help;
+    in property <string> link;
     // Takes the focus when the dialog around it opens (with `own-focus` of the dialog).
     in property <bool> first;
     in property <Ground> on;
     in property <bool> enabled: true;
     callback edited(string);
+    callback link-clicked();
 
     public function select-all() { input.select-all(); }
 
@@ -103,7 +107,13 @@ export component TextBox inherits VerticalLayout {
         }
     }
 
-    if root.error != "": FieldError { text: root.error; }
+    if root.help != "" || root.error != "" || root.link != "": FieldLine {
+        help: root.help;
+        error: root.error;
+        link: root.link;
+        enabled: root.enabled;
+        link-clicked => { root.link-clicked(); }
+    }
 }
 
 // Text to read, select and copy. It has no ground and is as high as its text; what is around it scrolls.
