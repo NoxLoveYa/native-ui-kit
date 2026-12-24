@@ -1,6 +1,6 @@
 import { Tokens } from "../tokens.slint";
 import { Ground } from "control.slint";
-import { FieldScope, FocusMode, FocusRing, OnOpened } from "focus.slint";
+import { FieldScope, FocusRing, OnOpened } from "focus.slint";
 import { Icon, Icons } from "icon.slint";
 import { Words, Label } from "text.slint";
 import { Texts } from "../texts.slint";
@@ -37,6 +37,7 @@ component Input inherits Rectangle {
     FieldScope {
         top: root.absolute-position.y;
         span: root.height;
+        focused: input.has-focus;
 
         // Long text scrolls inside the field.
         Rectangle {
@@ -46,7 +47,6 @@ component Input inherits Rectangle {
 
             input := TextInput {
                 x: min(0px, max(parent.width - self.width, parent.width - self.cursor-at - 1px));
-                property <int> number;
                 property <length> cursor-at: self.text-cursor-width + self.preferred-width;
                 width: max(parent.width, self.preferred-width + 2px);
                 height: 100%;
@@ -63,13 +63,6 @@ component Input inherits Rectangle {
                 accessible-placeholder-text: root.hint;
                 edited => { root.edited(self.text); }
                 accepted => { root.accepted(self.text); }
-                changed has-focus => {
-                    if (self.has-focus) {
-                        self.number = FocusMode.field-took(false);
-                    } else {
-                        FocusMode.field-left(self.number);
-                    }
-                }
             }
         }
     }

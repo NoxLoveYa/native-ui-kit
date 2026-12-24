@@ -4,8 +4,11 @@
 use std::{cell::RefCell, rc::Rc};
 
 use gallery::Entry;
-use nuk::testing::{click, press, right_click, settle, wheel};
-use slint::{ComponentHandle as _, ModelRc, platform::Key};
+use nuk::testing::{advance, click, press, render, right_click, settle, wheel};
+use slint::{
+    ComponentHandle as _, ModelRc,
+    platform::{Key, WindowEvent},
+};
 
 use crate::{log, open};
 
@@ -13,11 +16,11 @@ slint::slint! {
     #[edition = "1.19"]
 
     import {
-        AppWindow, Button, CardMenu, Dialog, Field, FocusMode, ListRow, ListView, PageBody, PageScreen, Pick, PickButton,
-        Search, Shell, Words
+        AppWindow, Button, CardMenu, ColourField, Dialog, Field, FocusMode, ListRow, ListView, PageBody, PageScreen, Pick,
+        PickButton, Search, Shell, Tokens, Words
     } from "../../../crates/nuk/ui/nuk.slint";
 
-    export { CardMenu, FocusMode, Shell }
+    export { CardMenu, FocusMode, Shell, Tokens }
 
     export component Together inherits AppWindow {
         in property <[Pick]> entries;
@@ -142,6 +145,116 @@ slint::slint! {
                             small: true;
                             tab-stop: i == root.choice;
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    // A list, a field over it, and a button in each row that goes with all the others.
+    export component Deleting inherits AppWindow {
+        in-out property <string> typed;
+        in-out property <length> list-at;
+        property <bool> there: true;
+        out property <length> top: base.absolute-position.y;
+
+        PageScreen {
+            base := Rectangle {
+                Field { x: 40px; y: 10px; width: 300px; name: "Find"; text <=> root.typed; }
+
+                list := ListView {
+                    x: 0px;
+                    y: 100px;
+                    width: 600px;
+                    height: 300px;
+                    name: "Rows";
+                    count: 100;
+                    content-y <=> root.list-at;
+
+                    for i in 100: ListRow {
+                        index: i;
+                        look: list.look;
+                        name: "Row " + i;
+
+                        if root.there: Button {
+                            text: "Delete";
+                            small: true;
+                            clicked => { root.there = false; }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // A list on a page that scrolls, with a button under it.
+    export component Paged inherits AppWindow {
+        in-out property <length> page-at <=> body.content-y;
+        in-out property <length> list-at <=> list.content-y;
+        out property <length> under-y: under.absolute-position.y;
+        out property <length> list-y: list.absolute-position.y;
+        in-out property <string> log;
+
+        PageScreen {
+            body := PageBody {
+                VerticalLayout {
+                    Rectangle { height: 100px; }
+                    Rectangle {
+                        height: 200px;
+                        list := ListView {
+                            name: "Rows";
+                            count: 100;
+                            row-height: 40px;
+                            picked(i) => { root.log += "picked" + i + ";"; }
+
+                            for i in 100: ListRow {
+                                index: i;
+                                look: list.look;
+                                name: "Row " + i;
+
+                                Words { text: "Row"; horizontal-stretch: 1; }
+                                Button { text: "Open"; small: true; }
+                            }
+                        }
+                    }
+                    Rectangle { height: 40px; }
+                    under := Button { text: "Under"; clicked => { root.log += "under;"; } }
+                    Rectangle { height: 1500px; }
+                }
+            }
+        }
+    }
+
+    // A picker that the app takes away while it is open, over a list.
+    export component Goes inherits AppWindow {
+        in-out property <bool> there: true;
+        in property <bool> colour;
+        in property <[Pick]> entries;
+        in property <[color]> colours: [#336699];
+        in-out property <int> current;
+        out property <length> top: base.absolute-position.y;
+
+        PageScreen {
+            base := Rectangle {
+                if root.there && !root.colour: PickButton { x: 20px; y: 10px; name: "Sides"; entries: root.entries; }
+                if root.there && root.colour: ColourField { x: 20px; y: 10px; width: 200px; colours: root.colours; }
+
+                list := ListView {
+                    x: 0px;
+                    y: 100px;
+                    width: 600px;
+                    height: 300px;
+                    name: "Rows";
+                    count: 100;
+                    current: root.current;
+                    picked(i) => { root.current = i; }
+
+                    for i in 100: ListRow {
+                        index: i;
+                        look: list.look;
+                        name: "Row " + i;
+
+                        Button { text: "Open"; small: true; }
                     }
                 }
             }
@@ -359,6 +472,7 @@ fn rows_that_move_under_a_menu_do_not_take_its_focus() {
     press(Key::Return);
     assert_eq!(*picked.borrow(), 1);
 }
+
 #[test]
 fn a_list_in_a_dialog_takes_the_focus_back_from_a_row_that_goes() {
     let (window, _) = page();
@@ -397,4 +511,101 @@ fn esc_ends_a_waiting_key_field_before_it_closes_the_dialog() {
     press(Key::Escape);
     assert!(!entry.get_asks());
     assert_eq!(log(&window), "cancelled;");
+}
+
+/// A control that is destroyed says nothing, so the kit goes on as if it had the focus.
+#[test]
+fn a_list_leaves_the_focus_to_a_field_after_a_focused_button_went() {
+    let window = nuk::testing::open(Deleting::new, 900, 600);
+    settle();
+    let top = window.get_top();
+    click((40.0, top + 120.0));
+    click((140.0, top + 30.0));
+    window.set_list_at(-400.0);
+    settle();
+    press("a");
+    assert_eq!(window.get_typed(), "a");
+}
+
+#[test]
+fn a_list_leaves_the_focus_to_a_button_that_was_over_it_while_the_page_was_scrolled() {
+    let window = nuk::testing::open(Paged::new, 900, 600);
+    window.set_page_at(-150.0);
+    settle();
+    click((60.0, window.get_under_y() + 10.0));
+    window.set_page_at(0.0);
+    settle();
+    window.set_log("".into());
+    window.set_list_at(-400.0);
+    settle();
+    press(" ");
+    assert_eq!(window.get_log(), "under;");
+}
+
+#[test]
+fn a_list_knows_its_own_button_after_the_page_scrolled() {
+    let window = nuk::testing::open(Paged::new, 900, 600);
+    window.set_page_at(-60.0);
+    settle();
+    click((820.0, window.get_list_y() + 20.0));
+    window.set_page_at(0.0);
+    settle();
+    window.set_log("".into());
+    window.set_list_at(-800.0);
+    settle();
+    press(Key::DownArrow);
+    assert!(
+        window.get_log().starts_with("picked"),
+        "{}",
+        window.get_log()
+    );
+}
+
+#[test]
+fn a_picker_that_goes_while_open_leaves_lists_their_focus() {
+    for colour in [false, true] {
+        let window = nuk::testing::open(Goes::new, 900, 600);
+        window.set_entries(entries(5));
+        window.set_colour(colour);
+        settle();
+        let top = window.get_top();
+        click((60.0, top + 30.0));
+        assert!(window.global::<FocusMode>().get_picking());
+        window.set_there(false);
+        settle();
+        // A button of the first row, and any key.
+        click((40.0, top + 120.0));
+        press("x");
+        wheel((300.0, top + 250.0), -2000.0);
+        press(Key::DownArrow);
+        assert_eq!(window.get_current(), 1, "colour: {colour}");
+    }
+}
+
+/// Where the page is one frame after Tab led to the button below, and where it comes to rest.
+fn tab_down(reduced_motion: bool) -> (f32, f32) {
+    let (window, _) = page();
+    window.global::<Tokens>().set_reduced_motion(reduced_motion);
+    click((300.0, window.get_name_y() + 20.0));
+    let tab = slint::SharedString::from(Key::Tab);
+    window
+        .window()
+        .dispatch_event(WindowEvent::KeyPressed { text: tab.clone() });
+    window
+        .window()
+        .dispatch_event(WindowEvent::KeyReleased { text: tab });
+    advance(16);
+    render();
+    let between = window.get_page_at();
+    settle();
+    (between, window.get_page_at())
+}
+
+#[test]
+fn the_page_glides_to_what_tab_leads_to_and_jumps_with_reduced_motion() {
+    let (between, end) = tab_down(false);
+    assert!(end < 0.0, "{end}");
+    assert!(between < 0.0 && between > end, "{between} {end}");
+    let (between, reduced_end) = tab_down(true);
+    assert_eq!((between, reduced_end), (end, end));
 }

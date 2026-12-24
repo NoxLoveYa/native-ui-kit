@@ -59,6 +59,8 @@ export component TextBox inherits VerticalLayout {
         FieldScope {
             top: area.absolute-position.y;
             span: area.height;
+            focused: input.has-focus;
+            breaks: true;
 
             // Off the edges above and below, so that only whole lines show.
             area := ScrollArea {
@@ -71,8 +73,6 @@ export component TextBox inherits VerticalLayout {
                     padding-right: 14px;
 
                     input := TextInput {
-                        property <int> number;
-
                         text <=> root.text;
                         single-line: false;
                         wrap: word-wrap;
@@ -87,13 +87,6 @@ export component TextBox inherits VerticalLayout {
                         accessible-label: root.error != "" ? root.name + ". " + root.error : root.name;
                         accessible-placeholder-text: root.hint;
                         edited => { root.edited(self.text); }
-                        changed has-focus => {
-                            if (self.has-focus) {
-                                self.number = FocusMode.field-took(true);
-                            } else {
-                                FocusMode.field-left(self.number);
-                            }
-                        }
                     }
                 }
             }
@@ -156,7 +149,12 @@ export component ReadText inherits VerticalLayout {
                 accessible-read-only: true;
                 cursor-position-changed(at) => { self.cursor-y = at.y; }
                 changed has-focus => {
-                    if (!self.has-focus) { scope.by-key = false; }
+                    if (self.has-focus) {
+                        // A `KeyField` that waited may have gone without a word.
+                        FocusMode.waiting = false;
+                    } else {
+                        scope.by-key = false;
+                    }
                 }
             }
         }

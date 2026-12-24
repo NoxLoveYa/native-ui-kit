@@ -39,7 +39,8 @@ export component KeyCap inherits Rectangle {
 
 // A combination of keys to set. A click, Enter or Space begins; Esc, Tab or a click elsewhere ends. The app reads the
 // keys: it listens from `begin`, sets `keys`, and sets `waiting` false when it has them. The field keeps every other key
-// from the screen meanwhile, and tells `end` only when it ended by itself.
+// from the screen meanwhile, and tells `end` only when it ended by itself. Give it the focus if you set `waiting`
+// yourself. Removed while it waits, it does not tell `end`: stop reading the keys yourself.
 export component KeyField inherits VerticalLayout {
     in property <[string]> keys;
     in-out property <bool> waiting;
@@ -58,12 +59,15 @@ export component KeyField inherits VerticalLayout {
 
     // New keys while it waits: those are pressed now.
     property <bool> fresh;
+    // `FocusMode.holds` when it got the focus.
+    property <int> number;
     property <bool> caps: root.keys.length > 0 && (!root.waiting || root.fresh);
 
     changed keys => { root.fresh = root.waiting; }
     changed waiting => {
         root.fresh = false;
-        FocusMode.waiting = root.waiting;
+        // Without the focus it hears no key, and keeps none from the screen.
+        if (box.has-focus) { FocusMode.waiting = root.waiting; }
     }
 
     function stop() {
@@ -98,6 +102,8 @@ export component KeyField inherits VerticalLayout {
 
         clicked => {
             if (!root.waiting) {
+                // A screen reader starts it without giving it the focus.
+                box.focus();
                 root.waiting = true;
                 root.begin();
             }
@@ -112,7 +118,15 @@ export component KeyField inherits VerticalLayout {
             return accept;
         }
         changed has-focus => {
-            if (!self.has-focus) { root.stop(); }
+            if (self.has-focus) {
+                root.number = FocusMode.holds;
+                FocusMode.waiting = root.waiting;
+            } else {
+                // No control of the kit got the focus since: nothing else says that no field waits now. Another
+                // `KeyField` may have told already that it does.
+                if (root.number == FocusMode.holds) { FocusMode.waiting = false; }
+                root.stop();
+            }
         }
 
         HorizontalLayout {

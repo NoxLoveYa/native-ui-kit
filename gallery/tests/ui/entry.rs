@@ -2,7 +2,10 @@
 
 use gallery::{Entry, MainWindow, Shell, Tokens};
 use i_slint_core::{
-    accessibility::{AccessibleStringProperty, accessible_descendents, find_exposed_text_input},
+    accessibility::{
+        AccessibilityAction, AccessibleStringProperty, accessible_descendents,
+        find_exposed_text_input,
+    },
     item_tree::ItemRc,
     window::WindowInner,
 };
@@ -10,7 +13,10 @@ use nuk::testing::{
     click, clipboard, drag, move_to, press, press_with, render, set_clipboard, set_scale, settle,
     shot, wheel,
 };
-use slint::{ComponentHandle as _, ModelRc, SharedString, VecModel, platform::Key};
+use slint::{
+    ComponentHandle as _, ModelRc, SharedString, VecModel,
+    platform::{Key, PointerEventButton, WindowEvent},
+};
 
 use crate::{SHOTS, log, open};
 
@@ -51,7 +57,7 @@ fn box_height() -> usize {
 }
 
 /// What a screen reader calls by this name.
-fn named(window: &MainWindow, name: &str) -> ItemRc {
+fn named(window: &impl slint::ComponentHandle, name: &str) -> ItemRc {
     fn find(item: &ItemRc, name: &str) -> Option<ItemRc> {
         let label = item.accessible_string_property(AccessibleStringProperty::Label);
         if label.is_some_and(|l| l == name) {
@@ -335,4 +341,336 @@ fn pictures_of_text_and_keys() {
         shot(SHOTS, &format!("entry-dialog-{theme}"));
         press(Key::Escape);
     }
+}
+
+mod own {
+    slint::slint! {
+        #[edition = "1.19"]
+
+        import {
+            AppWindow, Dialog, Field, FocusMode, KeyField, PageScreen, ReadText, SecretField, Shell
+        } from "../../../crates/nuk/ui/nuk.slint";
+
+        export { FocusMode, Shell }
+
+        export component Keys inherits AppWindow {
+            in-out property <bool> there: true;
+            // What the first one is made with.
+            in property <bool> preset;
+            in-out property <bool> waiting <=> other.waiting;
+            in-out property <string> log;
+            out property <length> top: base.absolute-position.y;
+
+            PageScreen {
+                base := Rectangle {
+                    Field { x: 40px; y: 10px; width: 300px; name: "Plain"; }
+                    if root.there: KeyField {
+                        x: 40px;
+                        y: 80px;
+                        width: 300px;
+                        name: "Gone";
+                        waiting: root.preset;
+                        begin => { root.log += "begin;"; }
+                        end => { root.log += "end;"; }
+                    }
+                    other := KeyField {
+                        x: 40px;
+                        y: 160px;
+                        width: 300px;
+                        name: "Other";
+                        begin => { root.log += "begin;"; }
+                        end => { root.log += "end;"; }
+                    }
+                    ReadText { x: 40px; y: 240px; width: 300px; name: "Words"; text: "Some words to read"; }
+                }
+            }
+        }
+
+        export component Asking inherits AppWindow {
+            in property <bool> asks;
+            in-out property <string> secret;
+
+            PageScreen {
+                Dialog {
+                    open: root.asks;
+                    title: "Key";
+                    own-focus: true;
+
+                    SecretField { name: "S"; first: true; text <=> root.secret; }
+                }
+            }
+        }
+
+        export component Secrets inherits Window {
+            in-out property <string> secret;
+            in property <bool> turned-on: true;
+            in-out property <string> log;
+
+            SecretField {
+                y: 0px;
+                width: 400px;
+                height: 40px;
+                name: "S";
+                text <=> root.secret;
+                enabled: root.turned-on;
+                edited => { root.log += "edited;"; }
+            }
+        }
+    }
+}
+
+/// The window, and how often Ctrl+S reached the app.
+fn key_fields() -> (own::Keys, std::rc::Rc<std::cell::Cell<u32>>) {
+    let window = nuk::testing::open(own::Keys::new, 900, 600);
+    let saves = std::rc::Rc::new(std::cell::Cell::new(0));
+    window.global::<own::Shell>().on_save({
+        let saves = saves.clone();
+        move || saves.set(saves.get() + 1)
+    });
+    settle();
+    (window, saves)
+}
+
+fn save() {
+    press_with(Key::Control, "s");
+}
+
+#[test]
+fn a_key_field_that_goes_while_it_waits_leaves_ctrl_s_alive() {
+    let (window, saves) = key_fields();
+    let top = window.get_top();
+    click((140.0, top + 100.0));
+    save();
+    assert_eq!(saves.get(), 0, "it is one of the keys");
+    window.set_there(false);
+    settle();
+    click((140.0, top + 30.0));
+    save();
+    assert_eq!(saves.get(), 1);
+
+    // Also where text to read takes the focus next.
+    window.set_there(true);
+    settle();
+    click((140.0, top + 100.0));
+    window.set_there(false);
+    settle();
+    click((60.0, top + 250.0));
+    save();
+    assert_eq!(saves.get(), 2);
+}
+
+#[test]
+fn a_key_field_made_waiting_has_the_keys_once_it_has_the_focus() {
+    let (window, saves) = key_fields();
+    let top = window.get_top();
+    window.set_there(false);
+    settle();
+    window.set_preset(true);
+    window.set_there(true);
+    settle();
+    click((140.0, top + 30.0));
+    save();
+    assert_eq!(saves.get(), 1, "it has no focus yet");
+    click((140.0, top + 100.0));
+    save();
+    assert_eq!(saves.get(), 1);
+}
+
+#[test]
+fn a_key_field_that_waits_without_the_focus_keeps_no_key() {
+    let (window, saves) = key_fields();
+    let top = window.get_top();
+    click((140.0, top + 30.0));
+    window.set_waiting(true);
+    settle();
+    save();
+    assert_eq!(saves.get(), 1);
+    click((140.0, top + 180.0));
+    save();
+    assert_eq!(saves.get(), 1);
+
+    // From one that waits to another that does.
+    window.set_waiting(false);
+    click((140.0, top + 100.0));
+    window.set_waiting(true);
+    settle();
+    click((140.0, top + 180.0));
+    save();
+    assert_eq!(saves.get(), 1);
+
+    // And from one that waits to the empty page.
+    click((600.0, top + 100.0));
+    save();
+    assert_eq!(saves.get(), 2);
+}
+
+#[test]
+fn a_waiting_key_field_left_for_text_to_read_lets_ctrl_s_through() {
+    let (window, saves) = key_fields();
+    let top = window.get_top();
+    click((140.0, top + 180.0));
+    click((60.0, top + 250.0));
+    assert_eq!(window.get_log(), "begin;end;");
+    save();
+    assert_eq!(saves.get(), 1);
+}
+
+#[test]
+fn a_screen_reader_starts_a_key_field_that_keys_can_end() {
+    let (window, _) = key_fields();
+    click((140.0, window.get_top() + 30.0));
+    named(&window, "Gone: Not set").accessible_action(&AccessibilityAction::Default);
+    settle();
+    press(Key::Escape);
+    assert_eq!(window.get_log(), "begin;end;");
+    assert!(!window.global::<own::FocusMode>().get_waiting());
+}
+
+const HIDDEN: (f32, f32) = (60.0, 20.0);
+const SEE: (f32, f32) = (380.0, 20.0);
+
+fn secrets(secret: &str) -> own::Secrets {
+    let window = nuk::testing::open(own::Secrets::new, 400, 60);
+    window.set_secret(secret.into());
+    settle();
+    window
+}
+
+/// What Ctrl+A and Ctrl+C put into the clipboard, "-" for nothing.
+fn copied() -> String {
+    set_clipboard("-");
+    copy_all();
+    clipboard().unwrap()
+}
+
+fn with_shift(keys: impl FnOnce(), window: &own::Secrets) {
+    let text = SharedString::from(Key::Shift);
+    window
+        .window()
+        .dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
+    keys();
+    window
+        .window()
+        .dispatch_event(WindowEvent::KeyReleased { text });
+}
+
+#[test]
+fn keys_that_go_by_words_reveal_nothing_of_a_hidden_secret() {
+    let window = secrets("red hills far");
+    let secret = || window.get_secret();
+    click(HIDDEN);
+    press(Key::End);
+    press_with(Key::Control, Key::LeftArrow);
+    press("X");
+    assert_eq!(secret(), "red hills farX");
+    press_with(Key::Control, Key::Backspace);
+    assert_eq!(secret(), "red hills farX");
+    with_shift(|| press_with(Key::Control, Key::LeftArrow), &window);
+    press("Y");
+    assert_eq!(secret(), "red hills farXY");
+    with_shift(|| press_with(Key::Control, Key::Backspace), &window);
+    assert_eq!(secret(), "red hills farXY");
+    press(Key::Home);
+    press_with(Key::Control, Key::Delete);
+    with_shift(|| press_with(Key::Control, Key::Delete), &window);
+    assert_eq!(secret(), "red hills farXY");
+    press_with(Key::Control, Key::RightArrow);
+    press("Z");
+    assert_eq!(secret(), "Zred hills farXY");
+    // One step at a time goes on.
+    press(Key::RightArrow);
+    press("q");
+    assert_eq!(secret(), "Zrqed hills farXY");
+}
+
+#[test]
+fn a_click_on_a_hidden_secret_selects_all_of_it() {
+    let window = secrets("red hills far");
+    let position = slint::LogicalPosition::new(HIDDEN.0, HIDDEN.1);
+    for _ in 0..2 {
+        let button = PointerEventButton::Left;
+        window
+            .window()
+            .dispatch_event(WindowEvent::PointerPressed { position, button });
+        window
+            .window()
+            .dispatch_event(WindowEvent::PointerReleased { position, button });
+    }
+    settle();
+    shot(SHOTS, "secret-clicked");
+    press("Y");
+    assert_eq!(window.get_secret(), "Y");
+    set_clipboard("new one");
+    click(HIDDEN);
+    press_with(Key::Control, "v");
+    assert_eq!(window.get_secret(), "new one");
+}
+
+#[test]
+fn a_shown_secret_hides_when_the_app_sets_another_or_turns_it_off() {
+    let window = secrets("first");
+    click(SEE);
+    assert_eq!(copied(), "first");
+    press(Key::End);
+    press("x");
+    assert_eq!(copied(), "firstx", "typing keeps it shown");
+    window.set_secret("second".into());
+    settle();
+    assert_eq!(copied(), "-");
+    click(SEE);
+    assert_eq!(copied(), "second");
+    window.set_turned_on(false);
+    settle();
+    window.set_turned_on(true);
+    settle();
+    click(HIDDEN);
+    assert_eq!(copied(), "-");
+}
+
+#[test]
+fn a_first_secret_field_takes_the_focus_of_its_dialog_with_all_selected() {
+    let window = nuk::testing::open(own::Asking::new, 900, 600);
+    window.set_secret("old".into());
+    settle();
+    window.set_asks(true);
+    settle();
+    press("n");
+    assert_eq!(window.get_secret(), "n");
+}
+
+#[test]
+fn line_breaks_in_a_secret_become_spaces_and_a_disabled_one_takes_nothing() {
+    let window = secrets("");
+    click(HIDDEN);
+    set_clipboard("one\r\ntwo\nthree\rfour");
+    press_with(Key::Control, "v");
+    assert_eq!(window.get_secret(), "one two three four");
+
+    // Pasted in the middle, the cursor stays behind what was pasted, and there is nothing to undo.
+    window.set_secret("abcd".into());
+    settle();
+    press(Key::Home);
+    press(Key::RightArrow);
+    press(Key::RightArrow);
+    set_clipboard("x\r\ny");
+    press_with(Key::Control, "v");
+    press("Z");
+    assert_eq!(window.get_secret(), "abx yZcd");
+    set_clipboard("\r\n");
+    press_with(Key::Control, "v");
+    press_with(Key::Control, "z");
+    assert_eq!(window.get_secret(), "abx yZ cd");
+
+    let set = |value: &str| {
+        named(&window, "S").accessible_action(&AccessibilityAction::SetValue(value.into()));
+        settle();
+    };
+    set("a\r\nb\nc\rd");
+    assert_eq!(window.get_secret(), "a b c d");
+    window.set_turned_on(false);
+    window.set_log("".into());
+    settle();
+    set("e");
+    assert_eq!(window.get_secret(), "a b c d");
+    assert_eq!(window.get_log(), "");
 }

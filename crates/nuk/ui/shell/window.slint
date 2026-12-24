@@ -66,6 +66,8 @@ export component AppWindow inherits Window {
         focus-on-click: false;
         focus-on-tab-navigation: false;
         capture-key-pressed(event) => {
+            // An open popup keeps its keys. One removed while open said nothing.
+            FocusMode.picking = false;
             if (!FocusMode.waiting && event.modifiers.control && !event.modifiers.alt && !event.modifiers.shift
                 && (event.text == "s" || event.text == "S" || event.text == "\u{13}")) {
                 if (!event.repeat) { Shell.save(); }

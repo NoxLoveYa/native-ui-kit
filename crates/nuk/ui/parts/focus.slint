@@ -28,6 +28,9 @@ export global FocusMode {
     // A field got the focus: it keeps the number, to give it back when it loses the focus. The field before it may say
     // so only after this one, and must not end the typing then.
     public function field-took(breaks: bool) -> int {
+        // The control with the focus may have gone without a word: a field has it now.
+        self.held = false;
+        self.waiting = false;
         self.field += 1;
         self.typing = true;
         self.breaks = breaks;
@@ -51,6 +54,8 @@ export global FocusMode {
     // A control has the focus, and where it was when it got it, from the corner of its window or popup. A list reads
     // it: the row of that control may go. A menu row does not count.
     in-out property <bool> held;
+    // Counts them, once the place is told: a list asks then whether it is one of its own.
+    in-out property <int> holds;
     in-out property <length> held-x;
     in-out property <length> held-y;
     // A PickButton is open: the focus is in its list, also where that lies over the rows of another one.
@@ -58,7 +63,8 @@ export global FocusMode {
 }
 
 // A focus scope that knows whether to show its ring. Every control draws its ring from `ring`, never from
-// `has-focus`.
+// `has-focus`. Do not set `focus-gained` or `focus-lost` on one, which replaces what it does here: use
+// `changed has-focus`.
 export component KeyScope inherits FocusScope {
     out property <bool> ring: self.has-focus && FocusMode.keyboard;
 
@@ -68,9 +74,12 @@ export component KeyScope inherits FocusScope {
         } else if (reason == FocusReason.tab-navigation) {
             FocusMode.keyboard = true;
         }
+        // A `KeyField` that waited may have gone without a word.
+        FocusMode.waiting = false;
         FocusMode.held = true;
         FocusMode.held-x = self.absolute-position.x;
         FocusMode.held-y = self.absolute-position.y;
+        FocusMode.holds += 1;
     }
     focus-lost => { FocusMode.held = false; }
     capture-key-pressed(event) => {
@@ -87,10 +96,24 @@ export component KeyScope inherits FocusScope {
     }
 }
 
-// Lies around a text input, which is no `KeyScope`, and tells for it where it is: from `top` in the window, `span` high.
+// Lies around a text input, which is no `KeyScope`, and tells for it where it is (from `top` in the window, `span`
+// high) and that it is typed in: bind `focused` to the input's `has-focus`. Do not set `capture-key-released` on one,
+// which replaces what it does here.
 export component FieldScope inherits FocusScope {
     in property <length> top;
     in property <length> span;
+    in property <bool> focused;
+    // Enter breaks the line in the input.
+    in property <bool> breaks;
+
+    property <int> number;
+    changed focused => {
+        if (root.focused) {
+            root.number = FocusMode.field-took(root.breaks);
+        } else {
+            FocusMode.field-left(root.number);
+        }
+    }
 
     focus-on-click: false;
     focus-on-tab-navigation: false;

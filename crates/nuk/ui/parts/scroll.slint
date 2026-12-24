@@ -30,12 +30,16 @@ export component ScrollArea inherits Rectangle {
         flick.scroll-to({ x: -flick.content-x, y: -to }, ScrollBehavior.instant);
     }
 
+    function glide(to: length) {
+        flick.scroll-to({ x: -flick.content-x, y: -to }, Tokens.reduced-motion ? ScrollBehavior.instant : ScrollBehavior.smooth);
+    }
+
     // Only a control that is not whole in view moves the content.
     function show-focused() {
         if (FocusMode.focused-y < root.absolute-position.y) {
-            root.jump(min(0px, flick.content-y + root.absolute-position.y + root.above - FocusMode.focused-y));
+            root.glide(min(0px, flick.content-y + root.absolute-position.y + root.above - FocusMode.focused-y));
         } else if (FocusMode.focused-y + FocusMode.focused-height > root.absolute-position.y + flick.height) {
-            root.jump(flick.content-y - (FocusMode.focused-y + FocusMode.focused-height + 8px - root.absolute-position.y - flick.height));
+            root.glide(flick.content-y - (FocusMode.focused-y + FocusMode.focused-height + 8px - root.absolute-position.y - flick.height));
         }
     }
 
