@@ -1,0 +1,347 @@
+import { Tokens, Curve } from "../tokens.slint";
+import { CardMenu } from "card-menu.slint";
+import { Ground } from "control.slint";
+import { FocusMode, FocusRing, KeyScope } from "focus.slint";
+import { ScrollArea } from "scroll.slint";
+import { Label } from "text.slint";
+import { TipCard } from "tip.slint";
+
+// What a `ListView` tells its rows. -1: no row.
+export struct ListLook {
+    // Tells the lists apart.
+    list: int,
+    row-height: length,
+    on: Ground,
+    current: int,
+    // Under the pointer, or its menu is open.
+    pointed: int,
+    // It has the ring.
+    ringed: int,
+    // The first in view, and the first there that is no heading.
+    first: int,
+    top: int,
+    scrolled: bool,
+}
+
+struct RowPlace {
+    index: int,
+    first: int,
+    top: int,
+}
+
+// What a row tells its list. The pointer and the keys are the list's own.
+global RowTold {
+    // Lists made so far: each has its number.
+    in-out property <int> lists;
+    in-out property <int> list;
+    // Assistive technology pressed it. Counts, like the next one.
+    in-out property <int> presses;
+    in-out property <int> row;
+    // It was the top one in view, and new rows pushed it down.
+    in-out property <int> pushes;
+    in-out property <int> by;
+}
+
+// What `ListView` and `PickList` have in common: rows of one height, a place in them, the keys and the pointer.
+export component ListBase inherits Rectangle {
+    in property <string> name;
+    // All rows, the headings too.
+    in property <int> count;
+    in property <length> row-height: 40px;
+    // The chosen row, -1: none. The owner keeps it bound to its state and changes the state in `picked`.
+    in property <int> current: -1;
+    in property <Ground> on;
+    // Whose menu a right click, the Menu key and Shift+F10 open, as on a card (`CardMenu`). "": the rows have none.
+    in property <string> group;
+    out property <ListLook> look: {
+        list: root.id,
+        row-height: root.row-height,
+        on: root.on,
+        current: root.current,
+        pointed: root.meant >= 0 ? root.meant : root.over,
+        ringed: scope.ring || root.meant >= 0 ? (root.meant >= 0 ? root.meant : root.at) : -1,
+        first: root.first,
+        top: root.next(root.first, 1),
+        scrolled: root.content-y < 0px,
+    };
+    // The place, bound to a global of the screen it is kept for the next visit.
+    in-out property <length> content-y <=> area.content-y;
+    out property <bool> has-focus: scope.has-focus;
+
+    // This row is the title of the ones below it.
+    pure callback heading(int) -> bool;
+    // A click or a key makes this row the current one.
+    callback picked(int);
+    // A click, or Enter or Space on the row with the ring; after `picked`.
+    callback clicked(int);
+
+    // Bring just this row into view.
+    callback show(int);
+    show(i) => { area.reveal(i * root.row-height, root.row-height); }
+
+    // Brings a row into view, with the heading right above it.
+    public function reveal(i: int) {
+        if (i > 0 && root.heading(i - 1)) { root.show(i - 1); }
+        root.show(i);
+    }
+
+    in-out property <length> content-width <=> area.content-width;
+    in-out property <length> content-height <=> area.content-height;
+    out property <length> visible-height: area.visible-height;
+    // The rows end before the bar.
+    out property <length> visible-width: area.width - (area.bar ? 14px : 0px);
+
+    property <int> id;
+    property <int> first: floor(-root.content-y / root.row-height);
+    // The row with the ring: the current one, else the first.
+    property <int> at: root.current >= 0 && root.current < root.count ? root.current : root.next(0, 1);
+    property <int> over: touch.has-hover && touch.mouse-x < root.visible-width ? root.row-at(touch.mouse-y) : -1;
+    // The one whose menu is open.
+    property <int> meant: root.group != "" && CardMenu.showing && CardMenu.group == root.group ? CardMenu.index : -1;
+
+    pure function can(i: int) -> bool { i >= 0 && i < root.count && !root.heading(i) }
+    // The first row from `i` on, up or down, that is no heading (at most two follow each other). -1: there is none.
+    pure function next(i: int, by: int) -> int {
+        root.can(i) ? i : root.can(i + by) ? i + by : root.can(i + 2 * by) ? i + 2 * by : -1
+    }
+    // The row at this height of the view, but no heading.
+    pure function row-at(y: length) -> int {
+        let i = floor((y - area.content-y) / root.row-height);
+        root.can(i) ? i : -1
+    }
+    // False: there is no row that way.
+    function go(to: int) -> bool {
+        if (to < 0) { return false; }
+        // The focus may be on a button of the row before.
+        scope.focus();
+        if (to != root.current) { root.picked(to); }
+        root.reveal(to);
+        return true;
+    }
+    function press(i: int) {
+        if (i != root.current) { root.picked(i); }
+        root.clicked(i);
+    }
+    function open-menu(i: int, left: length, top: length, wide: length, high: length) -> bool {
+        return root.group != "" && i >= 0 && CardMenu.open(root.group, i, left, top, wide, high);
+    }
+
+    property <int> presses: RowTold.presses;
+    changed presses => {
+        if (RowTold.list == root.id) { root.press(RowTold.row); }
+    }
+    // Slint keeps the place when a row comes in above the view, but not at its very edge.
+    property <int> pushes: RowTold.pushes;
+    changed pushes => {
+        if (RowTold.list == root.id) { area.content-y -= RowTold.by * root.row-height; }
+    }
+    // The row whose button has the focus may go, and then no key would reach anything.
+    changed first => {
+        if (FocusMode.held && !scope.has-focus
+            && FocusMode.held-x >= area.absolute-position.x && FocusMode.held-x < area.absolute-position.x + area.width
+            && FocusMode.held-y >= area.absolute-position.y && FocusMode.held-y < area.absolute-position.y + area.height) {
+            scope.focus();
+        }
+    }
+    property <bool> ring: scope.ring;
+    changed ring => {
+        if (root.ring && root.at >= 0) { root.reveal(root.at); }
+    }
+
+    init => {
+        RowTold.lists += 1;
+        root.id = RowTold.lists;
+    }
+    vertical-stretch: 1;
+    accessible-role: list;
+    accessible-label: root.name;
+    accessible-item-count: root.count;
+    accessible-delegate-focus: root.at;
+    forward-focus: scope;
+
+    scope := KeyScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.modifiers.alt || event.modifiers.control) { return reject; }
+            if (event.text == Key.UpArrow) { return root.go(root.next(root.at - 1, -1)) ? accept : reject; }
+            if (event.text == Key.DownArrow) {
+                // The first arrow on a list without a current row chooses the one with the ring.
+                return root.go(root.next(root.current < 0 ? root.at : root.at + 1, 1)) ? accept : reject;
+            }
+            if (event.text == Key.PageUp || event.text == Key.PageDown) {
+                let page = max(1, floor(root.visible-height / root.row-height) - 1);
+                let to = event.text == Key.PageUp ? max(0, root.at - page) : min(root.count - 1, root.at + page);
+                let by = event.text == Key.PageUp ? -1 : 1;
+                root.go(root.next(to, by) >= 0 ? root.next(to, by) : root.next(to, -by));
+                return accept;
+            }
+            if (event.text == Key.Home) { root.go(root.next(0, 1)); return accept; }
+            if (event.text == Key.End) { root.go(root.next(root.count - 1, -1)); return accept; }
+            if ((event.text == "\n" || event.text == " ") && root.at >= 0) {
+                if (!event.repeat) { root.press(root.at); }
+                return accept;
+            }
+            if (event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift)) {
+                if (event.repeat || root.at < 0) { return reject; }
+                root.reveal(root.at);
+                if (root.open-menu(root.at, area.absolute-position.x, area.absolute-position.y + area.content-y + root.at * root.row-height,
+                    root.visible-width, root.row-height)) {
+                    FocusMode.keyboard = true;
+                    return accept;
+                }
+            }
+            return reject;
+        }
+        // A page around the list shows the row, not the whole list.
+        key-released => {
+            if (self.has-focus && root.at >= 0) {
+                FocusMode.focused-y = area.absolute-position.y + area.content-y + root.at * root.row-height;
+                FocusMode.focused-height = root.row-height;
+            }
+            return reject;
+        }
+
+        // Around the rows: it has the pointer also over their own controls.
+        touch := TouchArea {
+            pointer-event(event) => {
+                if (event.kind == PointerEventKind.down) {
+                    FocusMode.keyboard = false;
+                    scope.focus();
+                } else if (event.kind == PointerEventKind.up && event.button == PointerEventButton.right && !self.pressed
+                    && root.open-menu(root.over, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y, 0px, 0px)) {
+                    FocusMode.keyboard = false;
+                    scope.focus();
+                }
+            }
+            clicked => {
+                if (root.over >= 0 && root.over == root.row-at(self.pressed-y)) { root.press(root.over); }
+            }
+
+            area := ScrollArea {
+                tint: root.on == Ground.pop ? Tokens.pop-tone : Tokens.tone-2;
+
+                @children
+            }
+        }
+    }
+}
+
+// A long list. Rows have one height, and only those near the view exist: 5,000 open as fast as 20. The rows are the
+// app's own, on a `ListRow`, straight in the list and with nothing around them:
+//
+//     list := ListView {
+//         name: "Pictures";
+//         count: App.rows.length;
+//         row-height: 64px;
+//         current: App.current;
+//         picked(i) => { App.current = i; }
+//         heading(i) => { return App.rows[i].heading; }     // only with headings
+//
+//         for row[i] in App.rows: ListRow {
+//             index: i;
+//             look: list.look;
+//             name: row.name;
+//             heading: row.heading;
+//
+//             Words { text: row.name; }
+//         }
+//     }
+//
+// One Tab stop: the list has the focus, not its rows. A button in a row takes its own clicks; with
+// `tab-stop: i == App.current` Tab goes on to those of the current row only. The arrows, Page Up and Down, Home and End
+// make another row the current one and pass the headings. Add and remove rows in the model that is there
+// (`VecModel::insert`), and move `current` with its row: then the view stays where it is. Another model in its place
+// keeps the pixels, not the rows. Slint knows the component by its name: import it as `ListView`.
+export component ListView inherits ListBase {
+    // By this, its name and the sizes of the base Slint knows a list whose rows it makes only near the view. It writes
+    // the function.
+    public function ensure-row-visible(row: int, behavior: ScrollBehavior) { }
+    show(i) => { self.ensure-row-visible(i, ScrollBehavior.instant); }
+}
+
+// One row of a `ListView`: its fill, its ring, and its children side by side. Of a heading only the name shows.
+export component ListRow inherits Rectangle {
+    in property <int> index;
+    // `look` of the list.
+    in property <ListLook> look;
+    // For assistive technology; of a heading, its text.
+    in property <string> name;
+    in property <bool> heading;
+    // The whole name when it is cut.
+    in property <string> tip;
+    in property <bool> chosen: root.look.current == root.index;
+    out property <bool> hover: root.look.pointed == root.index;
+    // Its colour now, for the `corners` of a `Picture` in it.
+    out property <color> fill: root.look.on == Ground.pop ? (root.chosen && root.hover ? Tokens.tone-2 : root.chosen || root.hover ? Tokens.pop-tone : Tokens.pop)
+        : root.chosen ? (root.hover ? Tokens.tone-2 : Tokens.tone)
+        : root.hover ? root.ground.mix(Tokens.tone, 0.45)
+        : root.ground;
+    property <color> ground: root.look.on == Ground.sheet ? Tokens.sheet : Tokens.page;
+    animate fill { duration: Tokens.dur-fast; easing: Curve.ease-out; }
+
+    height: root.look.row-height;
+    accessible-role: list-item;
+    accessible-label: root.name;
+    accessible-item-index: root.index;
+    accessible-item-selectable: !root.heading;
+    accessible-item-selected: root.chosen;
+    accessible-action-default => {
+        if (!root.heading) {
+            RowTold.list = root.look.list;
+            RowTold.row = root.index;
+            RowTold.presses += 1;
+        }
+    }
+
+    property <RowPlace> place: { index: root.index, first: root.look.first, top: root.look.top };
+    property <RowPlace> was;
+    init => { root.was = root.place; }
+    changed place => {
+        // At the very top a new row shows. Where Slint kept the place itself, `first` has moved too.
+        if (root.place.index > root.was.index && root.was.index == root.was.top && root.place.first == root.was.first && root.look.scrolled) {
+            RowTold.list = root.look.list;
+            RowTold.by = root.place.index - root.was.index;
+            RowTold.pushes += 1;
+        }
+        root.was = root.place;
+    }
+
+    if root.heading: Label {
+        x: 12px;
+        y: root.height - self.height - 8px;
+        width: root.width - 24px;
+        text: root.name;
+        font-weight: Tokens.weight-strong;
+        overflow: elide;
+        accessible-role: none;
+    }
+
+    // 2 px between the fills of two rows.
+    Rectangle {
+        y: 1px;
+        height: root.height - 2px;
+        visible: !root.heading;
+        border-radius: Tokens.radius-card;
+        background: root.fill;
+
+        HorizontalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            spacing: 12px;
+            cross-axis-alignment: center;
+
+            @children
+        }
+
+        FocusRing {
+            shown: root.look.ringed == root.index;
+            radius: parent.border-radius;
+            // Inside: the next row begins right here.
+            offset: -2px;
+        }
+    }
+
+    if root.tip != "": Tooltip {
+        TipCard { text: root.tip; }
+    }
+}

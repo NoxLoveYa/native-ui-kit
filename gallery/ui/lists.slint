@@ -1,0 +1,241 @@
+import {
+    Button, ButtonKind, ChoiceCards, Columns, Dialog, Ground, GroupTitle, Head, Icons, Label, ListRow, ListView, PageBody,
+    PageScreen, Pick, PickButton, PickList, Picture, Tokens, Words
+} from "@nuk/nuk.slint";
+import { Gallery } from "state.slint";
+
+component Section inherits VerticalLayout {
+    in property <string> title;
+
+    spacing: 14px;
+
+    GroupTitle { text: root.title; }
+
+    @children
+}
+
+component Sheet inherits Rectangle {
+    height: 440px;
+    border-radius: Tokens.radius-sheet;
+    background: Tokens.sheet;
+}
+
+component Row inherits HorizontalLayout {
+    spacing: 8px;
+    alignment: start;
+    cross-axis-alignment: center;
+}
+
+// The long list, the choice cards and the lists to pick several from.
+export component ListsScreen inherits PageScreen {
+    property <int> way;
+    property <int> time: -1;
+    property <bool> picks;
+    property <[Pick]> sides: [{ text: "Left" }, { text: "Right", checked: true }];
+
+    entered => { ways.focus-chosen(); }
+
+    Head {
+        page: true;
+        title: "Lists";
+        sub: "Long lists, and choices that need words.";
+    }
+
+    body := PageBody {
+        content-y <=> Gallery.lists-at;
+
+        VerticalLayout {
+            spacing: 36px;
+
+            Section {
+                title: "Choice cards";
+
+                ways := ChoiceCards {
+                    name: "How to share";
+                    current: root.way;
+                    cards: [
+                        { icon: Icons.link-out, title: "With a link", text: "Everyone who has the link can see the pictures. You can take it back.", badge: "Fast" },
+                        { icon: Icons.copy, title: "As a copy", text: "The pictures go out as files. What you change later stays with you." },
+                        { icon: Icons.layers, title: "Together", text: "Others can add pictures and change them. Everyone sees who did what.", badge: "New" },
+                        { icon: Icons.upload, title: "On a disk", text: "For a computer without a network.", disabled: true, tip: "There is no disk in this computer." },
+                    ];
+                    picked(i) => {
+                        root.way = i;
+                        Gallery.say("way" + i);
+                    }
+                }
+            }
+
+            columns := Columns {
+                left-height: first.preferred-height;
+                right-height: second.preferred-height;
+
+                first := VerticalLayout {
+                    x: 0px;
+                    y: 0px;
+                    width: columns.left-width;
+                    height: self.preferred-height;
+
+                    Section {
+                        title: "A long list";
+
+                        Sheet {
+                            VerticalLayout {
+                                padding: 8px;
+
+                                list := ListView {
+                                    name: "Pictures";
+                                    on: Ground.sheet;
+                                    group: "entries";
+                                    count: Gallery.entries.length;
+                                    row-height: 52px;
+                                    current: Gallery.entry;
+                                    content-y <=> Gallery.entries-at;
+                                    heading(i) => { return Gallery.entries[i].heading; }
+                                    picked(i) => {
+                                        Gallery.entry = i;
+                                        Gallery.say("entry" + i);
+                                    }
+                                    clicked(i) => { Gallery.say("open" + i); }
+
+                                    for entry[i] in Gallery.entries: row := ListRow {
+                                        index: i;
+                                        look: list.look;
+                                        name: entry.name;
+                                        heading: entry.heading;
+
+                                        Picture {
+                                            width: 56px;
+                                            height: 36px;
+                                            border-radius: Tokens.radius-control;
+                                            corners: row.fill;
+                                            picture: entry.picture;
+                                        }
+
+                                        VerticalLayout {
+                                            horizontal-stretch: 1;
+
+                                            Words {
+                                                text: entry.name;
+                                                font-weight: Tokens.weight-strong;
+                                                overflow: elide;
+                                                accessible-role: none;
+                                            }
+
+                                            Label { text: entry.line; }
+                                        }
+
+                                        Button {
+                                            icon: Icons.trash;
+                                            tip: "Delete";
+                                            small: true;
+                                            kind: ButtonKind.quiet;
+                                            tab-stop: i == Gallery.entry;
+                                            clicked => { Gallery.say("delete" + i); }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Row {
+                            Button { text: "Add one on top"; small: true; clicked => { Gallery.add-entry(); } }
+                            Button { text: "Show the middle"; small: true; clicked => { list.reveal(Gallery.entries.length / 2); } }
+                            Button { text: "Show the open one"; small: true; clicked => { list.reveal(Gallery.entry); } }
+                        }
+                    }
+                }
+
+                second := VerticalLayout {
+                    x: columns.right-x;
+                    y: columns.right-y;
+                    width: columns.right-width;
+                    height: self.preferred-height;
+
+                    Section {
+                        title: "Pick several";
+
+                        Sheet {
+                            VerticalLayout {
+                                padding: 14px;
+
+                                PickList {
+                                    name: "Languages";
+                                    on: Ground.sheet;
+                                    entries: Gallery.languages;
+                                    toggled(i) => { Gallery.toggle-language(i); }
+                                    cleared => { Gallery.clear-languages(); }
+                                }
+                            }
+                        }
+
+                        Row {
+                            PickButton {
+                                name: "Languages";
+                                none: "No language";
+                                entries: Gallery.languages;
+                                toggled(i) => { Gallery.toggle-language(i); }
+                                cleared => { Gallery.clear-languages(); }
+                            }
+
+                            Button { text: "In a dialog"; clicked => { root.picks = true; } }
+                        }
+
+                        Row {
+                            PickButton {
+                                name: "Sides";
+                                none: "No side";
+                                small: true;
+                                entries: root.sides;
+                                toggled(i) => { root.sides[i].checked = !root.sides[i].checked; }
+                                cleared => { root.sides = [{ text: "Left" }, { text: "Right" }]; }
+                            }
+
+                            PickButton { name: "Sides"; none: "No side"; small: true; entries: [{ text: "Left" }, { text: "Right" }]; }
+                            PickButton { name: "Sides"; small: true; enabled: false; entries: root.sides; }
+                        }
+                    }
+                }
+            }
+
+            Section {
+                title: "Choice cards of words alone, none chosen";
+
+                ChoiceCards {
+                    name: "How long to keep it";
+                    current: root.time;
+                    cards: [
+                        { title: "For a week", text: "Then it is deleted. You get a message a day before." },
+                        { title: "For a year", text: "Good for work that comes back every season. You can make it longer at any time, and nothing is lost when you do." },
+                        { title: "For ever", text: "Until you delete it yourself." },
+                    ];
+                    picked(i) => { root.time = i; }
+                }
+            }
+        }
+    }
+
+    Dialog {
+        open: root.picks;
+        title: "Languages";
+        text: "The names of the pictures are translated into these.";
+        main: "Done";
+        cancel: "";
+        own-focus: true;
+        accepted => { root.picks = false; }
+        cancelled => { root.picks = false; }
+
+        VerticalLayout {
+            padding-top: 16px;
+
+            PickList {
+                name: "Languages";
+                on: Ground.pop;
+                first: true;
+                entries: Gallery.languages;
+                toggled(i) => { Gallery.toggle-language(i); }
+                cleared => { Gallery.clear-languages(); }
+            }
+        }
+    }
+}

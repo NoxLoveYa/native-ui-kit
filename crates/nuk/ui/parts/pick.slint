@@ -1,0 +1,375 @@
+import { Tokens, Curve } from "../tokens.slint";
+import { Button, ButtonKind } from "button.slint";
+import { Ground } from "control.slint";
+import { Search } from "field.slint";
+import { FocusMode, OnOpened } from "focus.slint";
+import { Icon, Icons } from "icon.slint";
+import { ListBase, ListLook, ListRow } from "list.slint";
+import { Label, Soft, Words } from "text.slint";
+
+// One entry of a `PickList`.
+export struct Pick {
+    text: string,
+    checked: bool,
+}
+
+// How many are checked, and that in words. Slint has no loops, so eight at a time.
+// shortcut: 512 entries, one more step for more.
+component Sum inherits Rectangle {
+    in property <[Pick]> entries;
+    out property <int> count: root.count-64(0) + root.count-64(64) + root.count-64(128) + root.count-64(192)
+        + root.count-64(256) + root.count-64(320) + root.count-64(384) + root.count-64(448);
+    // "English", "English, French", "English, French and 3 more".
+    out property <string> text: root.count == 0 ? ""
+        : root.entries[root.one].text
+            + (root.count == 1 ? "" : ", " + root.entries[root.first(root.one)].text)
+            + (root.count <= 2 ? "" : " and " + (root.count - 2) + " more");
+    property <int> one: root.first(-1);
+    property <int> none: 100000;
+
+    pure function on(i: int) -> int { i < root.entries.length && root.entries[i].checked ? 1 : 0 }
+    pure function count-8(i: int) -> int {
+        root.on(i) + root.on(i + 1) + root.on(i + 2) + root.on(i + 3) + root.on(i + 4) + root.on(i + 5) + root.on(i + 6) + root.on(i + 7)
+    }
+    pure function count-64(i: int) -> int {
+        i >= root.entries.length ? 0 : root.count-8(i) + root.count-8(i + 8) + root.count-8(i + 16) + root.count-8(i + 24)
+            + root.count-8(i + 32) + root.count-8(i + 40) + root.count-8(i + 48) + root.count-8(i + 56)
+    }
+
+    // The first checked one after `past`.
+    pure function at(i: int, past: int) -> int { i > past && root.on(i) == 1 ? i : root.none }
+    pure function first-8(i: int, past: int) -> int {
+        min(root.at(i, past), root.at(i + 1, past), root.at(i + 2, past), root.at(i + 3, past),
+            root.at(i + 4, past), root.at(i + 5, past), root.at(i + 6, past), root.at(i + 7, past))
+    }
+    pure function first-64(i: int, past: int) -> int {
+        i >= root.entries.length ? root.none
+            : min(root.first-8(i, past), root.first-8(i + 8, past), root.first-8(i + 16, past), root.first-8(i + 24, past),
+                root.first-8(i + 32, past), root.first-8(i + 40, past), root.first-8(i + 48, past), root.first-8(i + 56, past))
+    }
+    pure function first(past: int) -> int {
+        min(root.first-64(0, past), root.first-64(64, past), root.first-64(128, past), root.first-64(192, past),
+            root.first-64(256, past), root.first-64(320, past), root.first-64(384, past), root.first-64(448, past))
+    }
+
+    width: 0px;
+    height: 0px;
+}
+
+// An entry with its check. The layout gives it its place among the rows that show, and that is its number in the list.
+component PickRow inherits Rectangle {
+    in property <Pick> entry;
+    in property <bool> shown;
+    in property <ListLook> look;
+    // Not from `look`: that hangs on how many rows there are.
+    in property <length> high;
+    // The row that was clicked, and how many clicks there were.
+    in property <int> clicked;
+    in property <int> clicks;
+    callback toggled();
+
+    property <int> place: round(self.y / root.high);
+    changed clicks => {
+        if (root.shown && root.clicked == root.place) { root.toggled(); }
+    }
+
+    height: root.shown ? root.high : 0px;
+
+    if root.shown: ListRow {
+        index: root.place;
+        look: root.look;
+        name: root.entry.text;
+        tip: label.preferred-width > label.width + 0.5px ? root.entry.text : "";
+        // The check says it.
+        chosen: false;
+        accessible-item-selectable: false;
+        accessible-checkable: true;
+        accessible-checked: root.entry.checked;
+
+        Rectangle {
+            width: 18px;
+            height: 18px;
+            border-radius: 5px;
+            background: root.entry.checked ? Tokens.ink : Tokens.soft.with-alpha(0.32);
+            animate background { duration: Tokens.dur-fast; easing: Curve.ease-out; }
+
+            if root.entry.checked: Icon {
+                size: 14px;
+                weight: 2.8;
+                glyph: Icons.check;
+                tint: Tokens.on-ink;
+            }
+        }
+
+        label := Words {
+            horizontal-stretch: 1;
+            min-width: 0px;
+            text: root.entry.text;
+            font-weight: Tokens.weight-strong;
+            overflow: elide;
+            accessible-role: none;
+        }
+    }
+}
+
+// Picks several of about 100: a search, the entries with a check, how many are chosen, and Clear. It stands on a page, or
+// in a `Dialog` with `own-focus` and `first: true` here; `PickButton` opens it from a button.
+//
+//     PickList {
+//         name: "Languages";
+//         entries: App.languages;
+//         toggled(i) => { App.languages[i].checked = !App.languages[i].checked; }     // or in Rust
+//         cleared => { App.clear-languages(); }
+//     }
+//
+// The app holds the entries in their own order. Those that are chosen when it opens stand first. A check moves no row;
+// the next search sorts them again.
+export component PickList inherits Rectangle {
+    in property <[Pick]> entries;
+    in property <string> name;
+    in property <Ground> on;
+    // The search takes the focus when the dialog around it opens (with `own-focus` of the dialog).
+    in property <bool> first;
+    // This entry changes: check it, or take its check away.
+    callback toggled(int);
+    // None is chosen any more.
+    callback cleared();
+
+    property <string> sought: search.text.to-lowercase();
+    // The entries that were chosen when it opened: ";3;17;".
+    property <string> early;
+    // How many have said whether they are.
+    property <int> asked;
+    property <int> turn;
+    property <int> at;
+    property <int> clicked;
+    property <int> clicks;
+
+    function sort() {
+        root.early = "";
+        root.asked = 0;
+        root.turn += 1;
+        root.at = 0;
+        list.content-y = 0px;
+    }
+    // Only the first answers count: an app may bring new entries with every change, and no row may move then.
+    function answer(i: int, checked: bool) {
+        if (root.asked < root.entries.length) {
+            root.asked += 1;
+            if (checked) { root.early += ";" + i + ";"; }
+        }
+    }
+    pure function is-early(i: int) -> bool { root.early.replace-all(";" + i + ";", "") != root.early }
+    pure function fits(text: string) -> bool {
+        root.sought == "" || text.to-lowercase().replace-all(root.sought, "") != text.to-lowercase()
+    }
+
+    property <int> length: root.entries.length;
+    changed length => { root.sort(); }
+    forward-focus: search;
+    accessible-role: groupbox;
+    accessible-label: root.name;
+
+    sum := Sum { entries: root.entries; }
+
+    if root.first: OnOpened {
+        opened => { search.focus(); }
+    }
+
+    VerticalLayout {
+        spacing: 8px;
+
+        FocusScope {
+            height: 40px;
+            focus-on-click: false;
+            focus-on-tab-navigation: false;
+            // The field would keep it.
+            capture-key-pressed(event) => {
+                if (event.text == Key.DownArrow && list.count > 0) {
+                    FocusMode.keyboard = true;
+                    list.focus();
+                    return accept;
+                }
+                return reject;
+            }
+
+            search := Search {
+                width: parent.width;
+                on: root.on;
+                edited => { root.sort(); }
+            }
+        }
+
+        FocusScope {
+            min-height: 3 * list.row-height;
+            preferred-height: max(3, min(7.5, root.entries.length)) * list.row-height;
+            vertical-stretch: 1;
+            focus-on-click: false;
+            focus-on-tab-navigation: false;
+            key-pressed(event) => {
+                // Over the first row is the search.
+                if (event.text == Key.UpArrow) {
+                    search.focus();
+                    return accept;
+                }
+                if (event.text == Key.Escape && search.text != "") {
+                    search.text = "";
+                    root.sort();
+                    return accept;
+                }
+                return reject;
+            }
+
+            list := ListBase {
+                name: root.name;
+                count: round(rows.preferred-height / self.row-height);
+                row-height: 38px;
+                current: root.at;
+                on: root.on;
+                picked(i) => { root.at = i; }
+                clicked(i) => {
+                    root.clicked = i;
+                    root.clicks += 1;
+                }
+
+                rows := VerticalLayout {
+                    x: 0px;
+                    y: 0px;
+                    width: list.visible-width;
+                    alignment: start;
+
+                    for entry[i] in root.entries: PickRow {
+                        property <int> turn: root.turn;
+                        changed turn => { root.answer(i, entry.checked); }
+                        init => { root.answer(i, entry.checked); }
+                        entry: entry;
+                        shown: root.is-early(i) && root.fits(entry.text);
+                        look: list.look;
+                        high: list.row-height;
+                        clicked: root.clicked;
+                        clicks: root.clicks;
+                        toggled => { root.toggled(i); }
+                    }
+
+                    for entry[i] in root.entries: PickRow {
+                        entry: entry;
+                        shown: !root.is-early(i) && root.fits(entry.text);
+                        look: list.look;
+                        high: list.row-height;
+                        clicked: root.clicked;
+                        clicks: root.clicks;
+                        toggled => { root.toggled(i); }
+                    }
+                }
+            }
+
+            if list.count == 0: Soft {
+                horizontal-alignment: center;
+                text: "Nothing found";
+                accessible-live-region: AccessibleLiveness.polite;
+            }
+        }
+
+        HorizontalLayout {
+            height: 32px;
+            padding-left: 12px;
+
+            Label {
+                horizontal-stretch: 1;
+                text: sum.count == 0 ? "None chosen" : sum.count + " chosen";
+                accessible-live-region: AccessibleLiveness.polite;
+            }
+
+            Button {
+                text: "Clear";
+                kind: ButtonKind.quiet;
+                on: root.on;
+                enabled: sum.count > 0;
+                clicked => {
+                    // It is off now, and what is off has no focus.
+                    list.focus();
+                    root.cleared();
+                }
+            }
+        }
+    }
+}
+
+// A button that says what is chosen ("English, French and 3 more") and opens a `PickList`. Esc or a click beside it
+// closes that, and the button has the focus again.
+export component PickButton inherits Rectangle {
+    in property <[Pick]> entries;
+    // What is picked here, for the list and for assistive technology.
+    in property <string> name;
+    // What it says when nothing is chosen.
+    in property <string> none: "None";
+    in property <bool> small;
+    in property <bool> enabled: true;
+    in property <Ground> on;
+    callback toggled(int);
+    callback cleared();
+
+    preferred-width: min(280px, button.preferred-width);
+    height: button.height;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    forward-focus: button;
+
+    property <length> left: root.absolute-position.x;
+    property <length> top: root.absolute-position.y;
+    property <bool> showing: popup.is-open;
+    // The search went with the list, without a word.
+    changed showing => {
+        if (!root.showing) { FocusMode.no-field(); }
+    }
+
+    sum := Sum { entries: root.entries; }
+
+    button := Button {
+        width: 100%;
+        text: sum.count == 0 ? root.none : sum.text;
+        name: root.name + ": " + self.text;
+        tip: self.preferred-width > self.width + 0.5px ? self.text : "";
+        icon-after: Icons.chevron-down;
+        small: root.small;
+        enabled: root.enabled;
+        on: root.on;
+        open: popup.is-open;
+        accessible-expandable: true;
+        accessible-expanded: popup.is-open;
+        clicked => {
+            popup.show();
+            FocusMode.opened += 1;
+        }
+    }
+
+    popup := PopupWindow {
+        close-policy: close-on-click-outside;
+        width: 300px;
+        height: min(Tokens.window-height - 16px, content.preferred-height);
+        x: root.left + self.width > Tokens.window-width - 8px ? root.width - self.width : 0px;
+        y: root.top + root.height + 6px + self.height <= Tokens.window-height - 8px ? root.height + 6px
+            : max(8px, root.top - 6px - self.height) - root.top;
+
+        Rectangle {
+            border-radius: Tokens.radius-float;
+            background: Tokens.pop;
+            drop-shadow-offset-y: 10px;
+            drop-shadow-blur: 30px;
+            drop-shadow-color: Tokens.shadow;
+
+            content := VerticalLayout {
+                padding: 10px;
+
+                PickList {
+                    entries: root.entries;
+                    name: root.name;
+                    on: Ground.pop;
+                    first: true;
+                    toggled(i) => { root.toggled(i); }
+                    cleared => { root.cleared(); }
+                }
+            }
+        }
+    }
+}

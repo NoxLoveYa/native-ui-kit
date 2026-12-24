@@ -1,0 +1,187 @@
+import { Tokens, Curve } from "../tokens.slint";
+import { Badge } from "card.slint";
+import { Control } from "control.slint";
+import { Icon, Icons } from "icon.slint";
+import { H3, Soft } from "text.slint";
+
+// One card of `ChoiceCards`.
+export struct ChoiceCard {
+    icon: string,
+    title: string,
+    // 2 to 4 lines.
+    text: string,
+    // A word at the upper right.
+    badge: string,
+    disabled: bool,
+    // Why it is disabled.
+    tip: string,
+}
+
+component ChoiceCardItem inherits Control {
+    in property <ChoiceCard> card;
+    in property <bool> chosen;
+    in property <bool> called;
+    callback arrived();
+
+    accessible-role: radio-button;
+    accessible-checkable: true;
+    accessible-checked: root.chosen;
+    name: root.card.title + (root.card.text != "" ? ". " + root.card.text : "") + (root.card.badge != "" ? ". " + root.card.badge : "")
+        + (root.card.tip != "" ? ". " + root.card.tip : "");
+    tip: root.card.tip;
+    enabled: !root.card.disabled;
+    opacity: root.enabled ? 1 : 0.45;
+    border-radius: Tokens.radius-card;
+    background: root.hover ? Tokens.tone-2 : Tokens.tone;
+    animate background { duration: Tokens.dur-fast; easing: Curve.ease-out; }
+    // Inside: the chosen one has its ring outside.
+    ring-offset: -6px;
+
+    function answer() {
+        if (root.called) {
+            root.focus();
+            root.arrived();
+        }
+    }
+    changed called => { root.answer(); }
+    // Called before it was there: the first focus of a screen.
+    init => { root.answer(); }
+
+    VerticalLayout {
+        padding: 16px;
+        alignment: start;
+
+        if root.card.icon != "" || root.card.badge != "": HorizontalLayout {
+            height: 34px;
+            padding-bottom: 10px;
+
+            if root.card.icon != "": Icon {
+                cross-axis-self-alignment: center;
+                size: 22px;
+                glyph: root.card.icon;
+                tint: Tokens.ink;
+            }
+
+            Rectangle { horizontal-stretch: 1; }
+
+            if root.card.badge != "": Badge {
+                text: root.card.badge;
+                icon: "";
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 8px;
+
+            H3 {
+                horizontal-stretch: 1;
+                text: root.card.title;
+                wrap: word-wrap;
+                accessible-role: none;
+            }
+
+            // Its place is always kept, so nothing moves when another one is chosen.
+            Rectangle {
+                width: 16px;
+
+                if root.chosen: Icon {
+                    y: 3px;
+                    size: 16px;
+                    weight: 2.4;
+                    glyph: Icons.check;
+                    tint: Tokens.ink;
+                }
+            }
+        }
+
+        if root.card.text != "": VerticalLayout {
+            padding-top: 4px;
+
+            Soft {
+                text: root.card.text;
+                font-size: Tokens.text-small;
+                wrap: word-wrap;
+                accessible-role: none;
+            }
+        }
+    }
+
+    if root.chosen: Rectangle {
+        x: -5px;
+        y: -5px;
+        width: root.width + 10px;
+        height: root.height + 10px;
+        border-radius: root.border-radius + 5px;
+        border-width: 2px;
+        border-color: Tokens.ink;
+    }
+}
+
+// Cards in words, one of them chosen (-1: none): an icon, a title and what it means. 2 to 4 beside each other by the
+// width; those of a row are equally high. One Tab stop; the arrows move, Enter and Space choose. The owner keeps
+// `current` bound to its state and changes the state in `picked`.
+export component ChoiceCards inherits Rectangle {
+    in property <[ChoiceCard]> cards;
+    in property <int> current;
+    in property <string> name;
+    callback picked(int);
+
+    property <int> called: -1;
+    // The one with the focus, or -1.
+    property <int> focused: -1;
+    // The chosen card gets the focus.
+    public function focus-chosen() { root.called = root.stop; }
+
+    property <int> length: root.cards.length;
+    property <int> most: max(2, min(4, root.length, floor((root.width + Tokens.gap-card) / (200px + Tokens.gap-card))));
+    // No card is left alone in the last row where one column less gives it company.
+    out property <int> columns: root.most > 2 && mod(root.length, root.most) == 1 && mod(root.length, root.most - 1) != 1 ? root.most - 1 : root.most;
+    // The card Tab goes to.
+    property <int> stop: root.can(root.current) ? root.current : root.next(-1, 1);
+    // The cards change places; the focus stays with its card.
+    changed columns => {
+        if (root.focused >= 0) { root.called = root.focused; }
+    }
+
+    pure function can(i: int) -> bool { i >= 0 && i < root.length && !root.cards[i].disabled }
+    // The next card that can be chosen (at most two in a row can't), or -1.
+    pure function next(from: int, by: int) -> int {
+        root.can(from + by) ? from + by : root.can(from + 2 * by) ? from + 2 * by : root.can(from + 3 * by) ? from + 3 * by : -1
+    }
+
+    height: flow.preferred-height;
+    accessible-role: radio-group;
+    accessible-label: root.name;
+
+    flow := FlexboxLayout {
+        x: 0px;
+        y: 0px;
+        width: root.width;
+        height: self.preferred-height;
+        spacing: Tokens.gap-card;
+        alignment: start;
+
+        for card[i] in root.cards: ChoiceCardItem {
+            // Rounded down, so that the last one of a row fits.
+            width: floor((root.width - (root.columns - 1) * Tokens.gap-card) / root.columns / 1px) * 1px;
+            card: card;
+            chosen: i == root.current;
+            tab-stop: i == root.stop;
+            called: i == root.called;
+            arrived => { root.called = -1; }
+            clicked => { root.picked(i); }
+            changed has-focus => {
+                if (self.has-focus) { root.focused = i; } else if (root.focused == i) { root.focused = -1; }
+            }
+            key(event) => {
+                if (event.text == Key.LeftArrow) { root.called = root.next(i, -1); return accept; }
+                if (event.text == Key.RightArrow) { root.called = root.next(i, 1); return accept; }
+                if (event.text == Key.UpArrow) { root.called = root.next(i, -root.columns); return accept; }
+                if (event.text == Key.DownArrow) { root.called = root.next(i, root.columns); return accept; }
+                if (event.text == Key.Home) { root.called = root.next(-1, 1); return accept; }
+                if (event.text == Key.End) { root.called = root.next(root.length, -1); return accept; }
+                return reject;
+            }
+        }
+    }
+}

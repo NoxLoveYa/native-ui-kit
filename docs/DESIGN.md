@@ -110,6 +110,10 @@ All values are in `ui/tokens.slint`. An app uses them and has no colour or text 
 | `Band` | 48 high, r 12, `tone` | icon, sentence, one action. Offline, loading, a file that could not be read |
 | `Empty` | centred h2, sentence, one or two buttons | says what will be here and how to get it |
 | `ScrollArea` | bar 4 wide, 6 under the pointer | what gets the focus by a key comes into view |
+| `ListView`, `ListRow` | rows of one height (40, or `row-height`), r 12, pad 12 | hover half of `tone`, current row `tone`, both `tone-2`; the ring inside the row. Only rows near the view exist |
+| `ChoiceCards` | 2 to 4 columns, 200 wide or more, pad 16, r 12, 14 apart | `tone`, hover `tone-2`. Chosen: the ring of a `Card` and a check beside the title |
+| `PickList` | rows 38, box 18 r 5; search 40, foot 32 | box checked = `ink` fill with a check, else `soft` at 32 % |
+| `PickButton` | a `Button`, at most 280 wide; its list 300, r 14, pad 10 | says what is chosen: "English, French and 3 more" |
 
 **Text of several lines.** `TextBox` keeps spaces and line breaks. Enter breaks the line, also in a dialog, and Tab leaves. The
 cursor stays in view while typing, and only whole lines show. `ReadText` is for text of any length: what is around it scrolls. A
@@ -144,6 +148,19 @@ Menu key and Shift+F10 open it on the card with the focus. It has all a card can
 Delete last. It never chooses the card. While it is open the card keeps its hover and its ring. A click beside it, Esc or
 another screen closes it.
 
+**A long list** (`ListView`) is for rows an app has many of, up to thousands. The rows are the app's own on a `ListRow`. A
+heading is a row too: the title of the rows below it, in the size of a label. The keys and the pointer pass it. A click makes
+a row the current one and uses it; a button in a row does only its own work. A right click opens the menu of the row, as on a
+card. When a row is added above the view, what is in view stays where it is; at the very top the new row shows.
+
+**Choice cards** (`ChoiceCards`) are for one choice out of 2 to about 8 that needs words: an icon, a title, 2 to 4 lines, and
+a badge when there is something to say. Short choices are `Segments` or `Chips`. The cards of a row are equally high, and no
+card stands alone in the last row when one column less gives it company. A disabled card says why in its tooltip.
+
+**Pick several** (`PickList`) is for several out of about 100. What is chosen when it opens stands first, then the rest in
+the order of the app. A check moves no row; the next search sorts them again. Below stand how many are chosen and "Clear", also
+while a search hides them. It stands on a page or in a dialog. Where there is little room, `PickButton` opens it.
+
 **Messages.** One at a time: 5 s, 8 s with a button. An error about lost work stays until it is closed.
 
 ## 5. Words
@@ -161,6 +178,8 @@ another screen closes it.
 | Tab | everywhere | bar, notices, screen, message: the order of the picture. A row of cards, chips or segments is one stop |
 | Arrows | cards, chips, segments, menus | move |
 | Arrows, Page Up/Down | slider | a small step, a large one |
+| Arrows, Page Up/Down, Home, End | long list | another row becomes the current one; headings are passed |
+| Down, Up | search of a pick list, its first row | into the list, back to the search |
 | Home, End | cards, menus, slider | the first, the last; the ends of the line |
 | Enter, Space | card, button, row of a menu | use it |
 | Enter | dialog, also in its field | the main button |
@@ -176,6 +195,8 @@ another screen closes it.
 - A held key does a thing once: Enter, Esc and Ctrl+S ignore repeats.
 - Roles: `radio-group` and `radio-button` for chips, segments and small cards; `checkbox` for toggle chips; `switch`; `slider` and `progress-indicator` with
   their value as words. Messages and bands are polite live regions, errors assertive.
+- A long list and a pick list are one Tab stop with the role `list`; their rows are `list-item`, with a check in a pick list.
+  Choice cards are a `radio-group`.
 - Text has a contrast of at least 4.5:1 on every surface. Targets are at least 28 high.
 
 ## 7. Redraw
