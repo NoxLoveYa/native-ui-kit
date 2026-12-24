@@ -1,4 +1,13 @@
-import { Icons, MenuRow, Notice } from "@nuk/nuk.slint";
+import { Icons, MenuRow, Notice, Pick } from "@nuk/nuk.slint";
+
+// A row of the long list.
+export struct Entry {
+    name: string,
+    line: string,
+    picture: image,
+    // The title of the ones below it.
+    heading: bool,
+}
 
 export global Gallery {
     in-out property <int> place;
@@ -8,6 +17,18 @@ export global Gallery {
     in-out property <float> done: 0.42;
     // Where the page was scrolled to.
     in-out property <length> cards-at;
+    // The long list and its current row.
+    in property <[Entry]> entries;
+    in-out property <int> entry: 1;
+    in-out property <length> entries-at;
+    callback add-entry();
+    in-out property <[Pick]> languages;
+    callback clear-languages();
+    public function toggle-language(i: int) {
+        self.languages[i].checked = !self.languages[i].checked;
+        self.say("language" + i);
+    }
+    in-out property <length> lists-at;
     // What the widgets told, for the tests.
     in-out property <string> log;
     public function say(what: string) { self.log += what + ";"; }

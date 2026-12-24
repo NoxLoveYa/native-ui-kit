@@ -2,17 +2,90 @@
 
 // Its build script is what `@nuk` comes from.
 use nuk as _;
-use slint::{ComponentHandle, Image, ModelRc, Rgb8Pixel, SharedPixelBuffer};
+use std::rc::Rc;
+
+use slint::{ComponentHandle, Image, Model as _, ModelRc, Rgb8Pixel, SharedPixelBuffer, VecModel};
 
 slint::include_modules!();
 
-/// Gives the window its pictures.
+/// Gives the window its pictures and its lists.
 pub fn dress(window: &MainWindow) {
     let pictures = SKIES.map(landscape);
-    window
-        .global::<Gallery>()
-        .set_pictures(ModelRc::from(pictures));
+    let gallery = window.global::<Gallery>();
+    gallery.set_pictures(ModelRc::from(pictures.clone()));
+
+    let entries = Rc::new(VecModel::from(entries(&pictures)));
+    gallery.set_entries(entries.clone().into());
+    let weak = window.as_weak();
+    gallery.on_add_entry(move || {
+        let mut new = entries.row_data(1).expect("a row under the first heading");
+        new.name = "New picture".into();
+        entries.insert(1, new);
+        // The current row is one place further down now.
+        let window = weak.unwrap();
+        let gallery = window.global::<Gallery>();
+        gallery.set_entry(gallery.get_entry() + 1);
+    });
+
+    let languages = LANGUAGES.split(", ").map(|text| Pick {
+        text: text.into(),
+        checked: ["English", "French", "Japanese", "Portuguese", "Welsh"].contains(&text),
+    });
+    gallery.set_languages(ModelRc::new(VecModel::from_iter(languages)));
+    let weak = window.as_weak();
+    gallery.on_clear_languages(move || {
+        let window = weak.unwrap();
+        let gallery = window.global::<Gallery>();
+        let languages = gallery.get_languages();
+        for (i, mut pick) in languages.iter().enumerate() {
+            pick.checked = false;
+            languages.set_row_data(i, pick);
+        }
+        gallery.invoke_say("cleared".into());
+    });
 }
+
+/// 5,000 rows, headings among them.
+fn entries(pictures: &[Image]) -> Vec<Entry> {
+    const NAMES: [&str; 6] = [
+        "Harbour",
+        "Morning field",
+        "Blue hour",
+        "Red hills",
+        "Long valley",
+        "Clear day",
+    ];
+    let row = |i: usize| {
+        let title = match i {
+            0 => Some("Today".to_owned()),
+            4 => Some("Yesterday".to_owned()),
+            12 => Some("This week".to_owned()),
+            _ => i
+                .is_multiple_of(50)
+                .then(|| format!("{} weeks ago", i / 50 + 1)),
+        };
+        Entry {
+            heading: title.is_some(),
+            name: title
+                .unwrap_or_else(|| format!("{} {i}", NAMES[i % 6]))
+                .into(),
+            line: format!("960 x 540, {} KB", 200 + i * 37 % 700).into(),
+            picture: pictures[i % pictures.len()].clone(),
+        }
+    };
+    (0..5000).map(row).collect()
+}
+
+const LANGUAGES: &str = "Afrikaans, Albanian, Amharic, Arabic, Armenian, Assamese, Azerbaijani, Basque, Belarusian, Bengali, \
+    Bosnian, Breton, Bulgarian, Burmese, Catalan, Chinese, Corsican, Croatian, Czech, Danish, Dutch, \
+    English, Esperanto, Estonian, Faroese, Finnish, French, Frisian, Galician, Georgian, German, Greek, \
+    Gujarati, Haitian Creole, Hausa, Hawaiian, Hebrew, Hindi, Hungarian, Icelandic, Igbo, Indonesian, \
+    Irish, Italian, Japanese, Javanese, Kannada, Kazakh, Khmer, Kinyarwanda, Korean, Kurdish, Kyrgyz, \
+    Lao, Latin, Latvian, Lithuanian, Luxembourgish, Macedonian, Malagasy, Malay, Malayalam, Maltese, \
+    Maori, Marathi, Mongolian, Nepali, Norwegian, Occitan, Pashto, Persian, Polish, Portuguese, Punjabi, \
+    Romanian, Russian, Samoan, Scottish Gaelic, Serbian, Shona, Sindhi, Sinhala, Slovak, Slovenian, \
+    Somali, Spanish, Sundanese, Swahili, Swedish, Tamil, Telugu, Thai, Turkish, Ukrainian, Urdu, Uzbek, \
+    Vietnamese, Welsh, Yoruba, Zulu";
 
 /// The top of the sky, the horizon, and the hills.
 type Sky = [[f32; 3]; 3];

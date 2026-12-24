@@ -8,7 +8,7 @@ use slint::{ComponentHandle as _, platform::Key};
 
 use crate::{SHOTS, log, open};
 
-const PLACES: [&str; 4] = ["sheet", "stage", "page", "settings"];
+const PLACES: [&str; 5] = ["sheet", "stage", "page", "settings", "lists"];
 
 fn shot_both(window: &MainWindow, name: &str) {
     for (dark, theme) in [(true, "dark"), (false, "light")] {

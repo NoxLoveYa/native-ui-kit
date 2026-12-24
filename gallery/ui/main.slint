@@ -1,9 +1,10 @@
-import { AppWindow, Bar, Button, ButtonKind, CardMenu, Covers, Dialog, Field, Frame, Ground, Notice, Shell, Tokens } from "@nuk/nuk.slint";
+import { AppWindow, Bar, Button, ButtonKind, CardMenu, Covers, Dialog, Field, FocusMode, Frame, Ground, Notice, Shell, Tokens } from "@nuk/nuk.slint";
+import { ListsScreen } from "lists.slint";
 import { SheetScreen } from "sheet.slint";
 import { PageSample, SettingsSample, StageSample } from "samples.slint";
 import { Gallery } from "state.slint";
 
-export { CardMenu, Covers, Frame, Gallery, Notice, Shell, Tokens }
+export { CardMenu, Covers, FocusMode, Frame, Gallery, Notice, Shell, Tokens }
 
 export component MainWindow inherits AppWindow {
     title: "Gallery";
@@ -13,7 +14,7 @@ export component MainWindow inherits AppWindow {
 
     Bar {
         name: "Gallery";
-        places: ["Widgets", "Stage", "Page", "Settings"];
+        places: ["Widgets", "Stage", "Page", "Settings", "Lists"];
         current: Gallery.place;
         picked(i) => { Gallery.place = i; }
 
@@ -28,6 +29,7 @@ export component MainWindow inherits AppWindow {
     if Gallery.place == 1: StageSample { }
     if Gallery.place == 2: PageSample { }
     if Gallery.place == 3: SettingsSample { }
+    if Gallery.place == 4: ListsScreen { }
 
     Dialog {
         open: Gallery.asks;
