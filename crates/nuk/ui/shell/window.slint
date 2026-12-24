@@ -36,6 +36,8 @@ component Measure inherits Rectangle {
 // The window of an app. Its children are a `Bar`, one screen at a time (`if` over the app's own places) and the
 // dialogs. The window has the rest: notices, the message, the menu of the cards, the keys of every screen, and the frame.
 export component AppWindow inherits Window {
+    // Rust can't set a property an app's window inherits: that window declares its own `in property <[Notice]>` and
+    // binds `notices` to it.
     in property <[Notice]> notices;
     callback notice-clicked(int);
     callback notice-other-clicked(int);

@@ -59,6 +59,9 @@ export { Frame, Shell, Tokens }
 export component MainWindow inherits AppWindow { }
 ```
 
+Rust can't set a property the window inherits, such as `notices`: `MainWindow` declares its own
+`in property <[Notice]>` and binds `notices` to it.
+
 `src/main.rs`:
 
 ```rust
