@@ -16,4 +16,6 @@ slint = { workspace = true, features = ["renderer-software"] }
 nuk-build.workspace = true
 
 [dev-dependencies]
+# What a screen reader is told: `slint` has no public way to ask.
+i-slint-core = { version = "1.19", default-features = false }
 nuk = { workspace = true, features = ["testing"] }

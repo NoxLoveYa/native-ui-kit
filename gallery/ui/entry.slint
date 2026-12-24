@@ -1,0 +1,164 @@
+import {
+    Button, Columns, Dialog, Field, Ground, GroupTitle, Head, KeyCap, KeyField, PageBody, PageScreen, ReadText,
+    SecretField, SettingGroup, SettingRow, Soft, Switch, TextBox, Tokens
+} from "@nuk/nuk.slint";
+import { Gallery } from "state.slint";
+
+export global Entry {
+    in-out property <string> note: "Low tide is at half past six.\n\n  - Bring the wide lens\n  - Meet at the old crane";
+    in-out property <string> secret: "blue-hour-42";
+    in-out property <[string]> keys: ["Ctrl", "Shift", "Space"];
+    in-out property <bool> waiting;
+    in-out property <bool> asks;
+    in-out property <string> dialog-note;
+    in-out property <string> read: "The harbour was built in three parts. The oldest wall still stands behind the crane, "
+        + "and at low tide its lowest steps can be seen from the pier.\n\nIn the evening the light comes from the side. "
+        + "Every rope and every ring on the wall has a shadow then, for about ten minutes.";
+}
+
+component Section inherits VerticalLayout {
+    in property <string> title;
+
+    spacing: 14px;
+
+    GroupTitle { text: root.title; }
+
+    @children
+}
+
+// Everything to type, to read and to press, in every state it can be in without a pointer.
+export component EntryScreen inherits PageScreen {
+    Head {
+        page: true;
+        title: "Text";
+        sub: "What people type, read and press.";
+    }
+
+    PageBody {
+        columns := Columns {
+            left-height: first.preferred-height;
+            right-height: second.preferred-height;
+
+            first := VerticalLayout {
+                x: 0px;
+                y: 0px;
+                width: columns.left-width;
+                height: self.preferred-height;
+                spacing: 36px;
+
+                Section {
+                    title: "Several lines";
+
+                    TextBox { name: "Note"; hint: "What to remember"; text <=> Entry.note; }
+                    TextBox { name: "Empty note"; hint: "What to remember"; }
+                    TextBox {
+                        name: "Long note";
+                        text: "One\nTwo\nThree\nFour\nFive\nSix\nSeven\nEight\nNine\nTen\nEleven\nTwelve\nThirteen\nFourteen\nFifteen";
+                    }
+                    TextBox { name: "Wrong note"; text: "Name: {name"; error: "A bracket is open. Close it with }."; }
+                    TextBox { name: "Note turned off"; text: "Nothing can be typed here."; enabled: false; }
+                }
+
+                Section {
+                    title: "Text to read and copy";
+
+                    ReadText { name: "About the harbour"; text: Entry.read; }
+                }
+            }
+
+            second := VerticalLayout {
+                x: columns.right-x;
+                y: columns.right-y;
+                width: columns.right-width;
+                height: self.preferred-height;
+                spacing: 36px;
+
+                Section {
+                    title: "Secrets";
+
+                    SecretField { name: "Password"; hint: "Password of the server"; text <=> Entry.secret; accepted => { Gallery.say("secret"); } }
+                    SecretField { name: "Empty password"; hint: "Password of the server"; }
+                    SecretField { name: "Wrong password"; text: "red-hills"; error: "The server does not know this password."; }
+                    SecretField { name: "Password turned off"; text: "red-hills"; enabled: false; }
+                }
+
+                Section {
+                    title: "Keys";
+
+                    KeyField {
+                        name: "Take a picture";
+                        keys: Entry.keys;
+                        waiting <=> Entry.waiting;
+                        begin => { Gallery.say("begin"); }
+                        end => { Gallery.say("end"); }
+                        cleared => { Entry.keys = []; Gallery.say("cleared"); }
+                    }
+                    KeyField { name: "Waiting"; keys: ["Ctrl"]; waiting: true; }
+                    KeyField { name: "Empty"; }
+                    KeyField { name: "Wrong keys"; keys: ["Alt", "F4"]; error: "These keys close the window. Choose others."; }
+                    KeyField { name: "Keys turned off"; keys: ["Ctrl", "P"]; enabled: false; }
+
+                    HorizontalLayout {
+                        alignment: start;
+                        spacing: 5px;
+                        cross-axis-alignment: center;
+                        Soft { text: "Hold"; }
+                        KeyCap { text: "Shift"; }
+                        Soft { text: "and press"; }
+                        KeyCap { text: "R"; }
+                        Soft { text: "to turn it."; }
+                    }
+                }
+
+                SettingGroup {
+                    title: "Settings with a link";
+
+                    SettingRow {
+                        title: "Keep the originals";
+                        text: "They need more space.";
+                        link: "Show the folder";
+                        link-clicked => { Gallery.say("link"); }
+                        Switch { name: "Keep the originals"; checked: true; toggled(on) => { self.checked = on; } }
+                    }
+
+                    SettingRow {
+                        title: "Print at the harbour";
+                        text: "Sends the pictures to the kiosk.";
+                        reason: "No printer was found.";
+                        link: "Look again";
+                        enabled: false;
+                        link-clicked => { Gallery.say("again"); }
+                        Switch { name: "Print at the harbour"; enabled: false; }
+                    }
+
+                    SettingRow {
+                        title: "In a dialog";
+                        text: "The same fields on another ground.";
+                        Button { text: "Open"; small: true; clicked => { Entry.asks = true; } }
+                    }
+                }
+            }
+        }
+    }
+
+    Dialog {
+        open: Entry.asks;
+        title: "Add a note";
+        text: "It stays with the picture.";
+        main: "Add";
+        wide: true;
+        own-focus: true;
+        accepted => { Entry.asks = false; Gallery.say("accepted"); }
+        cancelled => { Entry.asks = false; Gallery.say("cancelled"); }
+
+        VerticalLayout {
+            padding-top: 18px;
+            spacing: 12px;
+
+            Field { name: "Title"; tall: true; on: Ground.pop; text: "Harbour"; }
+            TextBox { name: "Text"; hint: "What to remember"; first: true; on: Ground.pop; text <=> Entry.dialog-note; }
+            SecretField { name: "Password"; tall: true; on: Ground.pop; text: "red-hills"; }
+            KeyField { name: "Keys"; tall: true; on: Ground.pop; keys: ["Ctrl", "N"]; }
+        }
+    }
+}
