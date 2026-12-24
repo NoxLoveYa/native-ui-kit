@@ -41,6 +41,7 @@ component Input inherits Rectangle {
 
         input := TextInput {
             x: min(0px, max(parent.width - self.width, parent.width - self.cursor-at - 1px));
+            property <int> number;
             property <length> cursor-at: self.text-cursor-width + self.preferred-width;
             width: max(parent.width, self.preferred-width + 2px);
             height: 100%;
@@ -57,7 +58,13 @@ component Input inherits Rectangle {
             accessible-placeholder-text: root.hint;
             edited => { root.edited(self.text); }
             accepted => { root.accepted(self.text); }
-            changed has-focus => { FocusMode.typing = self.has-focus; }
+            changed has-focus => {
+                if (self.has-focus) {
+                    self.number = FocusMode.field-took(false);
+                } else {
+                    FocusMode.field-left(self.number);
+                }
+            }
         }
     }
 
@@ -65,6 +72,28 @@ component Input inherits Rectangle {
         shown: input.has-focus;
         radius: root.border-radius;
         offset: 0px;
+    }
+}
+
+// What is wrong with a field, in words below it.
+export component FieldError inherits HorizontalLayout {
+    in property <string> text;
+
+    spacing: 6px;
+    alignment: start;
+
+    Icon {
+        cross-axis-self-alignment: center;
+        size: 15px;
+        glyph: Icons.alert;
+        tint: Tokens.ink;
+    }
+
+    Label {
+        text: root.text;
+        color: Tokens.ink;
+        accessible-role: AccessibleRole.text;
+        accessible-live-region: AccessibleLiveness.assertive;
     }
 }
 
@@ -105,24 +134,7 @@ export component Field inherits VerticalLayout {
         }
     }
 
-    if root.error != "": HorizontalLayout {
-        spacing: 6px;
-        alignment: start;
-
-        Icon {
-            cross-axis-self-alignment: center;
-            size: 15px;
-            glyph: Icons.alert;
-            tint: Tokens.ink;
-        }
-
-        Label {
-            text: root.error;
-            color: Tokens.ink;
-            accessible-role: AccessibleRole.text;
-            accessible-live-region: AccessibleLiveness.assertive;
-        }
-    }
+    if root.error != "": FieldError { text: root.error; }
 }
 
 // Filters while typing. Esc empties it first, then it is the screen's.

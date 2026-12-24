@@ -6,6 +6,10 @@ export global FocusMode {
     in-out property <bool> keyboard;
     // A text field has the focus: letters are text there, not shortcuts.
     in-out property <bool> typing;
+    // Enter breaks the line in that field. In a dialog it is not the main button then.
+    in-out property <bool> breaks;
+    // A `KeyField` waits for keys: Ctrl+S is one of them, not a shortcut.
+    in-out property <bool> waiting;
     // Counts the menus and dialogs opened. What has `first` inside one takes the focus then: `init` is too early,
     // the popup is not on screen yet.
     in-out property <int> opened;
@@ -17,6 +21,31 @@ export global FocusMode {
     // Where the control with the focus is in the window, told when a key goes up: a `ScrollArea` shows it then.
     in-out property <length> focused-y;
     in-out property <length> focused-height;
+
+    // The number of the field that got the focus last.
+    property <int> field;
+
+    // A field got the focus: it keeps the number, to give it back when it loses the focus. The field before it may say
+    // so only after this one, and must not end the typing then.
+    public function field-took(breaks: bool) -> int {
+        self.field += 1;
+        self.typing = true;
+        self.breaks = breaks;
+        return self.field;
+    }
+    public function field-left(number: int) {
+        if (number == self.field) {
+            self.typing = false;
+            self.breaks = false;
+        }
+    }
+
+    // A new screen or dialog: the field that had the focus went with the old one, without a word.
+    public function no-field() {
+        self.typing = false;
+        self.breaks = false;
+        self.waiting = false;
+    }
 }
 
 // A focus scope that knows whether to show its ring. Every control draws its ring from `ring`, never from
@@ -41,6 +70,21 @@ export component KeyScope inherits FocusScope {
     capture-key-released => {
         FocusMode.focused-y = self.absolute-position.y;
         FocusMode.focused-height = self.height;
+        return reject;
+    }
+}
+
+// Lies around a text input, which is no `KeyScope`, and tells for it where it is: from `top` in the window, `span` high.
+export component FieldScope inherits FocusScope {
+    in property <length> top;
+    in property <length> span;
+
+    focus-on-click: false;
+    focus-on-tab-navigation: false;
+    capture-key-released(event) => {
+        if (event.text == Key.Tab || event.text == Key.Backtab) { FocusMode.keyboard = true; }
+        FocusMode.focused-y = root.top;
+        FocusMode.focused-height = root.span;
         return reject;
     }
 }

@@ -1,0 +1,167 @@
+import { Tokens, Curve } from "../tokens.slint";
+import { Button, ButtonKind } from "button.slint";
+import { Control, Ground } from "control.slint";
+import { FieldError } from "field.slint";
+import { FocusMode, FocusRing } from "focus.slint";
+import { Icons } from "icon.slint";
+import { Label, Words } from "text.slint";
+
+// The name of a key, as on the key: alone in a line of text, or in a `KeyField`.
+export component KeyCap inherits Rectangle {
+    in property <string> text;
+    in property <Ground> on;
+    // It lies on `tone`: a step lighter than that; two steps with `lit`.
+    in property <bool> lifted;
+    in property <bool> lit;
+
+    height: 24px;
+    min-width: 24px;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    border-radius: 6px;
+    background: root.lifted ? (root.lit ? Tokens.lifted-2 : Tokens.lifted)
+        : root.on == Ground.pop ? Tokens.pop-tone : Tokens.tone;
+    animate background { duration: Tokens.dur-fast; easing: Curve.ease-out; }
+
+    HorizontalLayout {
+        padding-left: 7px;
+        padding-right: 7px;
+        alignment: center;
+
+        Label {
+            text: root.text;
+            color: Tokens.ink;
+            font-weight: Tokens.weight-strong;
+        }
+    }
+}
+
+// A combination of keys to set. A click, Enter or Space begins; Esc, Tab or a click elsewhere ends. The app reads the
+// keys: it listens from `begin`, sets `keys`, and sets `waiting` false when it has them. The field keeps every other key
+// from the screen meanwhile, and tells `end` only when it ended by itself.
+export component KeyField inherits VerticalLayout {
+    in property <[string]> keys;
+    in-out property <bool> waiting;
+    in property <string> name;
+    // Without keys.
+    in property <string> hint: "Not set";
+    in property <string> waiting-hint: "Press the keys";
+    in property <string> error;
+    in property <bool> tall;
+    in property <Ground> on;
+    in property <bool> enabled: true;
+    callback begin();
+    callback end();
+    // The button at the right: empty `keys`.
+    callback cleared();
+
+    // New keys while it waits: those are pressed now.
+    property <bool> fresh;
+    property <bool> caps: root.keys.length > 0 && (!root.waiting || root.fresh);
+
+    changed keys => { root.fresh = root.waiting; }
+    changed waiting => {
+        root.fresh = false;
+        FocusMode.waiting = root.waiting;
+    }
+
+    function stop() {
+        if (root.waiting) {
+            root.waiting = false;
+            root.end();
+        }
+    }
+
+    // shortcut: a screen reader hears the first five keys, more when Slint can join a list.
+    pure function next(i: int) -> string { return root.keys.length > i ? " + " + root.keys[i] : ""; }
+    property <string> said: root.waiting ? root.waiting-hint
+        : root.keys.length == 0 ? root.hint
+        : root.keys[0] + root.next(1) + root.next(2) + root.next(3) + root.next(4);
+
+    spacing: 6px;
+    forward-focus: box;
+
+    box := Control {
+        property <bool> lit: self.hover && !root.waiting;
+
+        height: root.tall ? 44px : 40px;
+        vertical-stretch: 0;
+        accessible-role: button;
+        name: root.name + ": " + root.said + (root.error != "" ? ". " + root.error : "");
+        enabled: root.enabled;
+        ring-offset: 0px;
+        border-radius: Tokens.radius-card;
+        background: self.lit ? Tokens.tone-2 : root.on == Ground.pop ? Tokens.pop-tone : Tokens.tone;
+        opacity: root.enabled ? 1 : 0.45;
+        animate background { duration: Tokens.dur-fast; easing: Curve.ease-out; }
+
+        clicked => {
+            if (!root.waiting) {
+                root.waiting = true;
+                root.begin();
+            }
+        }
+        key(event) => {
+            if (!root.waiting) { return reject; }
+            if (event.text == Key.Escape) {
+                root.stop();
+            } else if ((event.text == Key.Tab || event.text == Key.Backtab) && !event.modifiers.control && !event.modifiers.alt) {
+                return reject;
+            }
+            return accept;
+        }
+        changed has-focus => {
+            if (!self.has-focus) { root.stop(); }
+        }
+
+        HorizontalLayout {
+            padding-left: root.caps ? 8px : 14px;
+            padding-right: (box.height - 32px) / 2;
+            spacing: 4px;
+            cross-axis-alignment: center;
+
+            if root.caps: HorizontalLayout {
+                horizontal-stretch: 0;
+                spacing: 4px;
+
+                for key in root.keys: KeyCap {
+                    text: key;
+                    lifted: true;
+                    lit: box.lit || (root.on == Ground.pop && Tokens.dark);
+                }
+            }
+
+            Words {
+                horizontal-stretch: 1;
+                min-width: 0px;
+                text: root.caps ? "" : root.waiting ? root.waiting-hint : root.hint;
+                color: root.waiting ? Tokens.ink : Tokens.soft;
+                overflow: elide;
+                accessible-role: none;
+            }
+
+            if root.keys.length > 0 && !root.waiting && root.enabled: Button {
+                small: true;
+                width: 32px;
+                height: 32px;
+                kind: ButtonKind.quiet;
+                on: Ground.sheet;
+                icon: Icons.close;
+                tip: "Clear";
+                clicked => {
+                    // It goes with the keys.
+                    root.focus();
+                    root.cleared();
+                }
+            }
+        }
+
+        FocusRing {
+            shown: root.waiting;
+            radius: box.border-radius;
+            offset: 0px;
+        }
+    }
+
+    if root.error != "": FieldError { text: root.error; }
+}
