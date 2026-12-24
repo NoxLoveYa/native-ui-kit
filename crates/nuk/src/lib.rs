@@ -13,6 +13,8 @@
 //! }
 //! ```
 
+#![warn(missing_docs)]
+
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
@@ -117,12 +119,13 @@ impl Kit {
     /// Calls `f` when the window is minimised (`false`) or restored (`true`), so an app can stop drawing. Replaces
     /// an earlier one.
     pub fn on_visible(&self, f: impl Fn(bool) + 'static) {
-        *self.0.on_visible.borrow_mut() = Some(Rc::new(f));
+        // Dropped after the borrow: what it holds may call the kit.
+        drop(self.0.on_visible.replace(Some(Rc::new(f))));
     }
 
     /// Calls `f` with every winit event of the window. Replaces an earlier one.
     pub fn on_window_event(&self, f: impl Fn(&WindowEvent) + 'static) {
-        *self.0.on_window_event.borrow_mut() = Some(Rc::new(f));
+        drop(self.0.on_window_event.replace(Some(Rc::new(f))));
     }
 
     /// What the hook of the window calls. Public so tests can send events to a window without a screen.
@@ -147,6 +150,7 @@ impl Kit {
                 let kit = self.clone();
                 slint::Timer::single_shot(Duration::ZERO, move || kit.check_visible());
             }
+            WindowEvent::MouseWheel { .. } => self.with(|glue, _| glue.wheel()),
             _ => {}
         }
         // Not borrowed during the call: it may set another handler.

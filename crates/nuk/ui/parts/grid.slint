@@ -33,9 +33,11 @@ export component CardGrid inherits Rectangle {
 
     pure public function left(i: int) -> length { mod(i, root.columns) * (root.card + Tokens.gap-large) }
     pure public function top(i: int) -> length { floor(i / root.columns) * root.step }
-    // The rows near the view, and the card Tab goes to also when it is scrolled away.
+    // The rows near the view, the card Tab goes to also when it is scrolled away, and the first, which tells the size
+    // of the pictures.
     pure public function shows(i: int) -> bool {
         (floor(i / root.columns) >= root.first-row && floor(i / root.columns) <= root.last-row) || i == root.stop
+            || i == 0
     }
 
     // A card that is destroyed cannot say that it left the view.

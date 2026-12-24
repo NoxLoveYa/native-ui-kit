@@ -2,6 +2,7 @@ import { Tokens, Curve } from "../tokens.slint";
 import { Control, Ground } from "control.slint";
 import { Icon } from "icon.slint";
 import { Words } from "text.slint";
+import { MarkImage } from "mark.slint";
 
 // One choice of a row: its text, or an icon with the text as its tooltip.
 export struct Choice {
@@ -9,6 +10,8 @@ export struct Choice {
     icon: string,
     // An icon before the text.
     mark: string,
+    // Instead of `mark`: see `MarkImage`, 16 px.
+    picture: image,
     // What it does when the text alone does not say it, e.g. why it is disabled.
     tip: string,
     disabled: bool,
@@ -27,6 +30,8 @@ export component ChoiceItem inherits Control {
     // Bumped by the row to give this item the focus.
     in property <bool> called;
     callback arrived();
+    // Called while it is disabled: the row calls the next one.
+    callback passed();
 
     accessible-role: radio-button;
     accessible-checkable: true;
@@ -41,12 +46,15 @@ export component ChoiceItem inherits Control {
     animate background { duration: Tokens.dur-fast; easing: Curve.ease-out; }
 
     // The mark and the space after it.
-    property <length> lead: root.choice.mark != "" ? 23px : 0px;
+    property <bool> has-picture: root.choice.picture.width > 0;
+    property <length> lead: root.choice.mark != "" || root.has-picture ? 23px : 0px;
 
     function answer() {
-        if (root.called) {
+        if (root.called && root.enabled) {
             root.focus();
             root.arrived();
+        } else if (root.called) {
+            root.passed();
         }
     }
     changed called => { root.answer(); }
@@ -60,7 +68,15 @@ export component ChoiceItem inherits Control {
         font-weight: Tokens.weight-title;
     }
 
-    if root.choice.mark != "": Icon {
+    if root.has-picture: MarkImage {
+        x: (parent.width - root.lead - bold.preferred-width) / 2;
+        y: (parent.height - self.height) / 2;
+        size: 16px;
+        picture: root.choice.picture;
+        tint: root.chosen ? Tokens.on-ink : root.hover ? Tokens.ink : Tokens.soft;
+    }
+
+    if root.choice.mark != "" && !root.has-picture: Icon {
         x: (parent.width - root.lead - bold.preferred-width) / 2;
         y: (parent.height - self.height) / 2;
         size: 16px;

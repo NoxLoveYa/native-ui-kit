@@ -1,6 +1,7 @@
 // What the frame of the window and its one message share with Rust (docs/ARCHITECTURE.md, "The contract").
 
 import { ResizeEdge } from "../resize-edges.slint";
+import { Texts } from "../texts.slint";
 
 // The frame of the window. Rust: `src/frame.rs`.
 export global Frame {
@@ -25,6 +26,8 @@ export global Shell {
     callback escape();
     // Ctrl+S, on every screen.
     callback save();
+    // Counts the turns of the wheel over the window: an open card menu closes. Rust: `src/lib.rs`.
+    in property <int> wheels;
     // Told by the window: a dialog is open or closed, the theme changed.
     callback veiled(bool);
     callback theme-changed();
@@ -34,5 +37,8 @@ export global Shell {
     in property <string> toast-text;
     in property <string> toast-action;
     in property <bool> toast-error;
+    // The stock buttons of a message, for Rust.
+    out property <string> undo-text: Texts.undo;
+    out property <string> close-text: Texts.close;
     callback toast-clicked();
 }

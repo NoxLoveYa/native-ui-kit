@@ -180,15 +180,18 @@ fn press_and_release(from: (f32, f32), to: (f32, f32), button: PointerEventButto
     settle();
 }
 
+/// Puts the pointer on a point.
 pub fn move_to(to: (f32, f32)) {
     send(WindowEvent::PointerMoved { position: at(to) });
     settle();
 }
 
+/// Clicks with the left button.
 pub fn click(on: (f32, f32)) {
     press_and_release(on, on, PointerEventButton::Left);
 }
 
+/// Clicks with the right button.
 pub fn right_click(on: (f32, f32)) {
     press_and_release(on, on, PointerEventButton::Right);
 }

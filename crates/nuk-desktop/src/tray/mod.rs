@@ -4,7 +4,8 @@
 //! thread that owns the [`Tray`] redraws when its message loop gets there: either a loop it already has, or
 //! [`Tray::run_loop`]. After a restart of Explorer the icon comes back by itself.
 //!
-//! The menu and click handlers of `muda` and `tray-icon` are one per process, and the tray takes both.
+//! The menu and click handlers of `muda` and `tray-icon` are one per process, and the tray takes both. While the
+//! menu is up, a model with other items takes effect when it closes; texts and check marks change at once.
 
 #[cfg(windows)]
 mod balloon;
@@ -33,6 +34,7 @@ pub struct TrayModel {
 
 /// One line of the menu. Texts show as written (an `&` is an `&`).
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Entry {
     /// An item to choose.
     Command {
@@ -67,6 +69,7 @@ pub enum Entry {
 
 /// The icon picture.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum IconImage {
     /// An icon resource of the running exe, by its id.
     Resource(u16),
@@ -83,6 +86,7 @@ pub enum IconImage {
 
 /// What the user did. It arrives on the thread of the [`Tray`].
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum TrayEvent {
     /// A left click on the icon.
     Click,
@@ -187,7 +191,8 @@ pub struct Tray {
 }
 
 impl Tray {
-    /// Shows the icon with the model of `handle`. `on_event` runs on this thread, from its message loop.
+    /// Shows the icon with the model of `handle`. `on_event` runs on this thread, from its message loop, one event
+    /// per message and in their order; it may drop the tray.
     ///
     /// Without a taskbar yet (at login) this succeeds, and the icon appears when there is one.
     pub fn new(

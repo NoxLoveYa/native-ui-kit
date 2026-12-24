@@ -24,7 +24,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     nuk::install_backend();
     let window = MainWindow::new()?;
     let weak = window.as_weak();
-    let Instance::First(_instance) = single_instance::acquire_with_signal(ID, move || {
+    let Instance::First(instance) = single_instance::acquire_with_signal(ID, move || {
         let _ = weak.upgrade_in_event_loop(|window| show(&window));
     })?
     else {
@@ -85,6 +85,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     // Closing the window only hides it: the app stays in the tray until "Quit".
     slint::run_event_loop_until_quit()?;
+    // First, so that a launch from now on starts anew instead of calling an app that is going.
+    drop(instance);
     Ok(())
 }
 

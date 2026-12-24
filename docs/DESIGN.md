@@ -81,10 +81,10 @@ All values are in `ui/tokens.slint`. An app uses them and has no colour or text 
 |---|---|---|
 | `Button` | 40 high, pad 18, r 12; small 32, pad 13, r 8, text 14 | `tone`, hover `tone-2`. **Main** = `ink` fill. **Quiet** = no fill, `soft` text, hover `tone` |
 | `Button` with only an icon | 40 or 32 square | always a tooltip, which is its accessible name |
-| `Link` | in a line of text | underlined |
+| `Link` | in a line of text, 24 high | underlined |
 | `Segments` | track `tone` r 12 pad 3; items 34 high (`low`: 28) | chosen = `ink` fill, 600. For 2 to 4 short choices |
 | `Chips` | 32 high, r 8 | chosen = `ink` fill. One of a set, for filters. An item can have an icon (`mark`) |
-| `ToggleChips` | as `Chips` | each is a switch of its own |
+| `ToggleChips` | as `Chips` | each is a switch of its own. Tab goes to the one that had the focus last |
 | `Switch` | 38x22, knob 16 | on = `ink` fill and knob right |
 | `Slider` | track 4, knob 16, hit area 28 | arrows step, Page steps 10 times as far; `both` has no fill: its middle is zero |
 | `SliderRow` | 36 high | name left (80, or `label-width`), value right (44) |
@@ -99,13 +99,13 @@ All values are in `ui/tokens.slint`. An app uses them and has no colour or text 
 | `Card` | 164x84 (narrow 144, low 74), name row 26 | hover: 7 % `ink` over the picture. **Chosen: 2 px `ink` ring, 3 px off, check icon, name 600** |
 | `LargeCard` | 172 high (low 142), r 18; words 54 | the picture opens it, the button uses it, "..." has the rest |
 | `CardGrid` | 3 columns or more | only cards near the view exist |
-| `MarkRow` | icons 14, label | an icon and a word each, "+" between them; or icons alone |
+| `MarkRow` | icons 14, label | an icon and a word each, "+" between them; or icons alone. A filled mark is a `picture` |
 | `MarkPill`, `Badge` | 24 high, r 12 | on a picture: marks at the lower left, the badge at the upper right. Above three marks only the icons |
 | `SettingRow` | 60 high; 36 without a line of text | title and line left, controls right, 12 between them |
 | `SettingGroup` | title, then rows | groups stand 20 apart |
 | `SideGroup` | title 32 high, rows 36 | groups stand 30 apart (low 14). `switched` puts a switch beside the title; its rows are disabled while that is off |
 | `Progress` | bar 8 high, r 4 | see below |
-| `Dialog` | 400 or 500 wide, pad 24, r 18, on `veil` | h2, text, content; Cancel, then main at the right, a third quiet one at the left |
+| `Dialog` | 400 or 500 wide, pad 24, r 18, on `veil` | h2, text, content; Cancel, then main at the right, a third quiet one at the left. See below |
 | `Toast` | 42 high, r 14, `ink` fill | 10 above the dock, 24 from the bottom on pages. Clicks pass through except on its button |
 | `Band` | 48 high, r 12, `tone` | icon, sentence, one action. Offline, loading, a file that could not be read |
 | `Empty` | centred h2, sentence, one or two buttons | says what will be here and how to get it |
@@ -131,9 +131,16 @@ says "Not set". A screen that goes away while its field waits does not say `end`
 **Help in a setting.** The line of a `SettingRow` may end with a `link`, which also works when the row is disabled. `reason` says
 why a row is disabled. It takes the place of the line and is not dimmed, since dimmed text has a contrast of only 2:1 to 3:1.
 
+**A dialog always exists** and only its `open` changes: never put a `Dialog` under an `if`. Slint tells nothing when an
+element is destroyed, so one destroyed while open stays counted, and one made with `open` already true never shows.
+
+**Marks as pictures.** A `Mark` or a `Choice` with a `picture` shows it instead of its icon, pixel for pixel, in the tint
+of the icon. The app draws it once at 14 (a `Choice`: 16) logical px times the scale of the window; only its alpha counts.
+Use it for a filled mark, or where marks lie on moving pictures: a path is drawn anew at every repaint.
+
 **Progress.** The fill is `ink` on `tone-2`. `label` says what is done and `text` how far it is, in words ("5 of 12, about 2
 minutes left"). With `unknown` a part of the bar wanders along it; with reduced motion it stands in the middle. What stops the
-work is a button beside the bar, not a cross in it. Use it for work of more than a second. Do not show a number that jumps
+work is a button beside the bar, not a cross in it. Outside the window the part rests, and nothing redraws. Use it for work of more than a second. Do not show a number that jumps
 back.
 
 **Settings beside a stage** are for what changes the thing on the stage while you look at it. What applies to the whole app is
@@ -145,8 +152,8 @@ their corners. Until there is a picture the card is `sheet`.
 
 **The menu of a card.** A right click on a card, on its words or its button, opens the menu with a corner at the pointer; the
 Menu key and Shift+F10 open it on the card with the focus. It has all a card can do: first what a click or its button does,
-Delete last. It never chooses the card. While it is open the card keeps its hover and its ring. A click beside it, Esc or
-another screen closes it.
+Delete last. It never chooses the card. While it is open the card keeps its hover and its ring. A click beside it, Esc,
+the wheel (the page scrolls with that same turn) or another screen closes it.
 
 **A long list** (`ListView`) is for rows an app has many of, up to thousands. The rows are the app's own on a `ListRow`. A
 heading is a row too: the title of the rows below it, in the size of a label. The keys and the pointer pass it. A click makes
@@ -161,7 +168,8 @@ card stands alone in the last row when one column less gives it company. A disab
 the order of the app. A check moves no row; the next search sorts them again. Below stand how many are chosen and "Clear", also
 while a search hides them. It stands on a page or in a dialog. Where there is little room, `PickButton` opens it.
 
-**Messages.** One at a time: 5 s, 8 s with a button. An error about lost work stays until it is closed.
+**Messages.** One at a time: 5 s, 8 s with a button. An error about lost work stays until it is closed. One message waits
+behind the one on screen; a message without a button never takes the place of a waiting one that has one.
 
 ## 5. Words
 
@@ -170,13 +178,15 @@ while a search hides them. It stands on a page or in a dialog. Where there is li
 - Errors say what happened, then what to do.
 - One idea has one word in the whole app.
 - Names cut with dots have a tooltip with the whole name.
+- The fixed words of the kit are the global `Texts`, English by default; an app sets them, the kit never spells one out
+  elsewhere.
 
 ## 6. Keys, focus, accessibility
 
 | Keys | Where | Does |
 |---|---|---|
 | Tab | everywhere | bar, notices, screen, message: the order of the picture. A row of cards, chips or segments is one stop |
-| Arrows | cards, chips, segments, menus | move |
+| Arrows | cards, chips, segments, menus | move, past what is disabled |
 | Arrows, Page Up/Down | slider | a small step, a large one |
 | Arrows, Page Up/Down, Home, End | long list | another row becomes the current one; headings are passed |
 | Down, Up | search of a pick list, its first row | into the list, back to the search |
@@ -193,11 +203,12 @@ while a search hides them. It stands on a page or in a dialog. Where there is li
 - A new screen puts the focus on its main content (`entered`), with a ring only when keys were used. After a dialog or menu the
   focus is where it was. Tab stays inside a dialog.
 - A held key does a thing once: Enter, Esc and Ctrl+S ignore repeats.
+- With the chosen chip or segment disabled, every item of its row is a Tab stop.
 - Roles: `radio-group` and `radio-button` for chips, segments and small cards; `checkbox` for toggle chips; `switch`; `slider` and `progress-indicator` with
   their value as words. Messages and bands are polite live regions, errors assertive.
 - A long list and a pick list are one Tab stop with the role `list`; their rows are `list-item`, with a check in a pick list.
   Choice cards are a `radio-group`.
-- Text has a contrast of at least 4.5:1 on every surface. Targets are at least 28 high.
+- Text has a contrast of at least 4.5:1 on every surface. Targets are at least 28 high; a `Link`, which stands in a line of text, is 24.
 
 ## 7. Redraw
 

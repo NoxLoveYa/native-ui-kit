@@ -3,6 +3,7 @@ import { Ground } from "control.slint";
 import { FieldScope, FocusMode, FocusRing, OnOpened } from "focus.slint";
 import { Icon, Icons } from "icon.slint";
 import { Words, Label } from "text.slint";
+import { Texts } from "../texts.slint";
 
 // One line of text on a tone. The base of `Field` and `Search`.
 component Input inherits Rectangle {
@@ -145,7 +146,7 @@ export component Field inherits VerticalLayout {
 // Filters while typing. Esc empties it first, then it is the screen's.
 export component Search inherits Rectangle {
     in-out property <string> text;
-    in property <string> hint: "Search";
+    in property <string> hint: Texts.search;
     in property <Ground> on;
     callback edited(string);
 

@@ -16,6 +16,10 @@ pub trait Glue {
     fn set_reduced_motion(&self, reduced: bool);
     /// Writes the message of `Shell`; `None` closes it and leaves the text for the fade.
     fn set_toast(&self, message: Option<Message<'_>>);
+    /// The stock "Undo" and "Close" of a message, `Shell.undo-text` and `Shell.close-text`.
+    fn button_texts(&self) -> [slint::SharedString; 2];
+    /// Counts `Shell.wheels` up.
+    fn wheel(&self);
 }
 
 /// A callback of the window.
@@ -57,6 +61,16 @@ pub struct Message<'a> {
 /// ```
 ///
 /// The `.slint` file of the window exports `Tokens`, `Frame` and `Shell`; `ResizeEdge` comes with `Frame`.
+///
+/// An app with a `Frame`, `Shell` or `Tokens` type of its own puts both lines in a module of their own:
+///
+/// ```ignore
+/// mod ui {
+///     slint::include_modules!();
+///     nuk::glue!(MainWindow);
+/// }
+/// use ui::MainWindow;
+/// ```
 #[macro_export]
 macro_rules! glue {
     ($window:ident) => {
@@ -116,6 +130,18 @@ macro_rules! glue {
                     shell.set_toast_error(message.error);
                 }
                 shell.set_toast_open(open);
+            }
+
+            fn button_texts(&self) -> [$crate::slint::SharedString; 2] {
+                use $crate::slint::ComponentHandle as _;
+                let shell = self.global::<Shell>();
+                [shell.get_undo_text(), shell.get_close_text()]
+            }
+
+            fn wheel(&self) {
+                use $crate::slint::ComponentHandle as _;
+                let shell = self.global::<Shell>();
+                shell.set_wheels(shell.get_wheels().wrapping_add(1));
             }
         }
     };

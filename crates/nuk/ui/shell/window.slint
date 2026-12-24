@@ -32,6 +32,10 @@ export component AppWindow inherits Window {
     changed menu-opens => { card-menu.show(); }
     property <int> menu-closes: CardMenu.closes;
     changed menu-closes => { card-menu.close(); }
+    // The wheel takes the page from under the menu, which must not stay behind. Slint runs this before the page gets
+    // that same turn, so it scrolls.
+    property <int> wheels: Shell.wheels;
+    changed wheels => { card-menu.close(); }
     property <bool> menu-showing: card-menu.showing;
     changed menu-showing => { CardMenu.showing = self.menu-showing; }
 
