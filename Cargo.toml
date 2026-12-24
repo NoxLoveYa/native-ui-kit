@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "gallery"]
+members = ["crates/*", "gallery", "template"]
 
 [workspace.package]
 version = "2.0.0"
@@ -13,6 +13,7 @@ publish = false
 [workspace.dependencies]
 nuk = { path = "crates/nuk" }
 nuk-build = { path = "crates/nuk-build" }
+nuk-desktop = { path = "crates/nuk-desktop" }
 log = "0.4"
 slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "backend-winit", "accessibility", "unstable-winit-030"] }
 slint-build = "1.19"

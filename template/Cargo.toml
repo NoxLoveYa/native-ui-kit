@@ -1,0 +1,15 @@
+[package]
+name = "my-app"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+publish = false
+
+# Outside the workspace of the kit, the three lines with `workspace = true` become git dependencies (README.md).
+[dependencies]
+nuk = { workspace = true }
+nuk-desktop = { workspace = true }
+slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "renderer-software"] }
+
+[build-dependencies]
+nuk-build = { workspace = true }
