@@ -3,6 +3,7 @@
 mod colours;
 mod entry;
 mod lists;
+mod notices;
 mod reference;
 mod screens;
 mod texts;
