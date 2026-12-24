@@ -318,9 +318,10 @@ export component PickButton inherits Rectangle {
     property <length> left: root.absolute-position.x;
     property <length> top: root.absolute-position.y;
     property <bool> showing: popup.is-open;
-    // The search went with the list, without a word.
     changed showing => {
+        // The search went with the list, without a word.
         if (!root.showing) { FocusMode.no-field(); }
+        FocusMode.picking = root.showing;
     }
 
     sum := Sum { entries: root.entries; }

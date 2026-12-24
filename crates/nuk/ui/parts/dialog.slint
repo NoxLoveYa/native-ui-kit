@@ -47,9 +47,10 @@ export component Dialog inherits Rectangle {
     changed open => {
         if (root.open && !root.up) {
             root.up = true;
+            // Counted first: a list in the dialog takes the number as its own.
+            FocusMode.dialogs += 1;
             popup.show();
             FocusMode.opened += 1;
-            FocusMode.dialogs += 1;
         } else if (!root.open && root.up) {
             root.up = false;
             popup.close();
