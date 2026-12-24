@@ -5,6 +5,7 @@ import { FocusMode } from "../parts/focus.slint";
 import { Icon, Icons } from "../parts/icon.slint";
 import { Menu, MenuRow } from "../parts/menu.slint";
 import { H1, Soft } from "../parts/text.slint";
+import { Texts } from "../texts.slint";
 import { Shell } from "state.slint";
 
 // The title of a screen that opens a menu.
@@ -108,7 +109,7 @@ export component Head inherits Rectangle {
     in property <[MenuRow]> rows;
     // A button before the title: out of what is open on the screen, else to its parent (`Shell.back`).
     in property <bool> back;
-    in property <string> back-tip: "Back";
+    in property <string> back-tip: Texts.back;
     // Set it in `entered` of a screen that has nothing else to focus.
     in property <bool> back-focused;
     in property <string> sub;

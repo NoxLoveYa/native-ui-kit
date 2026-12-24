@@ -4,6 +4,7 @@ import { Icon, Icons } from "icon.slint";
 import { Ground } from "control.slint";
 import { FocusMode } from "focus.slint";
 import { Words } from "text.slint";
+import { Texts } from "../texts.slint";
 
 // A sentence about the page over its content: offline, loading, a file that could not be read, an update. It can have
 // a second action before the main one, and a way to close it. Its buttons mostly end it, so the focus goes to the screen.
@@ -74,7 +75,7 @@ export component Band inherits Rectangle {
         if root.closable: Button {
             cross-axis-self-alignment: center;
             icon: Icons.close;
-            tip: "Close this message";
+            tip: Texts.close-message;
             kind: ButtonKind.quiet;
             on: Ground.sheet;
             small: true;

@@ -2,6 +2,7 @@ import { Tokens, Curve } from "../tokens.slint";
 import { Control } from "../parts/control.slint";
 import { Icon, Icons } from "../parts/icon.slint";
 import { Words } from "../parts/text.slint";
+import { Texts } from "../texts.slint";
 import { Frame } from "state.slint";
 
 component NavItem inherits Control {
@@ -134,19 +135,19 @@ export component Bar inherits Rectangle {
             horizontal-stretch: 0;
 
             WindowButton {
-                name: "Minimise";
+                name: Texts.minimise;
                 glyph: Icons.minimise;
                 clicked => { Frame.minimise(); }
             }
 
             WindowButton {
-                name: Tokens.maximised ? "Restore" : "Maximise";
+                name: Tokens.maximised ? Texts.restore : Texts.maximise;
                 glyph: Tokens.maximised ? Icons.restore : Icons.maximise;
                 clicked => { Frame.toggle-maximise(); }
             }
 
             WindowButton {
-                name: "Close";
+                name: Texts.close;
                 glyph: Icons.close;
                 clicked => { Frame.close(); }
             }

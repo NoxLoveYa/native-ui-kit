@@ -12,7 +12,8 @@ pub mod ui {
         import { Tokens } from "../../ui/tokens.slint";
         import { Frame, Shell } from "../../ui/shell/state.slint";
         import { ResizeEdge } from "../../ui/resize-edges.slint";
-        export { Tokens, Frame, Shell, ResizeEdge }
+        import { Texts } from "../../ui/texts.slint";
+        export { Tokens, Frame, Shell, ResizeEdge, Texts }
         export component MainWindow inherits Window {}
     }
 

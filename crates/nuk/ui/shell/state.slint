@@ -1,6 +1,7 @@
 // What the frame of the window and its one message share with Rust (docs/ARCHITECTURE.md, "The contract").
 
 import { ResizeEdge } from "../resize-edges.slint";
+import { Texts } from "../texts.slint";
 
 // The frame of the window. Rust: `src/frame.rs`.
 export global Frame {
@@ -34,5 +35,8 @@ export global Shell {
     in property <string> toast-text;
     in property <string> toast-action;
     in property <bool> toast-error;
+    // The stock buttons of a message, for Rust.
+    out property <string> undo-text: Texts.undo;
+    out property <string> close-text: Texts.close;
     callback toast-clicked();
 }

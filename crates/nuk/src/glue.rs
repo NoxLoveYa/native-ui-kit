@@ -16,6 +16,8 @@ pub trait Glue {
     fn set_reduced_motion(&self, reduced: bool);
     /// Writes the message of `Shell`; `None` closes it and leaves the text for the fade.
     fn set_toast(&self, message: Option<Message<'_>>);
+    /// The stock "Undo" and "Close" of a message, `Shell.undo-text` and `Shell.close-text`.
+    fn button_texts(&self) -> [slint::SharedString; 2];
 }
 
 /// A callback of the window.
@@ -116,6 +118,12 @@ macro_rules! glue {
                     shell.set_toast_error(message.error);
                 }
                 shell.set_toast_open(open);
+            }
+
+            fn button_texts(&self) -> [$crate::slint::SharedString; 2] {
+                use $crate::slint::ComponentHandle as _;
+                let shell = self.global::<Shell>();
+                [shell.get_undo_text(), shell.get_close_text()]
             }
         }
     };

@@ -1,0 +1,19 @@
+// The fixed English words of the kit. An app in another language sets them at the start: from its `.slint` file, or
+// from Rust after exporting `Texts` there.
+export global Texts {
+    // The button of a message that can be undone, and of one that stays. `close` is the window button too.
+    in-out property <string> undo: "Undo";
+    in-out property <string> close: "Close";
+    in-out property <string> close-message: "Close this message";
+    in-out property <string> minimise: "Minimise";
+    in-out property <string> maximise: "Maximise";
+    in-out property <string> restore: "Restore";
+    // Before the name of a card: "More for Work".
+    in-out property <string> more-for: "More for ";
+    // The defaults of `open-name`, `Dialog.main` and `cancel`, `Search.hint` and `Head.back-tip`.
+    in-out property <string> open: "Open";
+    in-out property <string> ok: "OK";
+    in-out property <string> cancel: "Cancel";
+    in-out property <string> search: "Search";
+    in-out property <string> back: "Back";
+}
