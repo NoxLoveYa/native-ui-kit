@@ -59,7 +59,7 @@ export component Progress inherits VerticalLayout {
             // taken for an amount.
             // Off the window it rests too: an animation nobody sees would still wake the app every frame.
             property <bool> seen: parent.absolute-position.y < Tokens.window-height
-                && parent.absolute-position.y + parent.height > Tokens.bar
+                && parent.absolute-position.y + parent.height > 0px
                 && parent.absolute-position.x < Tokens.window-width
                 && parent.absolute-position.x + parent.width > 0px;
             property <float> turn: Tokens.reduced-motion || !self.seen ? 0.5 : mod(animation-tick(), 1600ms) / 1600ms;
