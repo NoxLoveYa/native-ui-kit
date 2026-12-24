@@ -42,6 +42,7 @@ export global Icons {
 fn every_kind_of_value_is_read() {
     let source = reader::generate(TOKENS, ICONS).unwrap();
     for expected in [
+        "#[non_exhaustive]\npub struct Colours {",
         "pub ink: Colour,",
         "ink: [1, 2, 3, 255],",
         "ink: [4, 5, 6, 7],",

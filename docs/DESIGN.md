@@ -120,9 +120,10 @@ All values are in `ui/tokens.slint`. An app uses them and has no colour or text 
 cursor stays in view while typing, and only whole lines show. `ReadText` is for text of any length: what is around it scrolls. A
 click in it shows no ring and no cursor. Tab does, 6 px off the text, because text has no edge.
 
-**Secrets.** `SecretField` hides its text again when the focus leaves it and when it becomes empty. Hidden text can be pasted
-over, but not copied or cut. A screen reader hears that there is something, never what or how long, also while the eye shows it.
-The app takes the text away by setting it to "".
+**Secrets.** `SecretField` hides its text again when the focus leaves it, when it becomes empty or disabled, and when the app
+sets another. Hidden text can be pasted over, but not copied or cut, and nothing goes by its words: a click selects all, and
+Ctrl with an arrow, Backspace or Delete does nothing. A screen reader hears that there is something, never what or how long, also
+while the eye shows it. The app takes the text away by setting it to "".
 
 **Keys.** The app reads the keys, `KeyField` only shows them. A click, Enter or Space begins, and the field has its ring and says
 "Press the keys". Esc, Tab or a click on something else ends. All other keys are kept from the screen meanwhile, Ctrl+S too. The app
@@ -133,7 +134,8 @@ says "Not set". A screen that goes away while its field waits does not say `end`
 why a row is disabled. It takes the place of the line and is not dimmed, since dimmed text has a contrast of only 2:1 to 3:1.
 
 **A dialog always exists** and only its `open` changes: never put a `Dialog` under an `if`. Slint tells nothing when an
-element is destroyed, so one destroyed while open stays counted, and one made with `open` already true never shows.
+element is destroyed, so one destroyed while open stays counted, and one made with `open` already true never shows. So also close a `PickButton` or a colour editor before you
+remove it: disabled, either closes itself, a moment later.
 
 **Marks as pictures.** A `Mark` or a `Choice` with a `picture` shows it instead of its icon, pixel for pixel, in the tint
 of the icon. The app draws it once at 14 (a `Choice`: 16) logical px times the scale of the window; only its alpha counts.
@@ -159,7 +161,8 @@ the wheel (the page scrolls with that same turn) or another screen closes it.
 **A long list** (`ListView`) is for rows an app has many of, up to thousands. The rows are the app's own on a `ListRow`. A
 heading is a row too: the title of the rows below it, in the size of a label. The keys and the pointer pass it, also many in a row (up to 65,536). A click makes
 a row the current one and uses it; a button in a row does only its own work. A right click opens the menu of the row, as on a
-card. When a row is added above the view, what is in view stays where it is; at the very top the new row shows.
+card. When a row is added above the view, what is in view stays where it is; at the very top the new row shows. A list first made while a dialog is
+open counts as inside it until that dialog closes.
 
 **Choice cards** (`ChoiceCards`) are for one choice out of 2 to about 8 that needs words: an icon, a title, 2 to 4 lines, and
 a badge when there is something to say. Short choices are `Segments` or `Chips`. The cards of a row are equally high, and no

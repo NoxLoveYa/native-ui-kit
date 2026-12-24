@@ -43,6 +43,7 @@ pub fn generate(tokens: &str, icons: &str) -> Result<String, String> {
     Ok(format!(
         "/// The colours of one theme, one field for each colour token.\n\
          #[derive(Debug, Clone, Copy, PartialEq, Eq)]\n\
+         #[non_exhaustive]\n\
          pub struct Colours {{\n{fields}}}\n\n\
          /// The dark theme.\n\
          pub const DARK: Colours = Colours {{\n{dark}}};\n\n\
