@@ -114,6 +114,7 @@ pub fn clipboard() -> Option<String> {
     CLIPBOARD.with(|c| c.borrow().clone())
 }
 
+/// As if `text` had been copied.
 pub fn set_clipboard(text: &str) {
     CLIPBOARD.with(|c| *c.borrow_mut() = Some(text.to_owned()));
 }
