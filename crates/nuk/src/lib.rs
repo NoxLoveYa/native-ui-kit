@@ -159,9 +159,8 @@ impl Kit {
     }
 
     fn request(&self, request: Request) {
-        match request {
-            Request::ToastClicked => return self.toast_clicked(),
-            _ => {}
+        if let Request::ToastClicked = request {
+            return self.toast_clicked();
         }
         self.with(|_, window| frame::request(window, request));
     }
