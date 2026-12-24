@@ -14,7 +14,7 @@ Version 1 was another design. It stays at the tag `v0.1.0`.
 
 ## Start an app
 
-Copy the folder `template/`. It is a window with a settings page (theme, start with Windows), a tray icon with "Open"
+You need Rust 1.95 or newer. Copy the folder `template/`. It is a window with a settings page (theme, start with Windows), a tray icon with "Open"
 and "Quit", and one instance: a second start brings the first to the front. Closing the window hides it in the tray;
 "Quit" ends the app. The settings are not saved, except "Start with Windows", which Windows keeps.
 
