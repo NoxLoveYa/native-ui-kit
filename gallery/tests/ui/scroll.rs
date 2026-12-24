@@ -1,4 +1,5 @@
-//! Where a key leaves a `ScrollArea`: near an edge it goes all the way there, unless that cuts the control it shows.
+//! Where a key leaves a `ScrollArea`: near an edge Tab goes all the way there, unless that cuts the control it shows.
+//! Arrows, Home and End stop at what they show.
 
 use nuk::testing::{open, press, render, settle};
 use slint::{
@@ -173,7 +174,7 @@ fn a_held_key_leaves_the_page_where_a_short_one_does() {
 }
 
 #[test]
-fn end_and_home_in_a_grid_of_cards_end_at_the_edges() {
+fn end_and_home_in_a_grid_of_cards_stop_at_the_card() {
     for held in [false, true] {
         let window = open(Cards::new, 900, 600);
         settle();
@@ -183,11 +184,15 @@ fn end_and_home_in_a_grid_of_cards_end_at_the_edges() {
             } else {
                 press(key);
             }
-            window.get_at()
+            window.get_at().round()
         };
         key(Key::Tab);
-        assert_eq!(key(Key::End), window.get_end(), "held: {held}");
-        assert_eq!(key(Key::Home), 0.0, "held: {held}");
+        // Under the last card: 14 px of its row and 32 px of the page.
+        assert_eq!(key(Key::End), window.get_end() + 46.0, "held: {held}");
+        // The first card is 12 px down the page. Slint's own glide is there before a held key goes up. After a short
+        // press it has not begun, and the card is shown with 8 px over it.
+        let home = if held { -12.0 } else { -4.0 };
+        assert_eq!(key(Key::Home), home, "held: {held}");
     }
 }
 

@@ -2,7 +2,7 @@ import { Tokens, Curve } from "../tokens.slint";
 import { CardMenu } from "../parts/card-menu.slint";
 import { FocusMode } from "../parts/focus.slint";
 import { ScrollArea } from "../parts/scroll.slint";
-import { Shell } from "state.slint";
+import { Room, Shell } from "state.slint";
 
 // A screen that is a list or a form: `Head { page: true; }`, a `FilterRow` when it has one, and a `PageBody`, one under
 // the other. It fades in.
@@ -18,7 +18,7 @@ export component PageScreen inherits Rectangle {
     }
 
     y: Tokens.notices-height;
-    height: Tokens.window-height - Tokens.notices-height;
+    height: Room.height - Tokens.notices-height;
 
     init => {
         // The field that had the focus went with the screen before, without a word.

@@ -1,7 +1,7 @@
-//! A screen has its new height in the step in which the window or the bands change theirs.
+//! A screen has its new height in the step in which the window changes its own.
 
 use i_slint_core::{item_tree::ItemTreeRc, layout::Orientation, window::WindowInner};
-use nuk::testing::{open, press, render, resize, settle};
+use nuk::testing::{open, press, resize, settle};
 use slint::{ComponentHandle as _, ModelRc, platform::Key};
 
 slint::slint! {
@@ -119,21 +119,27 @@ fn the_window_can_still_be_resized() {
     }
 }
 
+/// The screen has its new height in the step of the resize, so the focused control is in view at once. The sizes in
+/// `Tokens` come one step later, as that control was brought into view against them.
 #[test]
-fn the_tokens_hold_the_sizes_in_the_same_step() {
+fn a_resize_brings_the_focused_control_into_the_new_height_before_the_sizes_change() {
     let window = open(Sizes::new, 1100, 700);
     let tokens = window.global::<Tokens>();
-    let room = || (tokens.get_window_width(), tokens.get_window_height());
-    assert_eq!(room(), (1100.0, 700.0));
-    assert!(!tokens.get_narrow() && !tokens.get_low());
+    for _ in 0..28 {
+        press(Key::Tab);
+    }
+    let before = window.get_at();
     // No `settle`: a `changed` handler would not have run yet.
     resize(900, 600);
-    assert_eq!(room(), (900.0, 600.0));
+    assert!(window.get_at() < before, "{before} {}", window.get_at());
+    assert!(!tokens.get_narrow() && !tokens.get_low());
+    settle();
+    let room = (tokens.get_window_width(), tokens.get_window_height());
+    assert_eq!(room, (900.0, 600.0));
     assert!(tokens.get_narrow() && tokens.get_low());
-    // Slint makes and drops a band at the next draw, as every repeated item. A draw runs no `changed` handler.
     for (count, height) in [(2, 112.0), (0, 0.0)] {
         bands(&window, count);
-        render();
+        settle();
         assert_eq!(tokens.get_notices_height(), height);
     }
 }

@@ -1,7 +1,7 @@
 import { Tokens } from "../tokens.slint";
 import { CardMenu } from "../parts/card-menu.slint";
 import { FocusMode } from "../parts/focus.slint";
-import { Shell } from "state.slint";
+import { Room, Shell } from "state.slint";
 
 // A screen about one thing: `Head`, the stage in the free area, `Dock`. The stage is the app's: a picture, a video, a
 // waveform. It is a child like the others, the first one, at `stage-top` and `stage-height`; it may reach over the area,
@@ -27,7 +27,7 @@ export component StageScreen inherits Rectangle {
 
     // Under the bands of the window, and under its bar: the stage may shine through that.
     y: Tokens.notices-height;
-    height: Tokens.window-height - Tokens.notices-height;
+    height: Room.height - Tokens.notices-height;
 
     init => {
         // The field that had the focus went with the screen before, without a word.

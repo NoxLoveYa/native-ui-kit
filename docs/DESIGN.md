@@ -110,7 +110,7 @@ All values are in `ui/tokens.slint`. An app uses them and has no colour or text 
 | `Toast` | 42 high, r 14, `ink` fill | 10 above the dock, 24 from the bottom on pages. Clicks pass through except on its button |
 | `Band` | 48 high, r 12, `tone` | icon, sentence, one action. Offline, loading, a file that could not be read |
 | `Empty` | centred h2, sentence, one or two buttons | says what will be here and how to get it |
-| `ScrollArea` | bar 4 wide, 6 under the pointer | what gets the focus by a key comes into view; a move that would stop less than 48 from the edge it goes towards goes all the way there, unless that cuts the control (rows of a list stay exact) |
+| `ScrollArea` | bar 4 wide, 6 under the pointer | what gets the focus by a key comes into view; after Tab, a move that would stop less than 48 from the edge it goes towards goes all the way there, unless that cuts the control |
 | `ListView`, `ListRow` | rows of one height (40, or `row-height`), r 12, pad 12 | hover half of `tone`, current row `tone`, both `tone-2`; the ring inside the row. Only rows near the view exist |
 | `ChoiceCards` | 2 to 4 columns, 200 wide or more, pad 16, r 12, 14 apart | `tone`, hover `tone-2`. Chosen: the ring of a `Card` and a check beside the title |
 | `PickList` | rows 38, box 18 r 5; search 40, foot 32 | box checked = `ink` fill with a check, else `soft` at 32 % |

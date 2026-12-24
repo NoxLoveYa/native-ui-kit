@@ -16,6 +16,11 @@ export global Frame {
     callback close();
 }
 
+// Internal. The height of the window, in the step in which it changes; the sizes in `Tokens` come one later.
+export global Room {
+    in-out property <length> height: 700px;
+}
+
 export global Shell {
     // The screen has a dock: the toast stands on it. `StageScreen` and `PageScreen` set it.
     in-out property <bool> docked;
