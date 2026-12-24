@@ -87,6 +87,8 @@ export component Button inherits Control {
 // Underlined text that acts, inside a sentence. Slint has no underline, so it is a line under the text.
 export component Link inherits Control {
     in property <string> text;
+    // In a line of help.
+    in property <bool> small;
 
     accessible-role: button;
     name: root.text;
@@ -97,6 +99,7 @@ export component Link inherits Control {
 
     label := Words {
         text: root.text;
+        font-size: root.small ? Tokens.text-label : Tokens.text-body;
         font-weight: Tokens.weight-title;
         accessible-role: none;
     }

@@ -75,7 +75,7 @@ export component Dialog inherits Rectangle {
                 opened => {
                     veil.here = true;
                     // A field that went with its screen never said so. One in this dialog says so again.
-                    FocusMode.typing = false;
+                    FocusMode.no-field();
                     if (!root.own-focus) {
                         keys.focus();
                         root.focus-button();
@@ -90,7 +90,7 @@ export component Dialog inherits Rectangle {
                 focus-on-tab-navigation: false;
                 focus-on-click: false;
                 capture-key-pressed(event) => {
-                    if (event.text == "\n" && FocusMode.typing) {
+                    if (event.text == "\n" && FocusMode.typing && !FocusMode.breaks) {
                         if (root.main-enabled && root.main != "" && !event.repeat) { root.accepted(); }
                         return accept;
                     }

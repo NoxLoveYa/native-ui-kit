@@ -56,7 +56,7 @@ impl Told {
 fn esc_and_ctrl_s_work_on_every_screen() {
     let window = open(0, 1100, 700);
     let told = Told::of(&window);
-    for place in 0..4 {
+    for place in 0..5 {
         window.global::<Gallery>().set_place(place);
         settle();
         press(Key::Escape);
@@ -89,8 +89,8 @@ fn tab_goes_from_the_bar_to_the_screen_to_the_message() {
     press(Key::Tab);
     press(Key::Return);
     assert_eq!(told.take(), ["toast"]);
-    // Four places and the button of the app, then the title of the screen, which opens its menu.
-    for _ in 0..6 {
+    // Five places and the button of the app, then the title of the screen, which opens its menu.
+    for _ in 0..7 {
         press(Key::Tab);
     }
     press(Key::Return);

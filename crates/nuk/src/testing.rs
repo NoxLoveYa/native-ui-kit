@@ -13,7 +13,7 @@ use std::{
 use slint::{
     ComponentHandle, LogicalPosition, PhysicalSize, Rgb8Pixel, SharedPixelBuffer, SharedString,
     platform::{
-        Key, Platform, PlatformError, PointerEventButton, WindowAdapter, WindowEvent,
+        Clipboard, Key, Platform, PlatformError, PointerEventButton, WindowAdapter, WindowEvent,
         software_renderer::{MinimalSoftwareWindow, RepaintBufferType},
     },
 };
@@ -22,6 +22,7 @@ thread_local! {
     static ADAPTER: RefCell<Option<Rc<MinimalSoftwareWindow>>> = const { RefCell::new(None) };
     static CLOCK_MS: Cell<u64> = const { Cell::new(0) };
     static HAS_PLATFORM: Cell<bool> = const { Cell::new(false) };
+    static CLIPBOARD: RefCell<Option<String>> = const { RefCell::new(None) };
 }
 
 struct OffScreen;
@@ -35,6 +36,18 @@ impl Platform for OffScreen {
 
     fn duration_since_start(&self) -> Duration {
         Duration::from_millis(CLOCK_MS.get())
+    }
+
+    fn set_clipboard_text(&self, text: &str, clipboard: Clipboard) {
+        if clipboard == Clipboard::DefaultClipboard {
+            set_clipboard(text);
+        }
+    }
+
+    fn clipboard_text(&self, clipboard: Clipboard) -> Option<String> {
+        (clipboard == Clipboard::DefaultClipboard)
+            .then(self::clipboard)
+            .flatten()
     }
 }
 
@@ -92,6 +105,17 @@ pub fn settle() {
     for _ in 0..16 {
         advance(50);
     }
+}
+
+// ---- The clipboard: one of the thread, never that of the desktop ----
+
+/// What was copied last.
+pub fn clipboard() -> Option<String> {
+    CLIPBOARD.with(|c| c.borrow().clone())
+}
+
+pub fn set_clipboard(text: &str) {
+    CLIPBOARD.with(|c| *c.borrow_mut() = Some(text.to_owned()));
 }
 
 // ---- Pictures ----

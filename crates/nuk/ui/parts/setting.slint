@@ -1,4 +1,5 @@
 import { Tokens } from "../tokens.slint";
+import { Link } from "button.slint";
 import { GroupTitle, Label, Words } from "text.slint";
 
 // A setting: its name and a line of help at the left, its control (the child) at the right. Without the line it is as
@@ -6,13 +7,21 @@ import { GroupTitle, Label, Words } from "text.slint";
 export component SettingRow inherits Rectangle {
     in property <string> title;
     in property <string> text;
+    // Ends the line, and works in a disabled row too.
+    in property <string> link;
     // Dims the words; the control has its own `enabled`.
     in property <bool> enabled: true;
+    // Why it is disabled: stands in place of the line then, not dimmed.
+    in property <string> reason;
+    callback link-clicked();
 
-    height: root.text != "" ? 60px : 36px;
+    property <bool> tells-why: !root.enabled && root.reason != "";
+    property <string> line: root.tells-why ? root.reason : root.text;
+
+    height: root.line != "" ? 60px : 36px;
 
     HorizontalLayout {
-        spacing: root.text != "" ? 24px : 14px;
+        spacing: root.line != "" ? 24px : 14px;
 
         VerticalLayout {
             horizontal-stretch: 1;
@@ -27,11 +36,27 @@ export component SettingRow inherits Rectangle {
                 opacity: root.enabled ? 1 : 0.45;
             }
 
-            if root.text != "": Label {
-                min-width: 0px;
-                text: root.text;
-                overflow: elide;
-                opacity: root.enabled ? 1 : 0.45;
+            if root.line != "": HorizontalLayout {
+                alignment: start;
+                spacing: 5px;
+
+                Label {
+                    min-width: 0px;
+                    text: root.line;
+                    overflow: elide;
+                    opacity: root.enabled || root.tells-why ? 1 : 0.45;
+                }
+
+                // As high as the line, so that the words stand where they do without it.
+                if root.link != "": Rectangle {
+                    width: link.width;
+
+                    link := Link {
+                        small: true;
+                        text: root.link;
+                        clicked => { root.link-clicked(); }
+                    }
+                }
             }
         }
 

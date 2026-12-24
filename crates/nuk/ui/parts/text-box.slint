@@ -1,0 +1,170 @@
+import { Tokens } from "../tokens.slint";
+import { Ground } from "control.slint";
+import { FieldError } from "field.slint";
+import { FieldScope, FocusMode, FocusRing, OnOpened } from "focus.slint";
+import { ScrollArea } from "scroll.slint";
+import { Words } from "text.slint";
+
+// Text of several lines. It grows with the text from 3 to 12 lines, then it scrolls. Enter breaks the line, Tab leaves.
+export component TextBox inherits VerticalLayout {
+    in-out property <string> text;
+    in property <string> name;
+    in property <string> hint;
+    in property <string> error;
+    // Takes the focus when the dialog around it opens (with `own-focus` of the dialog).
+    in property <bool> first;
+    in property <Ground> on;
+    in property <bool> enabled: true;
+    callback edited(string);
+
+    public function select-all() { input.select-all(); }
+
+    spacing: 6px;
+    forward-focus: input;
+
+    box := Rectangle {
+        height: max(three.preferred-height, min(twelve.preferred-height, input.preferred-height)) + 20px;
+        vertical-stretch: 0;
+        border-radius: Tokens.radius-card;
+        background: root.on == Ground.pop ? Tokens.pop-tone : Tokens.tone;
+        opacity: root.enabled ? 1 : 0.45;
+
+        // How high so many lines are.
+        three := Words {
+            visible: false;
+            text: "1\n2\n3";
+            accessible-role: none;
+        }
+
+        twelve := Words {
+            visible: false;
+            text: "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12";
+            accessible-role: none;
+        }
+
+        if root.text == "" && input.preedit-text == "": Words {
+            x: 14px;
+            y: 10px;
+            width: parent.width - 28px;
+            height: parent.height - 20px;
+            text: root.hint;
+            color: Tokens.soft;
+            wrap: word-wrap;
+            overflow: elide;
+            vertical-alignment: top;
+            accessible-role: none;
+        }
+
+        // What scrolls around the box shows all of it; the cursor brings itself into view inside.
+        FieldScope {
+            top: area.absolute-position.y;
+            span: area.height;
+
+            // Off the edges above and below, so that only whole lines show.
+            area := ScrollArea {
+                y: 10px;
+                height: parent.height - 20px;
+                tint: Tokens.dark ? Tokens.lifted-2 : Tokens.tone-2;
+
+                VerticalLayout {
+                    padding-left: 14px;
+                    padding-right: 14px;
+
+                    input := TextInput {
+                        property <int> number;
+
+                        text <=> root.text;
+                        single-line: false;
+                        wrap: word-wrap;
+                        page-height: area.height;
+                        enabled: root.enabled;
+                        color: Tokens.ink;
+                        selection-background-color: Tokens.ink;
+                        selection-foreground-color: Tokens.on-ink;
+                        font-family: Tokens.font;
+                        font-size: Tokens.text-body;
+                        accessible-role: text-input;
+                        accessible-label: root.error != "" ? root.name + ". " + root.error : root.name;
+                        accessible-placeholder-text: root.hint;
+                        edited => { root.edited(self.text); }
+                        changed has-focus => {
+                            if (self.has-focus) {
+                                self.number = FocusMode.field-took(true);
+                            } else {
+                                FocusMode.field-left(self.number);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        FocusRing {
+            shown: input.has-focus;
+            radius: box.border-radius;
+            offset: 0px;
+        }
+
+        if root.first: OnOpened {
+            opened => { root.focus(); }
+        }
+    }
+
+    if root.error != "": FieldError { text: root.error; }
+}
+
+// Text to read, select and copy. It has no ground and is as high as its text; what is around it scrolls.
+export component ReadText inherits VerticalLayout {
+    in property <string> text;
+    in property <string> name;
+
+    forward-focus: input;
+
+    scope := FocusScope {
+        // Tab led here: only then it has a ring and a cursor.
+        property <bool> by-key;
+
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        capture-key-released(event) => {
+            if (event.text == Key.Tab || event.text == Key.Backtab) {
+                self.by-key = true;
+                FocusMode.keyboard = true;
+            }
+            FocusMode.focused-y = input.absolute-position.y + input.cursor-y;
+            FocusMode.focused-height = 20px;
+            return reject;
+        }
+
+        VerticalLayout {
+            input := TextInput {
+                property <length> cursor-y;
+
+                text: root.text;
+                read-only: true;
+                single-line: false;
+                wrap: word-wrap;
+                page-height: 200px;
+                text-cursor-width: scope.by-key ? 1px : 0px;
+                color: Tokens.ink;
+                selection-background-color: Tokens.ink;
+                selection-foreground-color: Tokens.on-ink;
+                font-family: Tokens.font;
+                font-size: Tokens.text-body;
+                accessible-role: text-input;
+                accessible-label: root.name;
+                accessible-read-only: true;
+                cursor-position-changed(at) => { self.cursor-y = at.y; }
+                changed has-focus => {
+                    if (!self.has-focus) { scope.by-key = false; }
+                }
+            }
+        }
+
+        // Text has no edge of its own: a little further off.
+        FocusRing {
+            shown: scope.by-key;
+            offset: 6px;
+        }
+    }
+}

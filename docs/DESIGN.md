@@ -89,6 +89,11 @@ All values are in `ui/tokens.slint`. An app uses them and has no colour or text 
 | `Slider` | track 4, knob 16, hit area 28 | arrows step, Page steps 10 times as far; `both` has no fill: its middle is zero |
 | `SliderRow` | 36 high | name left (80, or `label-width`), value right (44) |
 | `Field` | 40 high (`tall`: 44, in dialogs), r 12 | hint in `soft`; the error is a line below with an icon |
+| `TextBox` | 3 to 12 lines, pad 10 and 14, r 12 | as `Field`; grows with its text, then scrolls. See below |
+| `ReadText` | as high as its text | body text without a ground, to select and copy |
+| `SecretField` | as `Field` | dots, and an eye at the right that shows the text. See below |
+| `KeyCap` | 24 high, pad 7, r 6, label 500 | the name of one key, in a line of text or in a `KeyField` |
+| `KeyField` | as `Field` | key caps, 4 between them, and a cross at the right that empties it. See below |
 | `Search` | 200 wide (narrow 150) | filters while typing; Esc empties it. It stands in the head |
 | `Menu`, `MenuButton` | 224 to 330 wide, rows 38, r 14, pad 6 | icon or picture, text, second line 13; check on the chosen row; 6 px gap instead of a line; keys that do the same at the right |
 | `Card` | 164x84 (narrow 144, low 74), name row 26 | hover: 7 % `ink` over the picture. **Chosen: 2 px `ink` ring, 3 px off, check icon, name 600** |
@@ -105,6 +110,22 @@ All values are in `ui/tokens.slint`. An app uses them and has no colour or text 
 | `Band` | 48 high, r 12, `tone` | icon, sentence, one action. Offline, loading, a file that could not be read |
 | `Empty` | centred h2, sentence, one or two buttons | says what will be here and how to get it |
 | `ScrollArea` | bar 4 wide, 6 under the pointer | what gets the focus by a key comes into view |
+
+**Text of several lines.** `TextBox` keeps spaces and line breaks. Enter breaks the line, also in a dialog, and Tab leaves. The
+cursor stays in view while typing, and only whole lines show. `ReadText` is for text of any length: what is around it scrolls. A
+click in it shows no ring and no cursor. Tab does, 6 px off the text, because text has no edge.
+
+**Secrets.** `SecretField` hides its text again when the focus leaves it and when it becomes empty. Hidden text can be pasted
+over, but not copied or cut. A screen reader hears that there is something, never what or how long, also while the eye shows it.
+The app takes the text away by setting it to "".
+
+**Keys.** The app reads the keys, `KeyField` only shows them. A click, Enter or Space begins, and the field has its ring and says
+"Press the keys". Esc, Tab or a click on something else ends. All other keys are kept from the screen meanwhile, Ctrl+S too. The app
+sets `waiting` to false when it has the keys, and may change `keys` before that to show what is held down. Without keys the field
+says "Not set". A screen that goes away while its field waits does not say `end`: the app stops reading by itself then.
+
+**Help in a setting.** The line of a `SettingRow` may end with a `link`, which also works when the row is disabled. `reason` says
+why a row is disabled. It takes the place of the line and is not dimmed, since dimmed text has a contrast of only 2:1 to 3:1.
 
 **Progress.** The fill is `ink` on `tone-2`. `label` says what is done and `text` how far it is, in words ("5 of 12, about 2
 minutes left"). With `unknown` a part of the bar wanders along it; with reduced motion it stands in the middle. What stops the
@@ -143,6 +164,9 @@ another screen closes it.
 | Home, End | cards, menus, slider | the first, the last; the ends of the line |
 | Enter, Space | card, button, row of a menu | use it |
 | Enter | dialog, also in its field | the main button |
+| Enter | text box | a new line |
+| Ctrl+A, Ctrl+C | fields, text to read | select all, copy; not a hidden secret |
+| Enter, Space; Esc | key field | begins; ends |
 | Ctrl+S | everywhere but in a dialog | `Shell.save` |
 | Esc | everywhere | one step back: menu, dialog, a search with text, then `Shell.escape` |
 | Menu, Shift+F10 | card | its menu |
