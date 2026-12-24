@@ -808,8 +808,16 @@ fn the_editor_follows_the_list_of_the_app() {
     assert!(shows("#123456"));
     set(&[0xff_0000, 0xab_cdef, 0x00_00ff]);
     assert!(shows("#ABCDEF"));
+    set(&[0xff_0000, 0xab_cdef, 0x00_00ff, 0x00_00ff]);
+    assert!(shows("#ABCDEF"), "a longer list, the colour still there");
     set(&[0xff_0000, 0x00_8000, 0x00_00ff, 0x00_00ff]);
-    assert!(shows("#008000"), "a longer list");
+    assert!(shows("#008000"));
+    // Another length and another colour there: the open one may be elsewhere now, so it closes.
+    set(&[0xff_ffff, 0xff_0000, 0x00_8000, 0x00_00ff, 0x00_00ff]);
+    assert_eq!(editor(&window), None);
+    set(&[0xff_0000, 0x00_8000, 0x00_00ff, 0x00_00ff]);
+    press(Key::Return);
+    assert!(shows("#008000"));
     // One after it goes: it stays. Itself goes: it closes, also when another one takes its place.
     set(&[0xff_0000, 0x00_8000, 0x00_00ff]);
     assert!(shows("#008000"));
@@ -920,4 +928,35 @@ fn pictures_of_the_colours() {
     shot(SHOTS, "colours-900x600-dark");
     set_scale(1.5);
     shot(SHOTS, "colours-900x600-at-1.5");
+}
+
+#[test]
+fn a_colour_that_changes_place_under_a_drag_is_not_moved() {
+    let window = small(&[0x11_1111, 0x22_2222, 0x33_3333], 600, 600);
+    window.set_wide(400.0);
+    settle();
+    let at = |x: f32| LogicalPosition::new(x, 20.0);
+    let send = |event| window.window().dispatch_event(event);
+    let button = PointerEventButton::Left;
+    send(WindowEvent::PointerPressed {
+        position: at(20.0),
+        button,
+    });
+    send(WindowEvent::PointerMoved {
+        position: at(250.0),
+    });
+    settle();
+    // The first two change places: the pointer holds another colour now.
+    let colours = window.get_colours();
+    colours.set_row_data(0, rgb(0x22_2222));
+    colours.set_row_data(1, rgb(0x11_1111));
+    settle();
+    send(WindowEvent::PointerReleased {
+        position: at(250.0),
+        button,
+    });
+    settle();
+    assert_eq!(told(&window), "");
+    drag((20.0, 20.0), (250.0, 20.0));
+    assert_eq!(told(&window), "moved0-2;");
 }

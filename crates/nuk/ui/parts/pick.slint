@@ -127,6 +127,8 @@ component PickRow inherits Rectangle {
 // The app holds the entries in their own order. Those that are chosen when it opens stand first. A check moves no row;
 // the next search sorts them again. So does another number of entries, but not other entries of the same number.
 // The count and the words of a `PickButton` cover the first 512 entries.
+// shortcut: made for about 100. In release 500 take 0.4 s to open, 1.6 s when all are chosen, and then 0.35 s for a key
+// in the search, mostly because a row takes its number from the layout. Number them another way for an app with more.
 export component PickList inherits Rectangle {
     in property <[Pick]> entries;
     in property <string> name;
@@ -141,6 +143,8 @@ export component PickList inherits Rectangle {
     property <string> sought: search.text.to-lowercase();
     // The entries that were chosen when it opened: ";3;17;".
     property <string> early;
+    // Those that said so, until all have: every row reads `early`.
+    property <string> found;
     // How many have said whether they are.
     property <int> asked;
     property <int> turn;
@@ -150,6 +154,7 @@ export component PickList inherits Rectangle {
 
     function sort() {
         root.early = "";
+        root.found = "";
         root.asked = 0;
         root.turn += 1;
         root.at = 0;
@@ -159,7 +164,8 @@ export component PickList inherits Rectangle {
     function answer(i: int, checked: bool) {
         if (root.asked < root.entries.length) {
             root.asked += 1;
-            if (checked) { root.early += ";" + i + ";"; }
+            if (checked) { root.found += ";" + i + ";"; }
+            if (root.asked == root.entries.length) { root.early = root.found; }
         }
     }
     pure function is-early(i: int) -> bool { root.early.replace-all(";" + i + ";", "") != root.early }
@@ -279,7 +285,9 @@ export component PickList inherits Rectangle {
 
             Label {
                 horizontal-stretch: 1;
-                text: sum.count == 0 ? Texts.none-chosen : Texts.chosen.replace-all("{}", sum.count);
+                // Past what is counted, some may be chosen.
+                text: sum.count > 0 ? Texts.chosen.replace-all("{}", sum.count)
+                    : root.entries.length > 512 ? "" : Texts.none-chosen;
                 accessible-live-region: AccessibleLiveness.polite;
             }
 
@@ -287,7 +295,7 @@ export component PickList inherits Rectangle {
                 text: Texts.clear;
                 kind: ButtonKind.quiet;
                 on: root.on;
-                enabled: sum.count > 0;
+                enabled: sum.count > 0 || root.entries.length > 512;
                 clicked => {
                     // It is off now, and what is off has no focus.
                     list.focus();
@@ -325,6 +333,9 @@ export component PickButton inherits Rectangle {
         // The search went with the list, without a word.
         if (!root.showing) { FocusMode.no-field(); }
         FocusMode.picking = root.showing;
+    }
+    changed enabled => {
+        if (!root.enabled) { popup.close(); }
     }
 
     sum := Sum { entries: root.entries; }

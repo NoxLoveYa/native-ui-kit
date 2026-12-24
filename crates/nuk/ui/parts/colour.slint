@@ -80,6 +80,8 @@ struct Now {
 //         }
 //     }
 //
+// Do not reorder while the editor is open: it stays on its place.
+//
 // With `most: 1` it is a single swatch without a plus. The height follows from the width and the number of colours.
 export component ColourField inherits Rectangle {
     // Opaque ones.
@@ -89,9 +91,9 @@ export component ColourField inherits Rectangle {
     in property <int> most;
     in property <bool> enabled: true;
     in property <Ground> on;
-    // This colour changes, also while the pointer drags.
+    // This colour changes, also while the pointer drags. One the app refuses stays in the editor until it closes.
     callback edited(int, color);
-    // Append this one; it opens then. It is the last one, a step further around the circle of hues.
+    // Append it in this callback, and it opens. It is the last one, a step further around the circle of hues.
     callback added(color);
     // Never told of the only colour.
     callback removed(int);
@@ -145,6 +147,8 @@ export component ColourField inherits Rectangle {
     property <int> held: -1;
     property <int> dragged: -1;
     property <int> target;
+    // The colour it went down on.
+    property <color> taken;
     property <int> open;
     property <bool> showing: popup.is-open;
     // The colour the editor shows.
@@ -203,8 +207,8 @@ export component ColourField inherits Rectangle {
             root.held = -1;
             root.dragged = -1;
         }
-        // A shorter list with another colour in this place: this one went.
-        if (root.showing && (root.open >= root.now.count || (root.now.count < root.counted && root.now.colour != root.shown))) {
+        // Another length and another colour in this place: the open one went or moved.
+        if (root.showing && (root.open >= root.now.count || (root.now.count != root.counted && root.now.colour != root.shown))) {
             root.close();
         }
         root.counted = root.now.count;
@@ -304,7 +308,10 @@ export component ColourField inherits Rectangle {
                     scope.focus();
                     if (event.button == PointerEventButton.left) {
                         root.held = root.hit(self.mouse-x, self.mouse-y);
-                        if (root.held >= 0) { root.at = root.held; }
+                        if (root.held >= 0) {
+                            root.at = root.held;
+                            root.taken = root.colours[root.held];
+                        }
                     }
                 } else if (event.kind == PointerEventKind.cancel) {
                     root.held = -1;
@@ -315,7 +322,8 @@ export component ColourField inherits Rectangle {
                     root.held = -1;
                     root.dragged = -1;
                     if (dragged >= 0) {
-                        if (root.target != dragged) { root.move(dragged, root.target); }
+                        // The app may have reordered them meanwhile.
+                        if (root.target != dragged && root.colours[dragged] == root.taken) { root.move(dragged, root.target); }
                     } else if (held >= 0 && held == root.hit(self.mouse-x, self.mouse-y)) {
                         root.press(held);
                     }

@@ -3,6 +3,11 @@
 use std::{cell::RefCell, rc::Rc, time::Instant};
 
 use gallery::{CardMenu, Gallery, MainWindow, Shell, Tokens};
+use i_slint_core::{
+    accessibility::{AccessibleStringProperty, accessible_descendents},
+    item_tree::ItemRc,
+    window::WindowInner,
+};
 use nuk::testing::{
     advance, click, drag, move_to, press, press_with, render, resize, right_click, settle, shot,
     wheel,
@@ -14,7 +19,31 @@ use crate::{SHOTS, log, open};
 slint::slint! {
     #[edition = "1.19"]
 
-    import { ChoiceCard, ChoiceCards, ListRow, ListView, Words } from "../../../crates/nuk/ui/nuk.slint";
+    import { ChoiceCard, ChoiceCards, ListRow, ListView, Pick, PickButton, PickList, Words } from "../../../crates/nuk/ui/nuk.slint";
+
+    export component Picking inherits Window {
+        in property <[Pick]> entries;
+        in property <bool> turned-on: true;
+        in-out property <string> log;
+
+        PickButton {
+            x: 0px;
+            y: 0px;
+            name: "P";
+            entries: root.entries;
+            enabled: root.turned-on;
+            toggled(i) => { root.log += i + ";"; }
+        }
+    }
+
+    export component Picked inherits Window {
+        in property <[Pick]> entries;
+
+        PickList {
+            name: "P";
+            entries: root.entries;
+        }
+    }
 
     export component Cards inherits Window {
         in property <[ChoiceCard]> cards;
@@ -665,6 +694,58 @@ fn the_list_of_a_button_fits_the_smallest_window() {
     press(Key::DownArrow);
     press(" ");
     assert_eq!(log(&window), "language99;");
+}
+
+fn entries_of(count: usize, checked: &[usize]) -> ModelRc<Pick> {
+    ModelRc::new(VecModel::from_iter((0..count).map(|i| Pick {
+        text: format!("Entry {i}").into(),
+        checked: checked.contains(&i),
+    })))
+}
+
+/// What a screen reader is told by this name.
+fn told(window: &impl slint::ComponentHandle, name: &str) -> Option<String> {
+    fn find(item: &ItemRc, name: &str) -> Option<String> {
+        let say = |what| item.accessible_string_property(what).unwrap_or_default();
+        if say(AccessibleStringProperty::Label) == name {
+            return Some(say(AccessibleStringProperty::Enabled).into());
+        }
+        accessible_descendents(item).find_map(|child| find(&child, name))
+    }
+    let window = WindowInner::from_pub(window.window());
+    find(&ItemRc::new_root(window.component()), name)
+}
+
+#[test]
+fn a_button_disabled_while_its_list_is_open_closes_it() {
+    let window = nuk::testing::open(Picking::new, 400, 500);
+    window.set_entries(entries_of(20, &[1]));
+    settle();
+    let popups = || WindowInner::from_pub(window.window()).active_popups().len();
+    click((30.0, 20.0));
+    assert_eq!(popups(), 1);
+    window.set_turned_on(false);
+    settle();
+    assert_eq!(popups(), 0);
+    press(Key::DownArrow);
+    press(" ");
+    assert_eq!(window.get_log(), "");
+}
+
+#[test]
+fn clear_works_when_more_entries_than_are_counted_may_be_chosen() {
+    let window = nuk::testing::open(Picked::new, 400, 500);
+    window.set_entries(entries_of(20, &[]));
+    settle();
+    settle();
+    assert_eq!(told(&window, "Clear").as_deref(), Some("false"));
+    assert!(told(&window, "None chosen").is_some());
+    window.set_entries(entries_of(600, &[550]));
+    settle();
+    settle();
+    assert_eq!(told(&window, "Clear").as_deref(), Some("true"));
+    assert!(told(&window, "None chosen").is_none());
+    shot(SHOTS, "pick-list-over-512");
 }
 
 // ---- Pictures ----
