@@ -1,0 +1,51 @@
+// What a text says as a colour code.
+export struct CodeRead {
+    // 3 or 6: a code, and `colour` is its colour. 0: not yet one. -1: it can't become one.
+    digits: int,
+    colour: color,
+}
+
+// Colour codes such as #FF8800. Slint neither prints nor reads them, and gives no single characters of a text: it only
+// says what a text starts with.
+export global ColourCode {
+    property <[string]> digits: ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "A", "B", "C", "D", "E", "F"];
+
+    pure function two(n: int) -> string { root.digits[floor(n / 16)] + root.digits[mod(n, 16)] }
+
+    // "#FF8800"
+    public pure function of(colour: color) -> string {
+        "#" + root.two(colour.red) + root.two(colour.green) + root.two(colour.blue)
+    }
+
+    // The digit that follows `before`, or -1.
+    pure function after(code: string, before: string) -> int {
+        code.starts-with(before + "0") ? 0 : code.starts-with(before + "1") ? 1 : code.starts-with(before + "2") ? 2
+            : code.starts-with(before + "3") ? 3 : code.starts-with(before + "4") ? 4 : code.starts-with(before + "5") ? 5
+            : code.starts-with(before + "6") ? 6 : code.starts-with(before + "7") ? 7 : code.starts-with(before + "8") ? 8
+            : code.starts-with(before + "9") ? 9 : code.starts-with(before + "A") ? 10 : code.starts-with(before + "B") ? 11
+            : code.starts-with(before + "C") ? 12 : code.starts-with(before + "D") ? 13 : code.starts-with(before + "E") ? 14
+            : code.starts-with(before + "F") ? 15 : -1
+    }
+
+    // Reads #RRGGBB, RRGGBB, #RGB and RGB, in any case.
+    public pure function read(text: string) -> CodeRead {
+        let code = text.to-uppercase().replace-all(" ", "");
+        let mark = code.starts-with("#") ? "#" : "";
+        let length = code.character-count - mark.character-count;
+        let a = root.after(code, mark);
+        let to-a = mark + root.digits[a];
+        let b = root.after(code, to-a);
+        let to-b = to-a + root.digits[b];
+        let c = root.after(code, to-b);
+        let to-c = to-b + root.digits[c];
+        let d = root.after(code, to-c);
+        let to-d = to-c + root.digits[d];
+        let e = root.after(code, to-d);
+        let f = root.after(code, to-d + root.digits[e]);
+        let good = a < 0 ? 0 : b < 0 ? 1 : c < 0 ? 2 : d < 0 ? 3 : e < 0 ? 4 : f < 0 ? 5 : 6;
+        if (good != length) { return { digits: -1 }; }
+        if (length == 3) { return { digits: 3, colour: rgb(17 * a, 17 * b, 17 * c) }; }
+        if (length == 6) { return { digits: 6, colour: rgb(16 * a + b, 16 * c + d, 16 * e + f) }; }
+        return { digits: 0 };
+    }
+}
