@@ -41,7 +41,7 @@ mod toast;
 #[cfg(feature = "testing")]
 pub mod testing;
 
-pub use frame::install_backend;
+pub use frame::{install_backend, install_backend_with};
 #[doc(hidden)]
 pub use glue::{Glue, Message, Request};
 pub use os::{system_dark, system_reduced_motion};
