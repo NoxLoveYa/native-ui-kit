@@ -72,7 +72,8 @@ All values are in `ui/tokens.slint`. An app uses them and has no colour or text 
 - **Pages** (`PageScreen`) are lists and forms: `Head { page: true; }`, a `FilterRow` when there is one, a `PageBody` that
   scrolls.
 - A dock is plain, or a sheet (`sheet: true`) when it has settings. `bare` gives its content the whole width.
-- A head has at most one main button. The back button leads out of a task inside the screen, else to the parent.
+- A head has at most one main button. The back button leads out of a task inside the screen, else to the parent. `sub-gap`
+  moves the line under the title down, where its `sub-action` needs room.
 - A page of settings has two `Columns`, one under the other in a narrow window.
 
 ## 4. Widgets
