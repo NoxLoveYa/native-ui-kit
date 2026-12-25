@@ -2,6 +2,9 @@
 .SYNOPSIS
 Installs, updates and removes a test app for real, with the window and without.
 
+It needs a signed-in desktop session. In a session of ssh, of a service or of a build queue no window is ever shown, and
+it stops at the start.
+
 The windows open on a desktop of their own, never on yours, and get their keys as messages. Everything is in a new
 folder in the temporary folder, but for what an installation writes: the uninstall entry, the Start menu and a desktop
 shortcut, all under the name "NUK Setup Test". Libraries that are none lie beside the setup: Windows would refuse to
@@ -22,6 +25,9 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 3
+if (-not [Environment]::UserInteractive) {
+    throw 'test.ps1 needs a signed-in desktop session. This one shows no window, as in ssh, a service or a build queue.'
+}
 Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
 using System;
 using System.Collections.Generic;
