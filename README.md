@@ -133,6 +133,29 @@ For an app of your own:
    to close it.
 5. `build.ps1 -Stage <folder with exactly the files to install>`, and `-Version`, `-Icon`, `-Out` or `-Sign` when you need them.
 
+What setup leaves alone:
+
+- A folder below the folder of the app that has become a junction or a symbolic link is unlinked before an installation,
+  an update or a removal touches a file: the link goes, what is behind it stays. Where the link can't be removed, a file
+  stands there or Windows won't say what does, setup changes nothing and says why. Only the folders of the version that is
+  installed or removed are looked at. `build.ps1` passes them as `/DFolders`; `setup.iss` and `window.iss` stop the
+  compilation without it.
+- The folder of the app itself may be a link. Inno Setup's RedirectionGuard, which is on, follows only a junction that an
+  administrator made: with one made without admin rights, setup stops on recent Windows.
+- A shortcut with the app's name, in the Start menu or on the desktop, is replaced or removed only if it leads to this
+  installation.
+- "Delete my data" deletes the whole data folder, but nothing behind a link. A data folder that is a link, or that can't
+  be looked at, stays, and the window says so.
+
+**A copy of 2.5.0 or older** takes these fixes like this. Take `window.iss`, `build.ps1`, `src/engine.rs` and
+`src/installed.rs` again (or merge them, where you changed them), and add `"Win32_System_Threading"` to the features of
+`windows-sys` in `Cargo.toml`. In your `setup.iss` add `|| !Defined(Folders)` to the check at the top, take over its
+`[Code]` section, and give the desktop line of `[InstallDelete]` its `Check: IsOurShortcut(...)` and both lines of
+`[Icons]` their `Check: IsShortcutFree(...)` and `Flags: uninsneveruninstall`, with your own folder constants if you
+changed them. A script of your own that calls ISCC passes `/DFolders` as `build.ps1` does. One thing stays for PCs that
+installed with the older setup: Inno Setup noted then that both shortcuts are deleted by name, so removing the app there
+still deletes a shortcut of that name, wherever it leads.
+
 In the code of `setup.iss`, `SayWhy('...')` before a failure of your own is the sentence the window shows, and
 `DeletesData := False` in an uninstall event keeps the data. The other sentences of the window are in `src/words.rs`.
 

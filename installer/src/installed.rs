@@ -1,7 +1,7 @@
 //! The app as it is on this PC, from its uninstall entry.
 
 use std::{
-    fs,
+    fs, io,
     os::windows::fs::OpenOptionsExt,
     path::{Path, PathBuf},
 };
@@ -67,10 +67,15 @@ pub fn in_use(file: &Path) -> bool {
     opened.is_err_and(|e| e.raw_os_error() == Some(ERROR_SHARING_VIOLATION as i32))
 }
 
-/// The folder the app writes to, when there is one.
+/// The folder the app writes to, when there is one. One that can't be looked at counts: window.iss keeps it, and that
+/// has to be told.
 pub fn data() -> Option<PathBuf> {
     let folder = app::folder(app::DATA_DIR);
-    (!app::DATA_DIR.is_empty() && folder.is_dir()).then_some(folder)
+    let there = fs::metadata(&folder).map_or_else(
+        |error| error.kind() != io::ErrorKind::NotFound,
+        |about| about.is_dir(),
+    );
+    (!app::DATA_DIR.is_empty() && there).then_some(folder)
 }
 
 /// The bytes in a folder. Links are not followed.

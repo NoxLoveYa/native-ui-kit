@@ -7,6 +7,9 @@ folder in the temporary folder, but for what an installation writes: the uninsta
 shortcut, all under the name "NUK Setup Test". Libraries that are none lie beside the setup: Windows would refuse to
 start a program that loads one of them.
 
+What it does with shortcuts that are not its own, with a folder of the app that became a link and with folders it can't
+look at is checked with a third setup, whose desktop and Start menu are folders in the temporary folder.
+
 .EXAMPLE
 .\test.ps1 -Jobs 2 -Shots ..\target\setup-windows
 #>
@@ -47,6 +50,8 @@ public static class Desk {
     [DllImport("kernel32")] static extern bool CloseHandle(IntPtr handle);
     [DllImport("kernel32")] static extern uint WaitForSingleObject(IntPtr handle, uint ms);
     [DllImport("kernel32")] static extern bool GetExitCodeProcess(IntPtr handle, out int code);
+    [DllImport("kernel32", CharSet = CharSet.Unicode)]
+    public static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFileW(string file, uint access, uint share, IntPtr security, uint creation, uint flags, IntPtr template);
 
     static readonly string Name = "nuk-setup-test-" + System.Diagnostics.Process.GetCurrentProcess().Id;
     static IntPtr desk;
@@ -124,13 +129,21 @@ public static class Desk {
 
 $id = 'nuk.setup.test'
 $name = 'NUK Setup Test'
-$root = Join-Path ([IO.Path]::GetTempPath()) "nuk-setup-test-$PID"
-$app = "$root\app"
-$data = "$root\data"
+# The long path, not what TEMP may say: Windows writes it like that into a shortcut.
+$root = "$env:LOCALAPPDATA\Temp\nuk-setup-test-$PID"
+# A letter outside the code page of Windows: the shortcut must still be recognised.
+$app = "$root\app $([char]0x3A9)"
+$data = "$root\roaming\data"
 $temp = "$root\temp"
 $entry = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\${id}_is1"
 $startMenu = Join-Path ([Environment]::GetFolderPath('Programs')) "$name.lnk"
 $desktop = Join-Path ([Environment]::GetFolderPath('Desktop')) "$name.lnk"
+# Those of the third setup.
+$otherDesktop = "$root\desktop\$name.lnk"
+$otherMenu = "$root\programs\$name.lnk"
+# A folder of the app below another, with what Pascal Script and a command line could trip over.
+$sub = "$app\parts\lumen's licences"
+$outside = "$root\outside"
 if (Test-Path $entry) { throw "$name is installed already: remove it first." }
 New-Item -ItemType Directory $root, $temp, "$root\stage", "$root\downloads" | Out-Null
 if ($Shots) { New-Item -ItemType Directory -Force $Shots | Out-Null; $Shots = (Resolve-Path $Shots).Path }
@@ -167,7 +180,9 @@ function Open([string]$Line) {
 function Test-Working { [bool](Get-ChildItem $temp -Directory | Where-Object Name -match '^[0-9a-f]{32}$' | Where-Object { Test-Path "$($_.FullName)\said" }) }
 function Wait-Work { Wait-For 'the work ends' { -not (Test-Working) } }
 function Get-Running { Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith("$root\", 'OrdinalIgnoreCase') } }
-function Invoke-Silent([string]$Line) {
+# -Said: the file for what it writes about why it failed.
+function Invoke-Silent([string]$Line, [string]$Said) {
+    if ($Said) { $Line = "cmd /s /c `"$Line 2> `"$Said`"`"" }
     $process = [Desk]::Start($Line)
     Wait-For "$Line ends" { $null -ne [Desk]::Ended($process) }
     [Desk]::Ended($process)
@@ -180,6 +195,55 @@ function Assert-Gone([string]$How) {
     Assert ($left.Count -eq 0) "$How, and folder, entry, shortcuts, processes and temporary files are gone $left"
 }
 function Get-Version { (Get-ItemProperty $entry).DisplayVersion }
+
+# The third setup, without its window.
+function Install([string]$Tasks) { Assert ((Invoke-Silent "$third /SILENT /TASKS=$Tasks") -eq 0) "installed, switches: $Tasks" }
+function Uninstall([string]$Arguments, [int]$Code = 0) {
+    $ended = Invoke-Silent "$third /REMOVE /SILENT $Arguments"
+    Assert ($ended -eq $Code -and -not (Test-Path $app) -and -not (Test-Path $entry)) "it is removed, exit $ended $Arguments"
+}
+# Update and removal both end with 1, change nothing and say this.
+function Assert-Stops([string]$What, [string]$Why) {
+    $theirs = Get-Bytes "$outside\lumen.txt"
+    foreach ($arguments in '/TASKS=', '/REMOVE') {
+        $ended = Invoke-Silent "$third /SILENT $arguments" -Said "$root\said.txt"
+        Assert ($ended -eq 1 -and (Get-Bytes "$outside\lumen.txt") -ceq $theirs -and (Test-Path $entry) -and
+            (Test-Path "$app\lumen.exe")) "$What stops $arguments, exit $ended"
+        Assert ([string](Get-Content "$root\said.txt" -Raw) -match $Why) 'and it says why'
+    }
+}
+function New-Foreign([string]$At) {
+    $shortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($At)
+    $shortcut.TargetPath = "$env:SystemRoot\notepad.exe"
+    $shortcut.Save()
+}
+function Get-Bytes([string]$File) { if (Test-Path $File) { [Convert]::ToBase64String([IO.File]::ReadAllBytes($File)) } }
+function Get-Both([string]$Extension) { $otherDesktop, $otherMenu | ForEach-Object { Get-Bytes ($_ -replace 'lnk$', $Extension) } }
+# In place of the folder of the app, a junction to somebody else's file of the same name.
+function New-Link {
+    # Not Remove-Item: on a link it deletes what the link leads to.
+    if (Test-Path $sub) { [IO.Directory]::Delete($sub, $true) }
+    New-Item -ItemType Directory -Force $outside | Out-Null
+    Set-Content "$outside\lumen.txt" "somebody else's"
+    New-Item -ItemType Junction -Force $sub -Target $outside | Out-Null
+}
+# Refuses this user one right on a folder or a link. Allow takes all of it back, in the same order: a folder that can be
+# listed again lets the link in it be changed.
+$me = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+$denied = [Collections.Generic.List[string]]::new()
+function Deny([string]$At, [string]$Right) {
+    icacls $At /deny "${me}:($Right)" /L | Out-Null
+    if ($LASTEXITCODE) { throw "$Right could not be refused on $At" }
+    $denied.Add($At)
+}
+function Allow {
+    foreach ($at in $denied) {
+        if (-not (Test-Path -LiteralPath $at)) { continue }
+        icacls $at /remove:d $me /L | Out-Null
+        if ($LASTEXITCODE) { Write-Warning "$at is still refused." }
+    }
+    $denied.Clear()
+}
 
 $before = $env:TEMP, $env:TMP, $env:LUMEN_SAVES
 $held = $null
@@ -216,6 +280,18 @@ try {
     foreach ($i in 1..6) { $random.NextBytes($block); [IO.File]::WriteAllBytes("$root\stage\scenes-$i.bin", $block) }
     & "$PSScriptRoot\build.ps1" @give -Version 1.1.0 -Stage "$root\stage"
     $old, $new = '1.0.0', '1.1.0' | ForEach-Object { "`"$root\downloads\NUK-Setup-Test-Setup-$_.exe`"" }
+    # The third one: the same scripts, but for the folders of its shortcuts. Without the guard of newer Inno Setup, which
+    # follows no junction made without admin rights: the links here would test that guard, not window.iss. So it stands
+    # for Windows before 22H2, and for a junction an administrator made.
+    $iss = [IO.File]::ReadAllText("$PSScriptRoot\setup.iss").Replace('{autodesktop}', "$root\desktop").
+        Replace('{autoprograms}', "$root\programs").Replace('"window.iss"', "`"$PSScriptRoot\window.iss`"").
+        Replace('[Setup]', "[Setup]`r`nRedirectionGuard=no")
+    [IO.File]::WriteAllText("$root\setup.iss", $iss, [Text.UTF8Encoding]::new($true))
+    New-Item -ItemType Directory "$root\desktop", "$root\programs", "$root\small\parts\lumen's licences" | Out-Null
+    Set-Content "$root\small\lumen.exe" 'stands for the program'
+    Set-Content "$root\small\parts\lumen's licences\lumen.txt" 'stands for a licence'
+    & "$PSScriptRoot\build.ps1" @give -Version 1.2.0 -Stage "$root\small" -Script "$root\setup.iss"
+    $third = "`"$root\downloads\NUK-Setup-Test-Setup-1.2.0.exe`""
     foreach ($dll in 'dwmapi', 'version', 'uxtheme', 'dwrite', 'comctl32', 'bcrypt', 'bcryptprimitives', 'uiautomationcore', 'cryptbase', 'textshaping', 'profapi', 'wintypes', 'windows.storage', 'propsys') {
         Set-Content "$root\downloads\$dll.dll" 'not a library'
     }
@@ -240,7 +316,7 @@ try {
     Press Enter 'the app starts' { Get-Running | Where-Object Path -eq "$app\lumen.exe" }
     Wait-For 'the window closes' { $null -ne [Desk]::Ended($window) }
     Assert ([Desk]::Ended($window) -eq 0) 'Enter starts the app and closes the window'
-    New-Item -ItemType Directory $data | Out-Null
+    New-Item -ItemType Directory -Force $data | Out-Null
     Set-Content "$data\scene.txt" 'mine'
 
     Write-Host 'Update while the app runs and another program holds a file'
@@ -316,11 +392,111 @@ try {
     New-Item -ItemType Directory $data | Out-Null
     Assert ((Invoke-Silent "$new /REMOVE /SILENT /DELETEDATA") -eq 0 -and -not (Test-Path $data)) 'the same without the window'
     Assert-Gone 'it is removed'
+
+    Write-Host 'Shortcuts that are not its own'
+    New-Foreign $otherDesktop
+    New-Foreign $otherMenu
+    $theirs = Get-Both 'lnk'
+    Install 'desktopicon'
+    Assert ("$(Get-Both 'lnk')" -ceq "$theirs") 'installing leaves those that lead elsewhere'
+    Uninstall
+    Assert ("$(Get-Both 'lnk')" -ceq "$theirs") 'and so does removing'
+    Remove-Item $otherDesktop, $otherMenu
+    Install 'desktopicon'
+    Assert ((Test-Path $otherDesktop) -and (Test-Path $otherMenu)) 'its own are made'
+    New-Foreign $otherDesktop
+    New-Foreign $otherMenu
+    $theirs = Get-Both 'lnk'
+    Install ''
+    Assert ("$(Get-Both 'lnk')" -ceq "$theirs") 'ones that took their place stay when the switch goes off'
+    Uninstall
+    Assert ("$(Get-Both 'lnk')" -ceq "$theirs") 'and when it is removed'
+    Remove-Item $otherDesktop, $otherMenu
+    foreach ($link in $otherDesktop, $otherMenu) {
+        Set-Content ($link -replace 'lnk$', 'url') "[InternetShortcut]`r`nURL=https://example.com/"
+    }
+    $theirs = Get-Both 'url'
+    Install 'desktopicon'
+    Assert ("$(Get-Both 'url')" -ceq "$theirs" -and -not (Test-Path $otherDesktop) -and -not (Test-Path $otherMenu)) `
+        'internet shortcuts of the name stay, alone'
+    Uninstall
+    Assert ("$(Get-Both 'url')" -ceq "$theirs") 'also when it is removed'
+
+    Write-Host 'A folder of the app that is a link'
+    Install ''
+    New-Link
+    $theirs = Get-Bytes "$outside\lumen.txt"
+    Install ''
+    Assert ((Get-Bytes "$outside\lumen.txt") -ceq $theirs) 'an update leaves what is behind it'
+    Assert ((Test-Path "$sub\lumen.txt") -and -not ((Get-Item $sub).Attributes -band [IO.FileAttributes]::ReparsePoint)) `
+        'and makes the folder itself'
+    New-Link
+    Uninstall
+    Assert ((Get-Bytes "$outside\lumen.txt") -ceq $theirs) 'removing leaves what is behind it'
+
+    Install ''
+    New-Link
+    # The link itself, not what it leads to, held so that nobody may delete it.
+    $held = [Desk]::CreateFileW($sub, 1, 3, [IntPtr]::Zero, 3, 0x02200000, [IntPtr]::Zero)
+    if ($held.IsInvalid) { throw 'The link could not be held.' }
+    Assert-Stops "a link that can't be removed" 'is a link that can.t be removed'
+    $held.Close()
+    Uninstall
+    Assert ((Get-Bytes "$outside\lumen.txt") -ceq $theirs) 'and once it is free, what is behind it still stays'
+
+    # Windows refuses to list the folder above, while what is in it still opens by name. Removing, as Inno Setup itself
+    # can't update in such a folder.
+    Install ''
+    New-Link
+    Deny (Split-Path $sub) 'RD'
+    Uninstall
+    Allow
+    Assert ((Get-Bytes "$outside\lumen.txt") -ceq $theirs) "a link is seen where the folder above it can't be listed"
+    # And Windows refuses to say what the link itself is.
+    Install ''
+    New-Link
+    Deny (Split-Path $sub) 'RD'
+    Deny $sub 'RA'
+    Assert-Stops "a folder that can't be looked at" 'let setup check .*licences'
+    Allow
+    Uninstall
+    Assert ((Get-Bytes "$outside\lumen.txt") -ceq $theirs) 'and once it can be looked at, what is behind it still stays'
+    Remove-Item "$temp\$id setup log.txt"
+
+    Write-Host 'A data folder that is a link, has one, or can not be looked at'
+    New-Item -ItemType Directory -Force "$root\elsewhere", (Split-Path $data) | Out-Null
+    Set-Content "$root\elsewhere\scene.txt" 'mine'
+    New-Item -ItemType Junction $data -Target "$root\elsewhere" | Out-Null
+    Install ''
+    # Also where the folder above it can't be listed.
+    Deny (Split-Path $data) 'RD'
+    Uninstall '/DELETEDATA' 4
+    Allow
+    Assert (Test-Path "$root\elsewhere\scene.txt") 'a data folder that is a link stays, with what is behind it'
+    [IO.Directory]::Delete($data)
+    New-Item -ItemType Directory $data | Out-Null
+    New-Item -ItemType Junction "$data\linked" -Target "$root\elsewhere" | Out-Null
+    Set-Content "$data\own.txt" 'mine'
+    Install ''
+    Uninstall '/DELETEDATA' 4
+    Assert ((Test-Path "$root\elsewhere\scene.txt") -and -not (Test-Path "$data\own.txt")) `
+        'a link in the data folder stays, the rest goes'
+    [IO.Directory]::Delete("$data\linked")
+    Set-Content "$data\own.txt" 'mine'
+    Install ''
+    Deny (Split-Path $data) 'RD'
+    Deny $data 'RA'
+    Uninstall '/DELETEDATA' 4
+    Allow
+    Assert (Test-Path "$data\own.txt") "a data folder that can't be looked at is kept, and the exit code says so"
+    Assert-Gone 'it is removed'
     Write-Host 'All of it works.'
 }
 finally {
     $env:TEMP, $env:TMP, $env:LUMEN_SAVES = $before
     if ($held) { $held.Close() }
+    # Before anything is deleted: a folder that is still refused can't be.
+    Allow
     # Only what this run started and wrote, after a failure too.
     Get-Running | ForEach-Object { Stop-Process -Id $_.Id -Force; $_.WaitForExit(5000) | Out-Null }
     [Desk]::Close()
