@@ -21,9 +21,9 @@ and "Quit", and one instance: a second start brings the first to the front. Clos
 Then change three lines of its `Cargo.toml`:
 
 ```toml
-nuk = { git = "https://github.com/NoxLoveYa/native-ui-kit", tag = "v2.5.0" }
-nuk-desktop = { git = "https://github.com/NoxLoveYa/native-ui-kit", tag = "v2.5.0" }
-nuk-build = { git = "https://github.com/NoxLoveYa/native-ui-kit", tag = "v2.5.0" }
+nuk = { git = "https://github.com/NoxLoveYa/native-ui-kit", tag = "v2.5.1" }
+nuk-desktop = { git = "https://github.com/NoxLoveYa/native-ui-kit", tag = "v2.5.1" }
+nuk-build = { git = "https://github.com/NoxLoveYa/native-ui-kit", tag = "v2.5.1" }
 ```
 
 The name and the id of the app are two constants at the top of `src/main.rs`. Give the package a name of its own in
@@ -33,12 +33,12 @@ The name and the id of the app are two constants at the top of `src/main.rs`. Gi
 
 ```toml
 [dependencies]
-nuk = { git = "https://github.com/NoxLoveYa/native-ui-kit", tag = "v2.5.0" }
+nuk = { git = "https://github.com/NoxLoveYa/native-ui-kit", tag = "v2.5.1" }
 # The kit picks no renderer: the app turns one on. With Slint's default features it would draw with FemtoVG.
 slint = { version = "1.19", default-features = false, features = ["std", "compat-1-2", "renderer-software"] }
 
 [build-dependencies]
-nuk-build = { git = "https://github.com/NoxLoveYa/native-ui-kit", tag = "v2.5.0" }
+nuk-build = { git = "https://github.com/NoxLoveYa/native-ui-kit", tag = "v2.5.1" }
 ```
 
 `build.rs`:
