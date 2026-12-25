@@ -101,7 +101,9 @@ part of the script, `build.rs` as constants for the window.
   two seconds later. The uninstaller of Inno Setup leaves a copy of itself in its temporary folder, so it gets the folder above
   for that.
 - **Libraries** come from System32 only, also those the loader brings in before `main` (`/DEPENDENTLOADFLAG:0x800` in `build.rs`):
-  a setup runs from the folder of downloads, where anything may lie beside it. The C runtime is linked in.
+  a setup runs from the folder of downloads, where anything may lie beside it. The C runtime is linked in. The one exception is
+  the common controls of version 6, which `setup.manifest` asks for: Windows takes them from its own `WinSxS`.
+- **The icon** is loaded with `LoadIconWithScaleDown`: a size the `.ico` has no frame of is scaled down from its largest one.
 - `src/window.rs` decides what the buttons and keys do and `src/words.rs` what is said. The tests of both need no screen;
   `test.ps1` does the real thing.
 
