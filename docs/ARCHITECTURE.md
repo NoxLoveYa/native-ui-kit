@@ -104,6 +104,9 @@ part of the script, `build.rs` as constants for the window.
   a setup runs from the folder of downloads, where anything may lie beside it. The C runtime is linked in. The one exception is
   the common controls of version 6, which `setup.manifest` asks for: Windows takes them from its own `WinSxS`.
 - **The icon** is loaded with `LoadIconWithScaleDown`: a size the `.ico` has no frame of is scaled down from its largest one.
+- **The icons Windows keeps** of the installed app are dropped at the end of an installation and of a removal
+  (`ChangesAssociations` in `setup.iss`, which sends `SHCNE_ASSOCCHANGED`): after an update with a new icon Windows may
+  otherwise go on to show the old one at 64 px and more.
 - `src/window.rs` decides what the buttons and keys do and `src/words.rs` what is said. The tests of both need no screen;
   `test.ps1` does the real thing.
 

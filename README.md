@@ -155,7 +155,8 @@ What setup leaves alone:
 **A copy of 2.5.1 or older** takes these fixes like this. Take `build.ps1` and `src/icon.rs` again, add
 `"Win32_UI_Controls"` to the features of `windows-sys` in `Cargo.toml`, and take the `<dependency>` of `setup.manifest`
 (without it the program does not start). In your `setup.iss` take over the line `#define ShortcutId` and write
-`"{#ShortcutId}"` where `[Icons]` has `"{#AppId}"`. From `build.rs` take the check of the length of `AppId`, and from
+`"{#ShortcutId}"` where `[Icons]` has `"{#AppId}"`. Add `ChangesAssociations=yes` to its `[Setup]`, so that a new
+icon shows at every size after an update. From `build.rs` take the check of the length of `AppId`, and from
 `src/tests.rs` the test `the_icon_is_scaled_down_well`. Take `test.ps1` again if you kept it as it was.
 
 **A copy of 2.5.0 or older** takes the fixes above too, and these like this. Take `window.iss`, `build.ps1`, `src/engine.rs` and
