@@ -135,6 +135,8 @@ For an app of your own:
 4. The app needs an argument that ends the running one and may take a while (`QuitArgument`). Without one, people are asked
    to close it.
 5. `build.ps1 -Stage <folder with exactly the files to install>`, and `-Version`, `-Icon`, `-Out` or `-Sign` when you need them.
+   A warning of Inno Setup ends the build. Give the icon frames up to 256 px: the window scales one down to the size the
+   screen needs, and can only make a picture larger than every frame soft.
 
 What setup leaves alone:
 
@@ -150,7 +152,13 @@ What setup leaves alone:
 - "Delete my data" deletes the whole data folder, but nothing behind a link. A data folder that is a link, or that can't
   be looked at, stays, and the window says so.
 
-**A copy of 2.5.0 or older** takes these fixes like this. Take `window.iss`, `build.ps1`, `src/engine.rs` and
+**A copy of 2.5.1 or older** takes these fixes like this. Take `build.ps1` and `src/icon.rs` again, add
+`"Win32_UI_Controls"` to the features of `windows-sys` in `Cargo.toml`, and take the `<dependency>` of `setup.manifest`
+(without it the program does not start). In your `setup.iss` take over the line `#define ShortcutId` and write
+`"{#ShortcutId}"` where `[Icons]` has `"{#AppId}"`. From `build.rs` take the check of the length of `AppId`, and from
+`src/tests.rs` the test `the_icon_is_scaled_down_well`. Take `test.ps1` again if you kept it as it was.
+
+**A copy of 2.5.0 or older** takes the fixes above too, and these like this. Take `window.iss`, `build.ps1`, `src/engine.rs` and
 `src/installed.rs` again (or merge them, where you changed them), and add `"Win32_System_Threading"` to the features of
 `windows-sys` in `Cargo.toml`. In your `setup.iss` add `|| !Defined(Folders)` to the check at the top, take over its
 `[Code]` section, and give the desktop line of `[InstallDelete]` its `Check: IsOurShortcut(...)` and both lines of
