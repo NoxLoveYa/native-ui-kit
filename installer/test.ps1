@@ -8,7 +8,8 @@ shortcut, all under the name "NUK Setup Test". Libraries that are none lie besid
 start a program that loads one of them.
 
 What it does with shortcuts that are not its own, with a folder of the app that became a link and with folders it can't
-look at is checked with a third setup, whose desktop and Start menu are folders in the temporary folder.
+look at is checked with a third setup, whose desktop and Start menu are folders in the temporary folder. Its AppId is a
+GUID in braces, as the wizard of Inno Setup makes them.
 
 .EXAMPLE
 .\test.ps1 -Jobs 2 -Shots ..\target\setup-windows
@@ -128,6 +129,8 @@ public static class Desk {
 '@
 
 $id = 'nuk.setup.test'
+# That of the third setup.
+$braced = '{6F1C0F4E-2C55-4B6B-9C51-6E0D9B1A7C33}'
 $name = 'NUK Setup Test'
 # The long path, not what TEMP may say: Windows writes it like that into a shortcut.
 $root = "$env:LOCALAPPDATA\Temp\nuk-setup-test-$PID"
@@ -136,6 +139,7 @@ $app = "$root\app $([char]0x3A9)"
 $data = "$root\roaming\data"
 $temp = "$root\temp"
 $entry = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\${id}_is1"
+$bracedEntry = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\${braced}_is1"
 $startMenu = Join-Path ([Environment]::GetFolderPath('Programs')) "$name.lnk"
 $desktop = Join-Path ([Environment]::GetFolderPath('Desktop')) "$name.lnk"
 # Those of the third setup.
@@ -144,7 +148,7 @@ $otherMenu = "$root\programs\$name.lnk"
 # A folder of the app below another, with what Pascal Script and a command line could trip over.
 $sub = "$app\parts\lumen's licences"
 $outside = "$root\outside"
-if (Test-Path $entry) { throw "$name is installed already: remove it first." }
+if ((Test-Path $entry) -or (Test-Path $bracedEntry)) { throw "$name is installed already: remove it first." }
 New-Item -ItemType Directory $root, $temp, "$root\stage", "$root\downloads" | Out-Null
 if ($Shots) { New-Item -ItemType Directory -Force $Shots | Out-Null; $Shots = (Resolve-Path $Shots).Path }
 
@@ -195,6 +199,11 @@ function Assert-Gone([string]$How) {
     Assert ($left.Count -eq 0) "$How, and folder, entry, shortcuts, processes and temporary files are gone $left"
 }
 function Get-Version { (Get-ItemProperty $entry).DisplayVersion }
+# The AppUserModelID of a shortcut, or ''.
+function Get-ShortcutId([string]$Link) {
+    $folder = (New-Object -ComObject Shell.Application).NameSpace((Split-Path $Link))
+    [string]$folder.ParseName((Split-Path $Link -Leaf)).ExtendedProperty('System.AppUserModel.ID')
+}
 
 # The third setup, without its window.
 function Install([string]$Tasks) { Assert ((Invoke-Silent "$third /SILENT /TASKS=$Tasks") -eq 0) "installed, switches: $Tasks" }
@@ -287,6 +296,9 @@ try {
         Replace('{autoprograms}', "$root\programs").Replace('"window.iss"', "`"$PSScriptRoot\window.iss`"").
         Replace('[Setup]', "[Setup]`r`nRedirectionGuard=no")
     [IO.File]::WriteAllText("$root\setup.iss", $iss, [Text.UTF8Encoding]::new($true))
+    $give.App = "$root\braced.iss"
+    $text = [IO.File]::ReadAllText("$root\app.iss").Replace("#define AppId `"$id`"", "#define AppId `"$braced`"")
+    [IO.File]::WriteAllText($give.App, $text, [Text.UTF8Encoding]::new($true))
     New-Item -ItemType Directory "$root\desktop", "$root\programs", "$root\small\parts\lumen's licences" | Out-Null
     Set-Content "$root\small\lumen.exe" 'stands for the program'
     Set-Content "$root\small\parts\lumen's licences\lumen.txt" 'stands for a licence'
@@ -309,6 +321,7 @@ try {
     Press Enter 'the installation begins' { Test-Working }
     Wait-Work
     Assert ((Get-Version) -eq '1.0.0' -and (Test-Path "$app\lumen.exe") -and (Test-Path $startMenu)) 'it is installed'
+    Assert ((Get-ShortcutId $startMenu) -ceq $id) 'its shortcut has the AppId as its AppUserModelID'
     Assert (-not (Test-Path $desktop)) 'without the desktop shortcut'
     $uninstall = (Get-ItemProperty $entry).UninstallString
     Assert ($uninstall -eq "`"$app\uninstall.exe`" /REMOVE") 'Windows removes it with the window'
@@ -392,6 +405,19 @@ try {
     New-Item -ItemType Directory $data | Out-Null
     Assert ((Invoke-Silent "$new /REMOVE /SILENT /DELETEDATA") -eq 0 -and -not (Test-Path $data)) 'the same without the window'
     Assert-Gone 'it is removed'
+
+    # From here on it is the third setup.
+    $id, $entry = $braced, $bracedEntry
+    Write-Host 'An AppId in braces'
+    Install 'desktopicon'
+    Assert ((Get-Version) -eq '1.2.0' -and
+        (Get-ItemProperty $entry).UninstallString -eq "`"$app\uninstall.exe`" /REMOVE") 'the entry of the braced id is its'
+    Assert ((Test-Path $otherDesktop) -and (Test-Path $otherMenu)) 'both shortcuts are made'
+    Assert ((Get-ShortcutId $otherDesktop) -ceq '' -and (Get-ShortcutId $otherMenu) -ceq '') 'with no AppUserModelID'
+    Install ''
+    Assert (-not (Test-Path $otherDesktop) -and (Test-Path $otherMenu)) 'an update takes the switch off'
+    Uninstall
+    Assert (-not (Test-Path $otherMenu)) 'and the shortcut goes with it'
 
     Write-Host 'Shortcuts that are not its own'
     New-Foreign $otherDesktop
@@ -500,7 +526,7 @@ finally {
     # Only what this run started and wrote, after a failure too.
     Get-Running | ForEach-Object { Stop-Process -Id $_.Id -Force; $_.WaitForExit(5000) | Out-Null }
     [Desk]::Close()
-    Remove-Item $entry -Recurse -ErrorAction SilentlyContinue
+    Remove-Item $entry, $bracedEntry -Recurse -ErrorAction SilentlyContinue
     Remove-Item $startMenu, $desktop -ErrorAction SilentlyContinue
     if (Test-Path "$temp\$id setup log.txt") { Get-Content "$temp\$id setup log.txt" -Tail 30 }
     Remove-Item $root -Recurse -Force -ErrorAction SilentlyContinue

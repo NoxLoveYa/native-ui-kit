@@ -125,7 +125,10 @@ For an app of your own:
    `png` in `Cargo.toml`.
 2. Fill in `app.iss`: names, version, icon (an `.ico` that exists before the build), folders, up to two switches and the
    sentences of the app. The window reads the same file, so nothing is said twice. Never change `AppId` later. For an app
-   that is out already, take the `AppId` it has: the new setup then updates it.
+   that is out already, take the `AppId` it has: the new setup then updates it. A GUID in braces, as the wizard of Inno
+   Setup makes it, is written here with one brace on each side (the wizard's script doubles the first). The `AppId` is
+   also the AppUserModelID of the shortcuts, except one with a brace: those shortcuts get none, which suits an app that
+   sets none on its windows. `setup.iss` says what to do for one that does. An `AppId` has at most 57 characters.
 3. `setup.iss` is a plain script of Inno Setup. Add what else the app needs: a task for each switch, registry entries, code of
    its own. Keep the last line, `#include "window.iss"`, which does the rest: it closes the running app, stops before anything
    is changed when a file is in use, tells the window how far it is, and makes "Uninstall" in Windows open the window.

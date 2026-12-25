@@ -9,6 +9,12 @@
 
 #include App
 
+; The AppUserModelID of the two shortcuts is the AppId. None for an id with a brace, such as the GUID the wizard of Inno
+; Setup makes: in [Icons] a brace starts a constant, and an app that sets no AppUserModelID on its windows is better off
+; without one on its shortcuts, or the taskbar shows it apart from its pinned shortcut. An app that sets one writes it
+; in both lines of [Icons] instead, a `{` doubled.
+#define ShortcutId Pos("{", AppId) ? "" : AppId
+
 [Setup]
 AppId={#StringChange(AppId, "{", "{{")}
 AppName={#AppName}
@@ -88,9 +94,9 @@ Source: "{#Stage}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs
 
 [Icons]
 ; Both are removed by the code above: Inno Setup would remove whatever has the name by then.
-Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; AppUserModelID: "{#AppId}"; \
+Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; AppUserModelID: "{#ShortcutId}"; \
   Check: IsShortcutFree('{autoprograms}'); Flags: uninsneveruninstall
-Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; AppUserModelID: "{#AppId}"; Tasks: desktopicon; \
+Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; AppUserModelID: "{#ShortcutId}"; Tasks: desktopicon; \
   Check: IsShortcutFree('{autodesktop}'); Flags: uninsneveruninstall
 
 #include "window.iss"
